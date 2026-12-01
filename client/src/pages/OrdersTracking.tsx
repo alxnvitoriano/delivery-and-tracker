@@ -9,6 +9,7 @@ import LiveMap from "../components/OrderTracking/LiveMap";
 import OrderTimeLine from "../components/OrderTracking/OrderTimeLine";
 
 const OrdersTracking = () => {
+  const currency = import.meta.env.VITE_CURRENCY_SYMBOL || "R$";
   const { id } = useParams();
   const navigate = useNavigate();
   const [order, setOrder] = useState<Order | null>(null);
@@ -120,6 +121,64 @@ const OrdersTracking = () => {
               <h3 className="text-sm font-semibold text-app-green mb-3">
                 Itens ({order?.items.length})
               </h3>
+              <div className="space-y-3">
+                {order?.items.map((item, i) => (
+                  <div key={i} className="flex items-center gap-3">
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="size-10 rounded-lg object-cover"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-app-green truncate">
+                        {item.name}
+                      </p>
+                      <p className="text-xs text-app-text-light">
+                        x{item.quantity}
+                      </p>
+                    </div>
+                    <span className="text-sm font-semibold">
+                      {currency}
+                      {(item.price * item.quantity).toFixed(2)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-app-border space-y-1.5 text-sm">
+                <div className="flex items-center justify-between">
+                  <span>Subtotal</span>
+                  <span>
+                    {currency}
+                    {order?.subtotal.toFixed(2)}
+                  </span>
+                </div>
+
+                <div className="flex justify-between">
+                  <span className="text-app-text-light">Entrega</span>
+                  <span className="font-semibold">
+                    {order?.deliveryFee === 0
+                      ? "Grátis"
+                      : `${currency}${order?.deliveryFee.toFixed(2)}`}
+                  </span>
+                </div>
+
+                <div className="flex justify-between">
+                  <span className="text-app-text-light">Taxa</span>
+                  <span className="font-semibold">
+                    {currency}
+                    {order?.tax.toFixed(2)}
+                  </span>
+                </div>
+
+                <div className="flex justify-between pt-2 border-t border-app-border font-semibold text-app-green">
+                  <span className="text-lg">Total</span>
+                  <span className="font-semibold">
+                    {currency}
+                    {order?.total.toFixed(2)}
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
