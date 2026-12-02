@@ -109,6 +109,43 @@ const AddressForm = ({
                                 />
                             </div>
                         </div>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <label className="text-app-green mb-1.5 block text-sm font-medium">
+                                    CEP
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder="Ex: Minas Gerais"
+                                    required
+                                    className="border-app-border focus:border-app-green w-full rounded-xl border px-4 py-2.5 text-sm outline-none"
+                                    value={form.zip}
+                                    onChange={(e) =>
+                                        setForm({
+                                            ...form,
+                                            zip: e.target.value,
+                                        })
+                                    }
+                                />
+                            </div>
+                            <div className="flex items-end pb-1">
+                                <label className="flex cursor-pointer items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.isDefault}
+                                        onChange={(e) =>
+                                            setForm({
+                                                ...form,
+                                                isDefault: e.target.value,
+                                            })
+                                        }
+                                    />
+                                    <span className="text-app-text text-sm">
+                                        Definir como padrão
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
                     </div>
 
                     {/* submit button */}
