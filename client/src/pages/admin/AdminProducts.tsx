@@ -1,94 +1,143 @@
-import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { PlusIcon, EditIcon, XIcon } from "lucide-react";
-import type { Product } from "../../types";
-import Loading from "../../components/Loading";
-import { dummyProducts } from "../../assets/assets";
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import toast from 'react-hot-toast'
+import { EditIcon, PlusIcon, XIcon } from 'lucide-react'
+import type { Product } from '../../types'
+import Loading from '../../components/Loading'
+import { categoriesData } from '../../assets/assets'
+import {
+    getProducts,
+    useSimulatedLoading,
+} from '../../components/Admin/adminData'
+import { formatPrice } from '../../utils/pricing'
+
+const CATEGORY_NAMES = new Map(categoriesData.map((c) => [c.slug, c.name]))
 
 export default function AdminProducts() {
+    const loading = useSimulatedLoading()
+    const [products, setProducts] = useState<Product[]>(getProducts)
 
-    const currency = import.meta.env.VITE_CURRENCY_SYMBOL || "$";
-
-    const [products, setProducts] = useState<Product[]>([]);
-    const [loading, setLoading] = useState(true);
-
-    const fetchProducts = async () => {
-        setProducts(dummyProducts);
-        setTimeout(() => {
-            setLoading(false);
-        }, 1000);
-    };
-
-    useEffect(() => {
-        fetchProducts();
-    }, []);
-
-    const handleMarkOutOfStock = async (id: string, name: string) => {
-        if (!window.confirm(`Are you sure you want to mark "${name}" as out of stock?`)) return;
-        console.log(id);
-    };
+    const handleMarkOutOfStock = (product: Product) => {
+        if (!window.confirm(`Marcar "${product.name}" como sem estoque?`))
+            return
+        setProducts((prev) =>
+            prev.map((p) => (p._id === product._id ? { ...p, stock: 0 } : p))
+        )
+        toast.success(`"${product.name}" marcado como sem estoque`)
+    }
 
     if (loading) return <Loading />
 
     return (
-        <>
-            <div className="bg-white rounded-2xl shadow-sm border border-app-border overflow-hidden">
-                <div className="px-6 py-5 border-b border-app-border flex items-center justify-between gap-4 flex-wrap">
-                    <h2 className="text-xl font-semibold text-zinc-900">Products</h2>
-                    <Link to="/admin/products/new" className="flex items-center gap-2 px-4 py-2 bg-app-green text-white rounded-xl hover:bg-green-950 transition-colors font-medium text-sm">
-                        <PlusIcon className="size-4" /> Add Product
-                    </Link>
+        <div className="border-app-border overflow-hidden rounded-2xl border bg-white shadow-sm">
+            <div className="border-app-border flex flex-wrap items-center justify-between gap-4 border-b px-6 py-5">
+                <div>
+                    <h1 className="text-xl font-semibold text-zinc-900">
+                        Produtos
+                    </h1>
+                    <p className="text-app-text-light text-sm">
+                        {products.length} cadastrados
+                    </p>
                 </div>
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm whitespace-nowrap">
-                        <thead className="bg-app-cream/50 text-zinc-500 uppercase text-xs font-semibold">
+                <Link
+                    to="/admin/products/new"
+                    className="bg-app-green flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-950"
+                >
+                    <PlusIcon className="size-4" /> Novo produto
+                </Link>
+            </div>
+            <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm whitespace-nowrap">
+                    <thead className="bg-app-cream/50 text-xs font-semibold text-zinc-500 uppercase">
+                        <tr>
+                            <th className="px-6 py-4">Produto</th>
+                            <th className="px-6 py-4">Preço</th>
+                            <th className="px-6 py-4">Estoque</th>
+                            <th className="px-6 py-4 text-right">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-app-border divide-y">
+                        {products.length === 0 ? (
                             <tr>
-                                <th className="px-6 py-4">Product</th>
-                                <th className="px-6 py-4">Price</th>
-                                <th className="px-6 py-4">Stock</th>
-                                <th className="px-6 py-4 text-right">Actions</th>
+                                <td
+                                    colSpan={4}
+                                    className="px-6 py-8 text-center text-zinc-500"
+                                >
+                                    Nenhum produto cadastrado.
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody className="divide-y divide-app-border">
-                            {products.length === 0 ? (
-                                <tr>
-                                    <td colSpan={4} className="px-6 py-8 text-center text-zinc-500">No products found.</td>
-                                </tr>
-                            ) : (
-                                products.map(product => (
-                                    <tr key={product._id} className="hover:bg-zinc-50/50 transition-colors">
+                        ) : (
+                            products.map((product) => {
+                                const inStock = product.stock > 0
+                                return (
+                                    <tr
+                                        key={product._id}
+                                        className="transition-colors hover:bg-zinc-50/50"
+                                    >
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-3">
-                                                <img src={product.image} alt={product.name} className="size-12 rounded-lg object-cover" />
+                                                <img
+                                                    src={product.image}
+                                                    alt=""
+                                                    className="bg-app-cream size-12 shrink-0 rounded-lg object-contain p-1"
+                                                />
                                                 <div>
-                                                    <p className="font-semibold text-zinc-900">{product.name}</p>
-                                                    <p className="text-xs text-zinc-500">{product.category || "Uncategorized"}</p>
+                                                    <p className="font-semibold text-zinc-900">
+                                                        {product.name}
+                                                    </p>
+                                                    <p className="text-xs text-zinc-500">
+                                                        {CATEGORY_NAMES.get(
+                                                            product.category
+                                                        ) ?? 'Sem categoria'}
+                                                    </p>
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-6 py-4 font-medium">{currency}{product.price.toFixed(2)}</td>
+                                        <td className="px-6 py-4 font-medium">
+                                            {formatPrice(product.price)}
+                                        </td>
                                         <td className="px-6 py-4">
-                                            <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${product.stock > 0 ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}>
-                                                {product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}
+                                            <span
+                                                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${inStock ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}
+                                            >
+                                                {inStock
+                                                    ? `${product.stock} em estoque`
+                                                    : 'Sem estoque'}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex items-center justify-end gap-2">
-                                                <Link to={`/admin/products/${product._id}/edit`} className="p-2 text-zinc-500 hover:text-app-orange bg-zinc-100 hover:bg-orange-50 rounded-lg transition-colors">
+                                                <Link
+                                                    to={`/admin/products/${product._id}/edit`}
+                                                    aria-label={`Editar ${product.name}`}
+                                                    title="Editar"
+                                                    className="hover:text-app-orange rounded-lg bg-zinc-100 p-2 text-zinc-500 transition-colors hover:bg-orange-50"
+                                                >
                                                     <EditIcon className="size-4" />
                                                 </Link>
-                                                <button onClick={() => handleMarkOutOfStock(product._id, product.name)} title="Mark Out of Stock" className="p-2 text-zinc-500 hover:text-red-600 bg-zinc-100 hover:bg-red-50 rounded-lg transition-colors">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleMarkOutOfStock(
+                                                            product
+                                                        )
+                                                    }
+                                                    disabled={!inStock}
+                                                    aria-label={`Marcar ${product.name} como sem estoque`}
+                                                    title="Marcar sem estoque"
+                                                    className="rounded-lg bg-zinc-100 p-2 text-zinc-500 transition-colors hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-zinc-100 disabled:hover:text-zinc-500"
+                                                >
                                                     <XIcon className="size-4" />
                                                 </button>
                                             </div>
                                         </td>
                                     </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
-                </div>
+                                )
+                            })
+                        )}
+                    </tbody>
+                </table>
             </div>
-        </>
-    );
+        </div>
+    )
 }
