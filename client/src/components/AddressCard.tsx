@@ -4,16 +4,14 @@ import type { Address } from "../types";
 interface AddressCardProps {
   addr: Address;
   onEditHandler: (addr: Address) => void;
-  setAddresses: (addresses: Address[]) => void;
+  onDeleteHandler: (id: string) => void;
 }
 
 const AddressCard = ({
   addr,
   onEditHandler,
-  setAddresses,
+  onDeleteHandler,
 }: AddressCardProps) => {
-  const handleDelete = async (params: type) => {};
-
   return (
     <div
       key={addr._id}
@@ -54,7 +52,7 @@ const AddressCard = ({
         </button>
 
         <button
-          onClick={() => handleDelete(addr._id)}
+          onClick={() => onDeleteHandler(addr._id)}
           className="p-2 text-app-text-light hover:text-app-error 
         hover:bg-red-50 rounded-lg transition-colors"
         >

@@ -113,7 +113,7 @@ const Adresses = () => {
                 key={addr._id}
                 addr={addr}
                 onEditHandler={onEditHandler}
-                setAddresses={setAddresses}
+                onDeleteHandler={onDeleteHandler}
               />
             ))}
           </div>
