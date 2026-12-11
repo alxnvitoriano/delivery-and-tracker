@@ -14,7 +14,7 @@ const OrdersTracking = () => {
   const navigate = useNavigate();
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
-  const [liveLocation, setLiveLocation] = useState<{
+  const [liveLocation] = useState<{
     lat: number;
     lng: number;
   } | null>(null);
