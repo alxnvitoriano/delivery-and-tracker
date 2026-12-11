@@ -1,4 +1,15 @@
 import { XIcon } from 'lucide-react'
+import type { SubmitEvent } from 'react'
+import type { AddressFormData } from '../types'
+
+interface AddressFormProps {
+    resetForm: () => void
+    handleSubmit: (e: SubmitEvent<HTMLFormElement>) => void
+    form: AddressFormData
+    setForm: (form: AddressFormData) => void
+    editingId: string | null
+    submitLabel?: string
+}
 
 const AddressForm = ({
     resetForm,
@@ -6,7 +17,8 @@ const AddressForm = ({
     form,
     setForm,
     editingId,
-}: any) => {
+    submitLabel,
+}: AddressFormProps) => {
     return (
         <>
             {/* overlay */}
@@ -116,7 +128,8 @@ const AddressForm = ({
                                 </label>
                                 <input
                                     type="text"
-                                    placeholder="Ex: Minas Gerais"
+                                    inputMode="numeric"
+                                    placeholder="Ex: 30130-000"
                                     required
                                     className="border-app-border focus:border-app-green w-full rounded-xl border px-4 py-2.5 text-sm outline-none"
                                     value={form.zip}
@@ -136,7 +149,7 @@ const AddressForm = ({
                                         onChange={(e) =>
                                             setForm({
                                                 ...form,
-                                                isDefault: e.target.value,
+                                                isDefault: e.target.checked,
                                             })
                                         }
                                     />
@@ -149,7 +162,15 @@ const AddressForm = ({
                     </div>
 
                     {/* submit button */}
-                    <button type="submit"></button>
+                    <button
+                        type="submit"
+                        className="bg-app-green hover:bg-app-green-light mt-6 w-full rounded-xl py-3 text-sm font-semibold text-white transition-colors active:scale-[0.98]"
+                    >
+                        {submitLabel ??
+                            (editingId
+                                ? 'Salvar alterações'
+                                : 'Adicionar endereço')}
+                    </button>
                 </form>
             </div>
         </>

@@ -22,6 +22,11 @@ export interface Address {
     lng: number;
 }
 
+export type AddressFormData = Pick<
+    Address,
+    'label' | 'address' | 'city' | 'state' | 'zip' | 'isDefault'
+>
+
 export interface Category {
     slug: string;
     name: string;
