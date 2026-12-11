@@ -1,84 +1,158 @@
-import { CheckCircleIcon, ClockIcon, MapPinIcon, PhoneIcon, TruckIcon, XCircleIcon } from 'lucide-react'
+import {
+    CheckCircleIcon,
+    ClockIcon,
+    MapPinIcon,
+    PhoneIcon,
+    TruckIcon,
+    XCircleIcon,
+} from 'lucide-react'
 import type { Order } from '../../types'
-import { statusColors } from '../../assets/assets';
+import { statusColors } from '../../assets/assets'
+import { PAYMENT_OPTIONS } from '../Checkout/paymentOptions'
+import {
+    DELIVERY_STATUS,
+    isFinished,
+    type DeliveryTab,
+} from '../../services/delivery'
 
 interface DeliveryOrderCardProps {
-    order: Order;
-    tab: "active" | "completed";
-    handleUpdateStatus: (orderId: string, status: string) => void;
-    setOtpModal: (orderId: string) => void;
-    setCancelModal: (orderId: string) => void;
+    order: Order
+    tab: DeliveryTab
+    handleUpdateStatus: (orderId: string, status: string) => void
+    setOtpModal: (orderId: string) => void
+    setCancelModal: (orderId: string) => void
 }
 
-export default function DeliveryOrderCard({ order, tab, handleUpdateStatus, setOtpModal, setCancelModal }: DeliveryOrderCardProps) {
+// próxima etapa que o entregador pode marcar antes de confirmar a entrega
+const NEXT_STEP: Record<string, { status: string; label: string }> = {
+    [DELIVERY_STATUS.assigned]: {
+        status: DELIVERY_STATUS.packed,
+        label: 'Marcar como embalado',
+    },
+    [DELIVERY_STATUS.packed]: {
+        status: DELIVERY_STATUS.outForDelivery,
+        label: 'Saí para entrega',
+    },
+}
 
-    const currency = import.meta.env.VITE_CURRENCY_SYMBOL || "$";
+const paymentLabel = (method: string) =>
+    PAYMENT_OPTIONS.find((option) => option.id === method)?.label ??
+    method.toUpperCase()
 
-    const user = typeof order.user === "object" ? order.user : { name: "Customer", email: "", phone: "" };
+export default function DeliveryOrderCard({
+    order,
+    tab,
+    handleUpdateStatus,
+    setOtpModal,
+    setCancelModal,
+}: DeliveryOrderCardProps) {
+    const currency = import.meta.env.VITE_CURRENCY_SYMBOL || 'R$'
+
+    const user =
+        typeof order.user === 'object'
+            ? order.user
+            : { name: 'Cliente', email: '', phone: '' }
+
+    const nextStep = NEXT_STEP[order.status]
+    const itemCount = order.items.length
 
     return (
-        <div key={order._id} className="bg-white rounded-2xl border border-app-border overflow-hidden">
+        <div className="border-app-border overflow-hidden rounded-2xl border bg-white">
             {/* Header */}
-            <div className="px-5 py-4 border-b border-app-border flex items-center justify-between">
+            <div className="border-app-border flex items-center justify-between border-b px-5 py-4">
                 <div className="flex items-center gap-3">
-                    <span className="text-sm font-mono text-zinc-500">#{order._id.slice(-6).toUpperCase()}</span>
-                    <span className={`px-2.5 py-1 text-xs font-semibold rounded-full ${statusColors[order.status] || "bg-zinc-100 text-zinc-600"}`}>
+                    <span className="font-mono text-sm text-zinc-500">
+                        #{order._id.slice(-6).toUpperCase()}
+                    </span>
+                    <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusColors[order.status] || 'bg-zinc-100 text-zinc-600'}`}
+                    >
                         {order.status}
                     </span>
                 </div>
-                <span className="text-sm font-semibold text-zinc-900">{currency}{order.total.toFixed(2)}</span>
+                <span className="text-sm font-semibold text-zinc-900">
+                    {currency} {order.total.toFixed(2).replace('.', ',')}
+                </span>
             </div>
 
             {/* Body */}
-            <div className="px-5 py-4 space-y-3">
+            <div className="space-y-3 px-5 py-4">
                 {/* Customer */}
                 <div className="flex items-center gap-2 text-sm">
-                    <div className="size-8 rounded-full bg-app-cream flex-center">
-                        <span className="text-xs font-semibold text-app-green">{user.name?.charAt(0)}</span>
+                    <div className="flex-center bg-app-cream size-8 rounded-full">
+                        <span className="text-app-green text-xs font-semibold">
+                            {user.name?.charAt(0)}
+                        </span>
                     </div>
                     <div>
                         <p className="font-medium text-zinc-900">{user.name}</p>
-                        {user.phone && <p className="text-xs text-zinc-500 flex items-center gap-1"><PhoneIcon className="size-3" /> {user.phone}</p>}
+                        {user.phone && (
+                            <p className="flex items-center gap-1 text-xs text-zinc-500">
+                                <PhoneIcon className="size-3" /> {user.phone}
+                            </p>
+                        )}
                     </div>
                 </div>
 
                 {/* Address */}
                 <div className="flex items-start gap-2 text-sm text-zinc-600">
-                    <MapPinIcon className="size-4 text-app-green shrink-0 mt-0.5" />
-                    <p>{order.shippingAddress.address}, {order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.zip}</p>
+                    <MapPinIcon className="text-app-green mt-0.5 size-4 shrink-0" />
+                    <p>
+                        {order.shippingAddress.address},{' '}
+                        {order.shippingAddress.city},{' '}
+                        {order.shippingAddress.state}{' '}
+                        {order.shippingAddress.zip}
+                    </p>
                 </div>
 
                 {/* Items count */}
-                <p className="text-xs text-zinc-500">{order.items.length} item{order.items.length > 1 ? "s" : ""} • {order.paymentMethod.toUpperCase()}</p>
+                <p className="text-xs text-zinc-500">
+                    {itemCount} {itemCount === 1 ? 'item' : 'itens'} •{' '}
+                    {paymentLabel(order.paymentMethod)}
+                </p>
             </div>
 
             {/* Actions */}
-            {tab === "active" && (
-                <div className="px-5 py-3 border-t border-app-border flex flex-wrap gap-2">
-                    {(order.status === "Assigned" || order.status === "Packed") && (
-                        <button onClick={() => handleUpdateStatus(order._id, order.status === "Assigned" ? "Packed" : "Out for Delivery")} className="px-4 py-2 text-sm font-medium bg-blue-50 text-blue-700 rounded-xl hover:bg-blue-100 transition-colors flex items-center gap-1.5">
-                            <TruckIcon className="w-3.5 h-3.5" />
-                            {order.status === "Assigned" ? "Mark Packed" : "Out for Delivery"}
+            {tab === 'active' && !isFinished(order.status) && (
+                <div className="border-app-border flex flex-wrap gap-2 border-t px-5 py-3">
+                    {nextStep && (
+                        <button
+                            onClick={() =>
+                                handleUpdateStatus(order._id, nextStep.status)
+                            }
+                            className="flex items-center gap-1.5 rounded-xl bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-100"
+                        >
+                            <TruckIcon className="h-3.5 w-3.5" />
+                            {nextStep.label}
                         </button>
                     )}
-                    {order.status === "Out for Delivery" && (
-                        <button onClick={() => setOtpModal(order._id)} className="px-4 py-2 text-sm font-medium bg-green-50 text-green-700 rounded-xl hover:bg-green-100 transition-colors flex items-center gap-1.5">
-                            <CheckCircleIcon className="w-3.5 h-3.5" /> Mark Delivered
+                    {order.status === DELIVERY_STATUS.outForDelivery && (
+                        <button
+                            onClick={() => setOtpModal(order._id)}
+                            className="flex items-center gap-1.5 rounded-xl bg-green-50 px-4 py-2 text-sm font-medium text-green-700 transition-colors hover:bg-green-100"
+                        >
+                            <CheckCircleIcon className="h-3.5 w-3.5" />{' '}
+                            Confirmar entrega
                         </button>
                     )}
-                    {order.status !== "Delivered" && order.status !== "Cancelled" && (
-                        <button onClick={() => setCancelModal(order._id)} className="px-4 py-2 text-sm font-medium bg-red-50 text-red-700 rounded-xl hover:bg-red-100 transition-colors flex items-center gap-1.5">
-                            <XCircleIcon className="w-3.5 h-3.5" /> Cancel
-                        </button>
-                    )}
+                    <button
+                        onClick={() => setCancelModal(order._id)}
+                        className="flex items-center gap-1.5 rounded-xl bg-red-50 px-4 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-100"
+                    >
+                        <XCircleIcon className="h-3.5 w-3.5" /> Cancelar
+                    </button>
                 </div>
             )}
 
-            {tab === "completed" && (
-                <div className="px-5 py-3 border-t border-app-border">
-                    <p className="text-xs text-zinc-500 flex items-center gap-1">
+            {tab === 'completed' && (
+                <div className="border-app-border border-t px-5 py-3">
+                    <p className="flex items-center gap-1 text-xs text-zinc-500">
                         <ClockIcon className="size-3" />
-                        {new Date(order.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                        {new Date(order.createdAt).toLocaleDateString('pt-BR', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                        })}
                     </p>
                 </div>
             )}
