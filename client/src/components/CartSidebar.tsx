@@ -8,6 +8,7 @@ import {
   TrashIcon,
   XIcon,
 } from "lucide-react";
+import { FREE_DELIVERY_THRESHOLD, getDeliveryFee } from "../utils/pricing";
 
 const CartSidebar = () => {
   const currency = import.meta.env.VITE_CURRENCY_SYMBOL || "R$";
@@ -25,7 +26,7 @@ const CartSidebar = () => {
 
   if (!isCartOpen) return null;
 
-  const deliveryFree = cartTotal > 60 ? 0 : 4.99;
+  const deliveryFree = getDeliveryFee(cartTotal);
   const grandTotal = cartTotal + deliveryFree;
 
   return (
@@ -151,7 +152,8 @@ const CartSidebar = () => {
 
             {deliveryFree > 0 && (
               <p className="text-xs text-app-text-light text-center">
-                Entrega grátis para pedidos acima de {currency}60!
+                Entrega grátis para pedidos acima de {currency}
+                {FREE_DELIVERY_THRESHOLD}!
               </p>
             )}
 
