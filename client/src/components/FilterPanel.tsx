@@ -5,7 +5,6 @@ const FilterPanel = ({
   maxPrice,
   updateFilter,
   clearFilters,
-  updateFilters,
   hasFilters,
 }: any) => {
   const categoriesWithAll = [

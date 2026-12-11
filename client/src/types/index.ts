@@ -22,6 +22,28 @@ export interface Address {
     lng: number;
 }
 
+export type AddressFormData = Pick<
+    Address,
+    'label' | 'address' | 'city' | 'state' | 'zip' | 'isDefault'
+>
+
+export type CheckoutStep = 'address' | 'payment' | 'review'
+
+export type PaymentMethod = 'pix' | 'credit_card' | 'card_on_delivery' | 'cash'
+
+export interface CardDetails {
+    number: string
+    holder: string
+    expiry: string
+    cvv: string
+}
+
+export interface PaymentDetails {
+    method: PaymentMethod | null
+    card: CardDetails
+    changeFor: string
+}
+
 export interface Category {
     slug: string;
     name: string;
