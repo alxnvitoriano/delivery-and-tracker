@@ -12,6 +12,9 @@ import MyOrders from "./pages/MyOrders";
 import OrdersTracking from "./pages/OrdersTracking";
 import Addresses from "./pages/Addresses";
 import ProtectedRoute from "./components/ProtectedRoute";
+import DeliveryLogin from "./pages/delivery/DeliveryLogin";
+import DeliveryLayout from "./pages/delivery/DeliveryLayout";
+import DeliveryDashboard from "./pages/delivery/DeliveryDashboard";
 
 const App = () => {
   return (
@@ -44,6 +47,11 @@ const App = () => {
             <Route path="/orders/:id" element={<OrdersTracking />} />
             <Route path="/addresses" element={<Addresses />} />
           </Route>
+        </Route>
+        {/* Delivery Partner Pages - own layout, no Navbar and Footer */}
+        <Route path="/delivery/login" element={<DeliveryLogin />} />
+        <Route path="/delivery" element={<DeliveryLayout />}>
+          <Route index element={<DeliveryDashboard />} />
         </Route>
       </Routes>
     </>
