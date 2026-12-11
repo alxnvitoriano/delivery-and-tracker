@@ -33,8 +33,28 @@ const Navbar = () => {
     if (searchQuery.trim()) {
       navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
       setSearchQuery("");
+      // fecha o teclado no celular para os resultados ficarem visíveis
+      e.currentTarget.querySelector("input")?.blur();
     }
   };
+
+  // o mesmo formulário aparece na linha principal (sm+) e numa linha própria no celular
+  const renderSearchForm = (className: string) => (
+    <form role="search" onSubmit={handleSearch} className={className}>
+      <div className="relative w-full">
+        <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-zinc-500" />
+        <input
+          type="text"
+          aria-label="Buscar produtos"
+          enterKeyHint="search"
+          placeholder="Busque por items"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="w-full pl-8 p-2 bg-orange-50 rounded-full ring ring-app-orange/15 focus:ring-app-orange/30"
+        />
+      </div>
+    </form>
+  );
 
   const handleLogout = () => {
     setUserMenuOpen(false);
@@ -61,22 +81,8 @@ const Navbar = () => {
               Promoções
             </Link>
           </div>
-          {/* SEARCH */}
-          <form
-            onSubmit={handleSearch}
-            className="hidden sm:flex flex-1 max-w-sm text-xs sm:text-sm"
-          >
-            <div className="relative w-full">
-              <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-zinc-500" />
-              <input
-                type="text"
-                placeholder="Busque por items"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 p-2 bg-orange-50 rounded-full ring ring-app-orange/15 focus:ring-app-orange/30"
-              />
-            </div>
-          </form>
+          {/* SEARCH - Desktop */}
+          {renderSearchForm("hidden sm:flex flex-1 max-w-sm text-xs sm:text-sm")}
           {/* RIGHT ACTIONS */}
           <div className="flex items-center gap-3">
             {/* CART */}
@@ -199,6 +205,10 @@ const Navbar = () => {
             </div>
           </div>
         </div>
+      </div>
+      {/* SEARCH - Mobile (text-base: abaixo de 16px o iOS dá zoom ao focar) */}
+      <div className="sm:hidden px-4 pb-3">
+        {renderSearchForm("flex text-base")}
       </div>
     </nav>
   );
