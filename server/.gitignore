@@ -1,0 +1,13 @@
+node_modules
+dist
+
+# Prisma Client gerado (recriado por `npx prisma generate`)
+src/generated
+
+# variáveis de ambiente (segredos)
+.env
+.env.*
+!.env.example
+
+*.log
+.neon
