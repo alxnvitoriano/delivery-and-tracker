@@ -1,0 +1,150 @@
+import { config as loadDotenv } from 'dotenv'
+
+export type NodeEnv = 'development' | 'production' | 'test'
+export type SameSiteOption = 'strict' | 'lax' | 'none'
+
+export interface AuthConfig {
+    accessTokenSecret: string
+    accessTokenTtlSeconds: number
+    refreshTokenTtlMs: number
+    passwordResetTtlMs: number
+    bcryptRounds: number
+    // bloqueio da conta após senhas erradas seguidas (força bruta)
+    maxFailedLoginAttempts: number
+    lockoutDurationMs: number
+}
+
+// limites por IP nas rotas públicas de autenticação
+export interface RateLimitConfig {
+    windowMs: number
+    loginMax: number
+    registerMax: number
+    passwordResetMax: number
+    sessionMax: number
+}
+
+export interface CookieConfig {
+    secure: boolean
+    sameSite: SameSiteOption
+}
+
+export interface AppConfig {
+    nodeEnv: NodeEnv
+    port: number
+    corsOrigins: string[]
+    appUrl: string
+    trustProxy: number
+    cookie: CookieConfig
+    auth: AuthConfig
+    rateLimit: RateLimitConfig
+}
+
+const MINUTE_MS = 60_000
+const DAY_MS = 24 * 60 * MINUTE_MS
+const DEV_FRONTEND_URL = 'http://localhost:5173'
+
+// Lê e valida as variáveis de ambiente uma única vez, na inicialização.
+// Falha cedo, com a lista de problemas, em vez de quebrar no meio de uma requisição.
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+    loadDotenv({ path: ['.env.local', '.env'], quiet: true })
+
+    const errors: string[] = []
+    const nodeEnv = parseNodeEnv(env.NODE_ENV, errors)
+    const isProduction = nodeEnv === 'production'
+
+    const accessTokenSecret = env.JWT_ACCESS_SECRET ?? ''
+    if (accessTokenSecret.length < 32) {
+        errors.push('JWT_ACCESS_SECRET é obrigatório e deve ter pelo menos 32 caracteres')
+    }
+
+    const corsOrigins = parseList(env.CORS_ORIGINS)
+    if (corsOrigins.length === 0) {
+        if (isProduction) errors.push('CORS_ORIGINS é obrigatório em produção')
+        else corsOrigins.push(DEV_FRONTEND_URL)
+    }
+
+    const sameSite = parseSameSite(env.COOKIE_SAMESITE, errors)
+    const secure = parseBoolean(env.COOKIE_SECURE, isProduction, 'COOKIE_SECURE', errors)
+    if (sameSite === 'none' && !secure) {
+        errors.push('COOKIE_SAMESITE=none exige COOKIE_SECURE=true')
+    }
+
+    const config: AppConfig = {
+        nodeEnv,
+        port: parseInteger(env.PORT, 5000, 'PORT', { min: 1, max: 65535 }, errors),
+        corsOrigins,
+        appUrl: (env.APP_URL ?? corsOrigins[0] ?? DEV_FRONTEND_URL).replace(/\/+$/, ''),
+        trustProxy: parseInteger(env.TRUST_PROXY, 0, 'TRUST_PROXY', { min: 0, max: 10 }, errors),
+        cookie: { secure, sameSite },
+        auth: {
+            accessTokenSecret,
+            accessTokenTtlSeconds:
+                parseInteger(env.ACCESS_TOKEN_TTL_MINUTES, 15, 'ACCESS_TOKEN_TTL_MINUTES', { min: 1, max: 60 }, errors) * 60,
+            refreshTokenTtlMs:
+                parseInteger(env.REFRESH_TOKEN_TTL_DAYS, 7, 'REFRESH_TOKEN_TTL_DAYS', { min: 1, max: 90 }, errors) * DAY_MS,
+            passwordResetTtlMs:
+                parseInteger(env.PASSWORD_RESET_TTL_MINUTES, 30, 'PASSWORD_RESET_TTL_MINUTES', { min: 5, max: 1440 }, errors) *
+                MINUTE_MS,
+            bcryptRounds: parseInteger(env.BCRYPT_ROUNDS, 12, 'BCRYPT_ROUNDS', { min: 10, max: 15 }, errors),
+            maxFailedLoginAttempts: 5,
+            lockoutDurationMs: 15 * MINUTE_MS,
+        },
+        rateLimit: {
+            windowMs: 15 * MINUTE_MS,
+            loginMax: 10,
+            registerMax: 10,
+            passwordResetMax: 5,
+            sessionMax: 60,
+        },
+    }
+
+    if (errors.length > 0) {
+        throw new Error(`Configuração inválida:\n- ${errors.join('\n- ')}`)
+    }
+    return config
+}
+
+function parseNodeEnv(value: string | undefined, errors: string[]): NodeEnv {
+    const nodeEnv = value ?? 'development'
+    if (nodeEnv === 'development' || nodeEnv === 'production' || nodeEnv === 'test') return nodeEnv
+    errors.push('NODE_ENV deve ser development, production ou test')
+    return 'development'
+}
+
+function parseSameSite(value: string | undefined, errors: string[]): SameSiteOption {
+    const sameSite = (value ?? 'strict').toLowerCase()
+    if (sameSite === 'strict' || sameSite === 'lax' || sameSite === 'none') return sameSite
+    errors.push('COOKIE_SAMESITE deve ser strict, lax ou none')
+    return 'strict'
+}
+
+function parseBoolean(value: string | undefined, fallback: boolean, name: string, errors: string[]): boolean {
+    if (value === undefined || value === '') return fallback
+    if (value === 'true') return true
+    if (value === 'false') return false
+    errors.push(`${name} deve ser true ou false`)
+    return fallback
+}
+
+function parseInteger(
+    value: string | undefined,
+    fallback: number,
+    name: string,
+    range: { min: number; max: number },
+    errors: string[]
+): number {
+    if (value === undefined || value === '') return fallback
+    const parsed = Number(value)
+    if (!Number.isInteger(parsed) || parsed < range.min || parsed > range.max) {
+        errors.push(`${name} deve ser um inteiro entre ${range.min} e ${range.max}`)
+        return fallback
+    }
+    return parsed
+}
+
+function parseList(value: string | undefined): string[] {
+    return (value ?? '')
+        .split(',')
+        .map((item) => item.trim().replace(/\/+$/, ''))
+        .filter((item) => item.length > 0)
+}

@@ -1,0 +1,74 @@
+import cookieParser from 'cookie-parser'
+import cors from 'cors'
+import express, { type Express } from 'express'
+import type { AppConfig } from './config/env.js'
+import { AuthController } from './controllers/AuthController.js'
+import { UserController } from './controllers/UserController.js'
+import { createAuthenticate } from './middlewares/authenticate.js'
+import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
+import { createAuthRateLimiters } from './middlewares/rateLimiter.js'
+import type { Repositories } from './repositories/index.js'
+import { createAuthRouter } from './routes/auth.routes.js'
+import { createUserRouter } from './routes/user.routes.js'
+import { AuthService } from './services/AuthService.js'
+import type { MailService } from './services/MailService.js'
+import { TokenService } from './services/TokenService.js'
+import { UserService } from './services/UserService.js'
+import { systemClock, type Clock } from './utils/clock.js'
+import { RefreshCookie } from './utils/refreshCookie.js'
+
+export interface AppDependencies {
+    config: AppConfig
+    repositories: Repositories
+    mailService: MailService
+    clock?: Clock
+}
+
+// Monta a aplicação sem abrir porta: server.ts usa os repositórios do Prisma,
+// e os testes usam repositórios em memória e um relógio controlado.
+export function createApp({ config, repositories, mailService, clock = systemClock }: AppDependencies): Express {
+    const tokenService = new TokenService(config.auth, clock)
+    const userService = new UserService({
+        users: repositories.users,
+        refreshTokens: repositories.refreshTokens,
+        auth: config.auth,
+        clock,
+    })
+    const authService = new AuthService({
+        ...repositories,
+        userService,
+        tokenService,
+        mailService,
+        auth: config.auth,
+        appUrl: config.appUrl,
+        clock,
+    })
+    const authenticate = createAuthenticate({ tokenService, users: repositories.users })
+
+    const app = express()
+    app.disable('x-powered-by')
+    // necessário atrás de proxy (Render, Railway, Nginx) para o rate limit ver o IP real
+    app.set('trust proxy', config.trustProxy)
+
+    // só as origens do front configuradas; credentials libera o cookie do refresh token
+    app.use(cors({ origin: config.corsOrigins, credentials: true }))
+    app.use(express.json({ limit: '100kb' }))
+    app.use(cookieParser())
+
+    app.get('/', (_req, res) => {
+        res.send('Server is Live!')
+    })
+    app.use(
+        '/api/auth',
+        createAuthRouter({
+            controller: new AuthController(authService, new RefreshCookie(config.cookie)),
+            authenticate,
+            limiters: createAuthRateLimiters(config.rateLimit),
+        })
+    )
+    app.use('/api/users', createUserRouter({ controller: new UserController(userService), authenticate }))
+
+    app.use(notFoundHandler)
+    app.use(errorHandler)
+    return app
+}
