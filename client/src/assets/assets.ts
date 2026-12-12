@@ -130,7 +130,10 @@ export const footerData = {
 
 export const statusColors: Record<string, string> = {
   Feito: "bg-blue-100 text-blue-700",
+  "Aguardando Confirmação": "bg-blue-100 text-blue-700",
   Confirmado: "bg-indigo-100 text-indigo-700",
+  "Atribuido ao entregador": "bg-cyan-100 text-cyan-700",
+  Embalado: "bg-amber-100 text-amber-700",
   Rota: "bg-purple-100 text-purple-700",
   "Saiu para entrega": "bg-app-orange/10 text-app-orange",
   Entregue: "bg-green-100 text-green-700",

@@ -109,3 +109,12 @@ export interface Order {
     isPaid: boolean;
     createdAt: string;
 }
+
+export interface AdminStats {
+    totalOrders: number;
+    totalUsers: number;
+    totalProducts: number;
+    outOfStock: number;
+    totalPartners: number;
+    recentOrders: Order[];
+}

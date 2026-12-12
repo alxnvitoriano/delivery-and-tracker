@@ -178,7 +178,7 @@ const Navbar = () => {
                         Promoções
                       </Link>
                       {user?.isAdmin && (
-                        <Link to="/admin/products" className="dropdown-link">
+                        <Link to="/admin" className="dropdown-link">
                           <ShieldIcon
                             size={16}
                             className="text-app-orange-dark"
