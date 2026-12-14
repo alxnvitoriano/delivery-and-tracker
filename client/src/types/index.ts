@@ -1,13 +1,41 @@
+// --- Usuário e sessão: mesmo formato que a API devolve (PublicUser do server) ---
+
+export type UserRole = 'ADMIN' | 'CLIENTE' | 'ENTREGADOR'
+
+export type VehicleType = 'bike' | 'scooter' | 'car'
+
+export interface DeliveryProfile {
+    id: string
+    vehicleType: VehicleType
+    isAvailable: boolean
+}
+
 export interface User {
-    _id: string;
-    name: string;
-    email: string;
-    phone: string;
-    avatar: string;
-    addresses: Address[];
-    isAdmin?: boolean;
-    createdAt: string;
-    updatedAt: string;
+    id: string
+    name: string
+    email: string
+    role: UserRole
+    isActive: boolean
+    phone: string
+    avatar: string
+    lastLoginAt: string | null
+    createdAt: string
+    updatedAt: string
+    deliveryPartner: DeliveryProfile | null
+}
+
+export interface AuthSession {
+    user: User
+    accessToken: string
+    tokenType: 'Bearer'
+    expiresIn: number
+}
+
+export interface Paginated<T> {
+    items: T[]
+    total: number
+    page: number
+    limit: number
 }
 
 export interface Address {
