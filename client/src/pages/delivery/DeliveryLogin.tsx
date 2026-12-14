@@ -3,18 +3,20 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { BikeIcon, Loader2Icon, LockIcon, MailIcon } from 'lucide-react'
 import { heroSectionData } from '../../assets/assets'
-import {
-    getDeliveryPartner,
-    loginDeliveryPartner,
-} from '../../services/delivery'
+import Loading from '../../components/Loading'
+import { homePathFor, useAuth } from '../../context/useAuth'
+import { errorMessage } from '../../services/api'
 
 export default function DeliveryLogin() {
     const navigate = useNavigate()
+    const { user, status, login } = useAuth()
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [loading, setLoading] = useState(false)
 
-    if (getDeliveryPartner())
+    if (status === 'loading') return <Loading />
+
+    if (user?.role === 'ENTREGADOR')
         return (
             <Navigate
                 to="/delivery"
@@ -26,13 +28,16 @@ export default function DeliveryLogin() {
         e.preventDefault()
         setLoading(true)
         try {
-            const partner = await loginDeliveryPartner(email, password)
-            toast.success(`Bem-vindo, ${partner.name}!`)
-            navigate('/delivery', { replace: true })
+            const loggedUser = await login(email, password)
+            if (loggedUser.role === 'ENTREGADOR') {
+                toast.success(`Bem-vindo, ${loggedUser.name}!`)
+                return
+            }
+            // conta de cliente ou admin: entra, mas na própria área
+            toast.error('Esta conta não é de entregador.')
+            navigate(homePathFor(loggedUser.role), { replace: true })
         } catch (error) {
-            toast.error(
-                error instanceof Error ? error.message : 'Erro ao entrar'
-            )
+            toast.error(errorMessage(error))
             setLoading(false)
         }
     }

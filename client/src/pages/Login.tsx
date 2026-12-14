@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { heroSectionData } from "../assets/assets";
-import { Link } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
+import toast from "react-hot-toast";
 import {
   BikeIcon,
   Loader2Icon,
@@ -8,18 +9,43 @@ import {
   MailIcon,
   UserIcon,
 } from "lucide-react";
+import { homePathFor, useAuth } from "../context/useAuth";
+import { errorMessage } from "../services/api";
+import Loading from "../components/Loading";
+
+// página que o ProtectedRoute guardou ao mandar o visitante para o login
+type LoginState = { from?: { pathname: string; search: string } } | null;
 
 const Login = () => {
+  const { user, status, login, register } = useAuth();
+  const location = useLocation();
   const [isLoginState, setIsLoginState] = useState(true);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
+  if (status === "loading") return <Loading />;
+
+  // logado (ou acabou de entrar): volta à página pedida ou vai para a própria área
+  if (user) {
+    const from = (location.state as LoginState)?.from;
+    const target = from ? from.pathname + from.search : homePathFor(user.role);
+    return <Navigate to={target} replace />;
+  }
+
   const handleSubmit = async (e: React.SubmitEvent) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => (window.location.href = "/"), 1000);
+    try {
+      const loggedUser = isLoginState
+        ? await login(email, password)
+        : await register({ name, email, password });
+      toast.success(`Bem-vindo, ${loggedUser.name}!`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setLoading(false);
+    }
   };
 
   return (
@@ -78,6 +104,7 @@ const Login = () => {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
+                    autoComplete="name"
                     placeholder="Seu nome"
                     className="w-full pl-11 pr-4 py-3 text-sm bg-white rounded-xl border not-focus:border-app-border-transition-all"
                   />
@@ -93,6 +120,7 @@ const Login = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
+                  autoComplete="email"
                   placeholder="seunome@exemplo.com"
                   className="w-full pl-11 pr-4 py-3 text-sm bg-white rounded-xl border not-focus:border-app-border-transition-all"
                 />
@@ -107,11 +135,28 @@ const Login = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
+                  minLength={isLoginState ? undefined : 8}
+                  autoComplete={isLoginState ? "current-password" : "new-password"}
                   placeholder="********"
                   className="w-full pl-11 pr-4 py-3 text-sm bg-white rounded-xl border not-focus:border-app-border-transition-all"
                 />
               </div>
+              {!isLoginState && (
+                <span className="text-xs text-app-text-light">
+                  Mínimo de 8 caracteres, com letras e números
+                </span>
+              )}
             </label>
+            {isLoginState && (
+              <div className="-mt-3 text-right">
+                <Link
+                  to="/forgot-password"
+                  className="text-xs text-orange-500 font-medium hover:text-orange-600 transition-colors"
+                >
+                  Esqueceu a senha?
+                </Link>
+              </div>
+            )}
             <button
               type="submit"
               disabled={loading}

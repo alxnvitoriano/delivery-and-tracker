@@ -14,15 +14,12 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import toast from "react-hot-toast";
 import { useCart } from "../context/useCart";
-import type { User } from "../types";
+import { useAuth } from "../context/useAuth";
 
 const Navbar = () => {
-  const user: Pick<User, "name" | "email" | "isAdmin"> | null = {
-    name: "John Doe",
-    email: "john@example.com",
-    isAdmin: true,
-  };
+  const { user, logout } = useAuth();
   const { cartCount, setIsCartOpen } = useCart();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -57,8 +54,10 @@ const Navbar = () => {
     </form>
   );
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setUserMenuOpen(false);
+    await logout();
+    toast.success("Você saiu da sua conta");
     navigate("/");
   };
 
@@ -178,7 +177,13 @@ const Navbar = () => {
                         <ArrowUpRightIcon size={16} />
                         Promoções
                       </Link>
-                      {user?.isAdmin && (
+                      {user?.role === "ENTREGADOR" && (
+                        <Link to="/delivery" className="dropdown-link">
+                          <BikeIcon size={16} />
+                          Minhas entregas
+                        </Link>
+                      )}
+                      {user?.role === "ADMIN" && (
                         <Link to="/admin" className="dropdown-link">
                           <ShieldIcon
                             size={16}

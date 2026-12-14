@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { MailIcon, PhoneIcon, PlusIcon, TruckIcon } from 'lucide-react'
-import type { DeliveryPartner } from '../../types'
+import type { User } from '../../types'
 import Loading from '../../components/Loading'
 import AdminModal from '../../components/Admin/AdminModal'
-import {
-    getDeliveryPartners,
-    useSimulatedLoading,
-} from '../../components/Admin/adminData'
 import {
     VEHICLE_OPTIONS,
     getVehicleLabel,
     type VehicleType,
 } from '../../components/Admin/vehicleOptions'
+import { errorMessage } from '../../services/api'
+import {
+    createDeliveryPartner,
+    listDeliveryPartners,
+    setUserActive,
+} from '../../services/users'
 
 interface PartnerFormData {
     name: string
@@ -35,65 +37,81 @@ const inputClass =
 const labelClass = 'mb-1.5 block text-sm font-medium text-app-green'
 
 export default function AdminDeliveryPartners() {
-    const loading = useSimulatedLoading()
-    const [partners, setPartners] =
-        useState<DeliveryPartner[]>(getDeliveryPartners)
+    const [partners, setPartners] = useState<User[]>([])
+    const [loading, setLoading] = useState(true)
+    // mensagem de quando a lista não pôde ser carregada
+    const [loadError, setLoadError] = useState<string | null>(null)
+    // muda para buscar a lista de novo depois de um erro
+    const [reloadKey, setReloadKey] = useState(0)
     const [showForm, setShowForm] = useState(false)
     const [form, setForm] = useState<PartnerFormData>(EMPTY_FORM)
-    // entregador montado no envio, aguardando a "resposta" simulada
-    const [pendingPartner, setPendingPartner] =
-        useState<DeliveryPartner | null>(null)
-    const saving = pendingPartner !== null
+    const [saving, setSaving] = useState(false)
+    // entregador cujo status está sendo trocado na API
+    const [togglingId, setTogglingId] = useState<string | null>(null)
 
     const activeCount = partners.filter((p) => p.isActive).length
+
+    useEffect(() => {
+        const controller = new AbortController()
+        listDeliveryPartners(controller.signal)
+            .then((page) => {
+                setPartners(page.items)
+                setLoadError(null)
+            })
+            .catch((error) => {
+                if (!controller.signal.aborted) setLoadError(errorMessage(error))
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setLoading(false)
+            })
+        return () => controller.abort()
+    }, [reloadKey])
+
+    const retry = () => {
+        setLoading(true)
+        setReloadKey((key) => key + 1)
+    }
 
     const closeForm = () => {
         setShowForm(false)
         setForm(EMPTY_FORM)
     }
 
-    // sem API ainda: simula o cadastro
-    useEffect(() => {
-        if (!pendingPartner) return
-        const timer = setTimeout(() => {
-            setPartners((prev) => [pendingPartner, ...prev])
-            setPendingPartner(null)
-            setShowForm(false)
-            setForm(EMPTY_FORM)
-            toast.success(`${pendingPartner.name} cadastrado!`)
-        }, 800)
-        return () => clearTimeout(timer)
-    }, [pendingPartner])
-
-    const handleSubmit = (e: React.SubmitEvent) => {
+    const handleSubmit = async (e: React.SubmitEvent) => {
         e.preventDefault()
-        const email = form.email.trim().toLowerCase()
-        if (partners.some((p) => p.email.toLowerCase() === email)) {
-            toast.error('Já existe um entregador com este e-mail.')
-            return
+        setSaving(true)
+        try {
+            const partner = await createDeliveryPartner({
+                ...form,
+                name: form.name.trim(),
+                email: form.email.trim(),
+                phone: form.phone.trim(),
+            })
+            setPartners((prev) => [partner, ...prev])
+            closeForm()
+            toast.success(`${partner.name} cadastrado!`)
+        } catch (error) {
+            toast.error(errorMessage(error))
+        } finally {
+            setSaving(false)
         }
-        // a senha iria para o backend; não fica guardada no entregador
-        setPendingPartner({
-            _id: String(Date.now()),
-            name: form.name.trim(),
-            email,
-            phone: form.phone.trim(),
-            avatar: '',
-            vehicleType: form.vehicleType,
-            isActive: true,
-            createdAt: new Date().toISOString(),
-        })
     }
 
-    const toggleActive = (partner: DeliveryPartner) => {
-        setPartners((prev) =>
-            prev.map((p) =>
-                p._id === partner._id ? { ...p, isActive: !p.isActive } : p
+    const toggleActive = async (partner: User) => {
+        setTogglingId(partner.id)
+        try {
+            const updated = await setUserActive(partner.id, !partner.isActive)
+            setPartners((prev) =>
+                prev.map((p) => (p.id === updated.id ? updated : p))
             )
-        )
-        toast.success(
-            `${partner.name} ${partner.isActive ? 'desativado' : 'ativado'}`
-        )
+            toast.success(
+                `${updated.name} ${updated.isActive ? 'ativado' : 'desativado'}`
+            )
+        } catch (error) {
+            toast.error(errorMessage(error))
+        } finally {
+            setTogglingId(null)
+        }
     }
 
     if (loading) return <Loading />
@@ -105,9 +123,11 @@ export default function AdminDeliveryPartners() {
                     <h1 className="text-xl font-semibold text-zinc-900">
                         Entregadores
                     </h1>
-                    <p className="text-app-text-light text-sm">
-                        {partners.length} cadastrados · {activeCount} ativos
-                    </p>
+                    {!loadError && (
+                        <p className="text-app-text-light text-sm">
+                            {partners.length} cadastrados · {activeCount} ativos
+                        </p>
+                    )}
                 </div>
                 <button
                     type="button"
@@ -119,7 +139,22 @@ export default function AdminDeliveryPartners() {
             </div>
 
             {/* PARTNERS GRID */}
-            {partners.length === 0 ? (
+            {loadError ? (
+                <div className="border-app-border rounded-2xl border bg-white py-16 text-center">
+                    <TruckIcon className="text-app-border mx-auto mb-3 size-12" />
+                    <p className="mb-1 text-lg font-semibold text-zinc-900">
+                        Não foi possível carregar os entregadores
+                    </p>
+                    <p className="mb-4 text-sm text-zinc-500">{loadError}</p>
+                    <button
+                        type="button"
+                        onClick={retry}
+                        className="bg-app-green hover:bg-app-green-light rounded-xl px-4 py-2 text-sm font-semibold text-white transition-colors"
+                    >
+                        Tentar novamente
+                    </button>
+                </div>
+            ) : partners.length === 0 ? (
                 <div className="border-app-border rounded-2xl border bg-white py-16 text-center">
                     <TruckIcon className="text-app-border mx-auto mb-3 size-12" />
                     <p className="mb-1 text-lg font-semibold text-zinc-900">
@@ -133,7 +168,7 @@ export default function AdminDeliveryPartners() {
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {partners.map((p) => (
                         <div
-                            key={p._id}
+                            key={p.id}
                             className="border-app-border space-y-3 rounded-2xl border bg-white p-5"
                         >
                             <div className="flex items-center justify-between gap-3">
@@ -148,7 +183,10 @@ export default function AdminDeliveryPartners() {
                                             {p.name}
                                         </p>
                                         <p className="text-xs text-zinc-500">
-                                            {getVehicleLabel(p.vehicleType)}
+                                            {getVehicleLabel(
+                                                p.deliveryPartner
+                                                    ?.vehicleType ?? ''
+                                            )}
                                         </p>
                                     </div>
                                 </div>
@@ -171,7 +209,8 @@ export default function AdminDeliveryPartners() {
                             <button
                                 type="button"
                                 onClick={() => toggleActive(p)}
-                                className={`w-full rounded-lg py-2 text-xs font-medium transition-colors ${p.isActive ? 'bg-red-50 text-red-600 hover:bg-red-100' : 'bg-green-50 text-green-600 hover:bg-green-100'}`}
+                                disabled={togglingId === p.id}
+                                className={`w-full rounded-lg py-2 text-xs font-medium transition-colors disabled:opacity-60 ${p.isActive ? 'bg-red-50 text-red-600 hover:bg-red-100' : 'bg-green-50 text-green-600 hover:bg-green-100'}`}
                             >
                                 {p.isActive ? 'Desativar' : 'Ativar'}
                             </button>
@@ -241,14 +280,14 @@ export default function AdminDeliveryPartners() {
                                     >
                                         Senha{' '}
                                         <span className="font-normal text-zinc-400">
-                                            (mín. 6)
+                                            (mín. 8, letras e números)
                                         </span>
                                     </label>
                                     <input
                                         id="partner-password"
                                         type="password"
                                         required
-                                        minLength={6}
+                                        minLength={8}
                                         autoComplete="new-password"
                                         value={form.password}
                                         onChange={(e) =>

@@ -1,24 +1,14 @@
-import { Link, Navigate, Outlet, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useNavigate } from 'react-router-dom'
 import { BikeIcon, LogOutIcon } from 'lucide-react'
-import {
-    getDeliveryPartner,
-    logoutDeliveryPartner,
-} from '../../services/delivery'
+import { useAuth } from '../../context/useAuth'
 
+// Só um entregador logado chega aqui: a rota fica dentro de um ProtectedRoute (App.tsx)
 export default function DeliveryLayout() {
     const navigate = useNavigate()
-    const partner = getDeliveryPartner()
+    const { user, logout } = useAuth()
 
-    if (!partner)
-        return (
-            <Navigate
-                to="/delivery/login"
-                replace
-            />
-        )
-
-    const handleLogout = () => {
-        logoutDeliveryPartner()
+    const handleLogout = async () => {
+        await logout()
         navigate('/delivery/login', { replace: true })
     }
 
@@ -38,7 +28,7 @@ export default function DeliveryLayout() {
                     </Link>
                     <div className="flex items-center gap-3">
                         <span className="text-sm font-medium text-zinc-600">
-                            {partner.name}
+                            {user?.name}
                         </span>
                         <button
                             onClick={handleLogout}

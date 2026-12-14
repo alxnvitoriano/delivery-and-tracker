@@ -1,6 +1,6 @@
-import type { DeliveryPartner } from '../../types'
+import type { VehicleType } from '../../types'
 
-export type VehicleType = DeliveryPartner['vehicleType']
+export type { VehicleType }
 
 export const VEHICLE_OPTIONS: { value: VehicleType; label: string }[] = [
     { value: 'bike', label: 'Moto' },

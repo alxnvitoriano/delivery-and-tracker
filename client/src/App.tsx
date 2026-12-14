@@ -1,6 +1,8 @@
 import { Toaster } from "react-hot-toast";
 import { Routes, Route } from "react-router-dom";
 import Login from "./pages/Login";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import Home from "./pages/Home";
 import AppLayout from "./pages/AppLayout";
 import Products from "./pages/Products";
@@ -40,6 +42,8 @@ const App = () => {
       <Routes>
         {/* Auth Pages - No Navbar and Footer */}
         <Route path="/login" element={<Login />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         {/* Main Pages - Navbar and Footer */}
         <Route path="/" element={<AppLayout />}>
           <Route index element={<Home />} />
@@ -55,7 +59,7 @@ const App = () => {
           </Route>
         </Route>
         {/* Admin Pages - own layout (Navbar + sidebar, no Footer) */}
-        <Route element={<ProtectedRoute />}>
+        <Route element={<ProtectedRoute roles={["ADMIN"]} />}>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminDashboard />} />
             <Route path="products" element={<AdminProducts />} />
@@ -67,8 +71,14 @@ const App = () => {
         </Route>
         {/* Delivery Partner Pages - own layout, no Navbar and Footer */}
         <Route path="/delivery/login" element={<DeliveryLogin />} />
-        <Route path="/delivery" element={<DeliveryLayout />}>
-          <Route index element={<DeliveryDashboard />} />
+        <Route
+          element={
+            <ProtectedRoute roles={["ENTREGADOR"]} loginPath="/delivery/login" />
+          }
+        >
+          <Route path="/delivery" element={<DeliveryLayout />}>
+            <Route index element={<DeliveryDashboard />} />
+          </Route>
         </Route>
       </Routes>
     </>
