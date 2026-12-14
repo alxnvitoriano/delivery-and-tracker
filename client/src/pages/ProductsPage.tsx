@@ -1,261 +1,380 @@
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { useCart } from "../context/useCart";
-import { useEffect, useState } from "react";
-import { dummyProducts } from "../assets/assets";
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  HomeIcon,
-  LeafIcon,
-  MinusIcon,
-  PlusIcon,
-  ShoppingCartIcon,
-  StarIcon,
-} from "lucide-react";
-import DummyReviewsSection from "../assets/DummyReviewsSection";
-import ProductCard from "../components/ProductCard";
+    ArrowLeftIcon,
+    ArrowRightIcon,
+    EyeOffIcon,
+    HomeIcon,
+    LeafIcon,
+    MinusIcon,
+    PackageXIcon,
+    PlusIcon,
+    ShoppingCartIcon,
+    StarIcon,
+} from 'lucide-react'
+import type { Product } from '../types'
+import { useAuth } from '../context/useAuth'
+import { useCart } from '../context/useCart'
+import DummyReviewsSection from '../assets/DummyReviewsSection'
+import ProductCard from '../components/ProductCard'
+import Loading from '../components/Loading'
+import LoadError from '../components/LoadError'
+import { useRemoteData } from '../hooks/useRemoteData'
+import { ApiError, errorMessage } from '../services/api'
+import { getProduct, listProducts } from '../services/products'
+import { getCategoryName } from '../utils/categories'
+
+const RELATED_COUNT = 5
 
 const ProductsPage = () => {
-  const currency = import.meta.env.VITE_CURRENCY_SYMBOL || "R$";
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const { items, addToCart, updateQuantity, removeFromCart } = useCart();
+    const { id = '' } = useParams()
+    const { status, user } = useAuth()
+    // Espera a sessão salva voltar antes de buscar: o ADMIN que recarrega a
+    // página de um produto oculto precisa enviar o token. Entrar ou sair da
+    // conta busca o produto de novo.
+    const {
+        data: product,
+        error,
+        loading,
+        reload,
+    } = useRemoteData(
+        status === 'loading' ? null : `product:${id}:${user?.role ?? ''}`,
+        (signal) => getProduct(id, signal)
+    )
 
-  const product = dummyProducts.find((p) => p._id === id);
-  const relatedProducts = dummyProducts.filter((p) => p._id !== id);
+    useEffect(() => {
+        window.scrollTo(0, 0)
+    }, [id])
 
-  // quantidade escolhida antes de ir ao carrinho; volta a 1 ao trocar de produto
-  const [draft, setDraft] = useState({ productId: id, quantity: 1 });
-  const localQuantity = draft.productId === id ? draft.quantity : 1;
-  const setLocalQuantity = (quantity: number) =>
-    setDraft({ productId: id, quantity });
+    if (status === 'loading' || loading) return <Loading />
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [id]);
-
-  if (!product) return null;
-
-  const cartItem = items.find((item) => item.product._id === product._id);
-  const inCart = !!cartItem;
-  const displayQuantity = inCart ? cartItem.quantity : localQuantity;
-
-  const handleMinus = () => {
-    if (inCart) {
-      if (cartItem.quantity > 1)
-        updateQuantity(product._id, cartItem.quantity - 1);
-      else removeFromCart(product._id);
-    } else {
-      setLocalQuantity(Math.max(1, localQuantity - 1));
-    }
-  };
-
-  const handlePlus = () => {
-    if (inCart) updateQuantity(product._id, cartItem.quantity + 1);
-    else setLocalQuantity(localQuantity + 1);
-  };
-
-  const categoryLabel = product.category.replace(/-/g, " ");
-  return (
-    <div className="min-h-screen">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* BREADCUMB */}
-        <nav className="flex items-center gap-2 text-sm text-app-text-light mb-">
-          <Link to="/" className="hover:text-app-green transition-colors">
-            <HomeIcon className="size-4" />
-          </Link>
-          <span>/</span>
-          <Link
-            to="/products"
-            className="hover:text-app-green transition-colors"
-          >
-            Produtos
-          </Link>
-          <span>/</span>
-          <Link
-            to={`/products?category=${product.category}`}
-            className="hover:text-app-green transition-colors"
-          >
-            {categoryLabel}
-          </Link>
-          <span>/</span>
-          <span className="text-app-green font-medium truncado max-w-[200px]">
-            {product.name}
-          </span>
-        </nav>
-        {/* BACK BUTTON */}
-        <button
-          onClick={() => navigate(-1)}
-          className="mb-6 flex items-center gap-1.5 text-sm text-app-text-light hover:text-app-green transition-colors"
-        >
-          <ArrowLeftIcon className="size-4" /> Voltar
-        </button>
-        {/* PRODUCT INFO SECTION */}
-        <div className="bg-white/50 rounded-2xl overflow-hidden">
-          <div className="grid md:grid-cols-2 gap-0">
-            {/* LEFT SIDE - IMG */}
-            <div className="relative flex-center p-8 md:p-12 min-h-[320px] md:min-h-[480px]">
-              <img
-                src={product.image}
-                alt={product.name}
-                className="max-h-[360px] w-auto object-contain"
-              />
-
-              <div className="absolute top-5 left-5 flex flex-wrap gap-1.5">
-                {product.isOrganic && (
-                  <span className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-app-green text-white rounded-full">
-                    <LeafIcon className="w-3 h-3" />
-                    Organicos
-                  </span>
-                )}
-                {product.discount > 0 && (
-                  <span className="px-2.5 py-1 text-xs font-semibold bg-app-orange text-white rounded-full">
-                    {product.discount}% OFF
-                  </span>
-                )}
-              </div>
-            </div>
-            {/* RIGHT SIDE - DETAILS */}
-            <div className="p-6 ,d:p-10 flex flex-col justify-center">
-              <span className="text-xs font-medium text-app-text-light tracking-wider mb-2 capitalize">
-                {categoryLabel}
-              </span>
-
-              <h1 className="text-2xl md:text-3xl font-semibold text-app-green mb-3">
-                {product.name}
-              </h1>
-
-              {/* RATING */}
-              {product.rating > 0 && (
-                <div className="flex items-center gap-2 mb-5">
-                  <div className="flex items-center gap-0.5">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <StarIcon
-                        key={star}
-                        className={`w-4 h-4 ${star <= Math.round(product.rating) ? "text-app-warning fill-app-warning" : "text-app-border"}`}
-                      />
-                    ))}
-                  </div>
-
-                  <span className="text-sm font-medium">{product.rating}</span>
-
-                  <span className="text-sm text-app-text-light">
-                    {product.reviewCount} avaliações
-                  </span>
-                </div>
-              )}
-              {/* PRICE */}
-
-              <div className="flex items-baseline gap-3 mb-5">
-                <span className="text-3xl md:text-4xl font-semibold text-app-green">
-                  {currency}
-                  {product.price.toFixed(2)}
-                </span>
-                {product.originalPrice > product.price && (
-                  <span className="text-lg text-app-text-light line-through">
-                    {currency}
-                    {product.originalPrice.toFixed(2)}
-                  </span>
-                )}
-              </div>
-              {/* DESCRIPTION */}
-              <p className="text-sm text-app-text-light leading-relaxed mb-6">
-                {product.description}
-              </p>
-
-              {/* STOCK */}
-              <div className="mb-6">
-                {product.stock > 0 ? (
-                  <span className="text-sm text-app-success font-medium">
-                    ({product.stock}) produtos disponiveis.
-                  </span>
-                ) : (
-                  <span className="text-sm text-app-error font-medium">
-                    Sem estoque.
-                  </span>
-                )}
-              </div>
-
-              {/* QUANTITY + ADD TO CART */}
-              <div className="flex items-center gap-3">
-                {/* QUANTITY */}
-                <div
-                  className="flex items-center border border-app-border
-                  rounded-xl overflow-hidden"
-                >
-                  <button
-                    onClick={handleMinus}
-                    className="p-3 hover:bg-app-cream transition-colors"
-                  >
-                    <MinusIcon className="w-4 h-4" />
-                  </button>
-
-                  <span className="px-5 font-semibold min-w-px] text-center">
-                    {displayQuantity}
-                  </span>
-
-                  <button
-                    onClick={handlePlus}
-                    className="p-3 hover:bg-app-cream transition-colors"
-                  >
-                    <PlusIcon className="w-4 h-4" />
-                  </button>
-                </div>
-                {/* ADD TO CART */}
-                <button
-                  onClick={() => {
-                    if (!inCart) addToCart(product, localQuantity);
-                  }}
-                  disabled={product.stock === 0}
-                  className={`flex-1 py-3 font-semibold rounded-xl transition-colors
-                  flex-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] ${
-                    inCart
-                      ? "bg-app-cream text-app-green border border-app-green"
-                      : "bg-app-orange text-white hover:bg-app-orange-dark"
-                  }`}
-                >
-                  <ShoppingCartIcon className="w-4 h-4" />
-                  {inCart ? "Adicionado ao carrinho" : "Adicionar ao carrinho"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-        {/* COSTUMER REVIEW */}
-
-        {product.reviewCount > 0 && <DummyReviewsSection product={product} />}
-
-        {/* RELATED PRODUCTS */}
-        {relatedProducts.length > 0 && (
-          <section className="mt-12 mb-44">
-            <div className="flex items-center justify-between mb-6">
-              <div>
-                <h2 className="text-2xl font-semibold text-app-green">
-                  Produtos relacionados
-                </h2>
-                <p className="text-sm text-app-text-light mt-1">
-                  Mais produtos de {categoryLabel}
+    if (error instanceof ApiError && error.status === 404) {
+        return (
+            <div className="px-4 py-20 text-center">
+                <PackageXIcon className="text-app-border mx-auto mb-4 size-16" />
+                <h1 className="text-app-green mb-2 text-xl font-semibold">
+                    Produto não encontrado
+                </h1>
+                <p className="text-app-text-light mb-5 text-sm">
+                    Ele pode ter saído da loja ou o link está incorreto.
                 </p>
-              </div>
-              <Link
-                className="text-sm font-semibold text-app-orange hover:text-app-orange-dark
-              flex items-center gap-1 transition-colors"
-                to={`/products?category=${product.category}`}
-              >
-                Ver mais <ArrowRightIcon className="size-4" />
-              </Link>
+                <Link
+                    to="/products"
+                    className="bg-app-green hover:bg-app-green-light inline-block rounded-xl px-5 py-2 text-sm font-medium text-white transition-colors"
+                >
+                    Ver todos os produtos
+                </Link>
             </div>
+        )
+    }
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 xl:gap-8">
-              {relatedProducts.slice(0, 5).map((rp) => (
-                <ProductCard key={rp._id} product={rp} />
-              ))}
+    if (error !== undefined || !product) {
+        return (
+            <LoadError
+                title="Não foi possível carregar o produto"
+                message={errorMessage(error)}
+                onRetry={reload}
+            />
+        )
+    }
+
+    // a key zera a quantidade escolhida ao trocar de produto
+    return (
+        <ProductDetails
+            key={product.id}
+            product={product}
+        />
+    )
+}
+
+function ProductDetails({ product }: { product: Product }) {
+    const currency = import.meta.env.VITE_CURRENCY_SYMBOL || 'R$'
+    const navigate = useNavigate()
+    const { items, addToCart, updateQuantity, removeFromCart } = useCart()
+    // quantidade escolhida antes de ir ao carrinho
+    const [localQuantity, setLocalQuantity] = useState(1)
+
+    // mais produtos da mesma categoria; se falharem, a seção só não aparece
+    const related = useRemoteData(`related:${product.category}`, (signal) =>
+        listProducts(
+            {
+                category: product.category,
+                inStock: true,
+                limit: RELATED_COUNT + 1,
+            },
+            signal
+        )
+    )
+    const relatedProducts = (related.data?.items ?? [])
+        .filter((p) => p.id !== product.id)
+        .slice(0, RELATED_COUNT)
+
+    const cartItem = items.find((item) => item.product.id === product.id)
+    const inCart = !!cartItem
+    const displayQuantity = inCart ? cartItem.quantity : localQuantity
+    const inStock = product.stock > 0
+
+    const handleMinus = () => {
+        if (inCart) {
+            if (cartItem.quantity > 1)
+                updateQuantity(product.id, cartItem.quantity - 1)
+            else removeFromCart(product.id)
+        } else {
+            setLocalQuantity(Math.max(1, localQuantity - 1))
+        }
+    }
+
+    // não passa do estoque informado pela API
+    const handlePlus = () => {
+        if (displayQuantity >= product.stock) return
+        if (inCart) updateQuantity(product.id, cartItem.quantity + 1)
+        else setLocalQuantity(localQuantity + 1)
+    }
+
+    const categoryName = getCategoryName(product.category)
+    const categoryLink = `/products?category=${encodeURIComponent(product.category)}`
+
+    return (
+        <div className="min-h-screen">
+            <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+                {/* BREADCRUMB */}
+                <nav
+                    aria-label="Navegação estrutural"
+                    className="text-app-text-light mb-4 flex items-center gap-2 text-sm"
+                >
+                    <Link
+                        to="/"
+                        aria-label="Início"
+                        className="hover:text-app-green transition-colors"
+                    >
+                        <HomeIcon className="size-4" />
+                    </Link>
+                    <span>/</span>
+                    <Link
+                        to="/products"
+                        className="hover:text-app-green transition-colors"
+                    >
+                        Produtos
+                    </Link>
+                    <span>/</span>
+                    <Link
+                        to={categoryLink}
+                        className="hover:text-app-green transition-colors"
+                    >
+                        {categoryName}
+                    </Link>
+                    <span>/</span>
+                    <span className="text-app-green max-w-[200px] truncate font-medium">
+                        {product.name}
+                    </span>
+                </nav>
+                {/* BACK BUTTON */}
+                <button
+                    type="button"
+                    onClick={() => navigate(-1)}
+                    className="text-app-text-light hover:text-app-green mb-6 flex items-center gap-1.5 text-sm transition-colors"
+                >
+                    <ArrowLeftIcon className="size-4" /> Voltar
+                </button>
+                {/* só o ADMIN chega a ver um produto oculto */}
+                {!product.isActive && (
+                    <p
+                        role="status"
+                        className="mb-4 flex items-center gap-2 rounded-xl bg-zinc-100 px-4 py-3 text-sm text-zinc-600"
+                    >
+                        <EyeOffIcon className="size-4 shrink-0" />
+                        Produto oculto: os clientes não o veem na loja.
+                    </p>
+                )}
+                {/* PRODUCT INFO SECTION */}
+                <div className="overflow-hidden rounded-2xl bg-white/50">
+                    <div className="grid gap-0 md:grid-cols-2">
+                        {/* LEFT SIDE - IMG */}
+                        <div className="flex-center relative min-h-[320px] p-8 md:min-h-[480px] md:p-12">
+                            <img
+                                src={product.image}
+                                alt={product.name}
+                                className="max-h-[360px] w-auto object-contain"
+                            />
+
+                            <div className="absolute top-5 left-5 flex flex-wrap gap-1.5">
+                                {product.isOrganic && (
+                                    <span className="bg-app-green flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-white">
+                                        <LeafIcon className="h-3 w-3" />
+                                        Orgânico
+                                    </span>
+                                )}
+                                {product.discount > 0 && (
+                                    <span className="bg-app-orange rounded-full px-2.5 py-1 text-xs font-semibold text-white">
+                                        {product.discount}% OFF
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                        {/* RIGHT SIDE - DETAILS */}
+                        <div className="flex flex-col justify-center p-6 md:p-10">
+                            <span className="text-app-text-light mb-2 text-xs font-medium tracking-wider">
+                                {categoryName}
+                            </span>
+
+                            <h1 className="text-app-green mb-3 text-2xl font-semibold md:text-3xl">
+                                {product.name}
+                            </h1>
+
+                            {/* RATING */}
+                            {product.rating > 0 && (
+                                <div className="mb-5 flex items-center gap-2">
+                                    <div className="flex items-center gap-0.5">
+                                        {[1, 2, 3, 4, 5].map((star) => (
+                                            <StarIcon
+                                                key={star}
+                                                className={`h-4 w-4 ${star <= Math.round(product.rating) ? 'text-app-warning fill-app-warning' : 'text-app-border'}`}
+                                            />
+                                        ))}
+                                    </div>
+
+                                    <span className="text-sm font-medium">
+                                        {product.rating}
+                                    </span>
+
+                                    <span className="text-app-text-light text-sm">
+                                        {product.reviewCount} avaliações
+                                    </span>
+                                </div>
+                            )}
+                            {/* PRICE */}
+                            <div className="mb-5 flex items-baseline gap-3">
+                                <span className="text-app-green text-3xl font-semibold md:text-4xl">
+                                    {currency}
+                                    {product.price.toFixed(2)}
+                                </span>
+                                {product.originalPrice !== null && (
+                                    <span className="text-app-text-light text-lg line-through">
+                                        {currency}
+                                        {product.originalPrice.toFixed(2)}
+                                    </span>
+                                )}
+                                <span className="text-app-text-light text-sm">
+                                    /{product.unit}
+                                </span>
+                            </div>
+                            {/* DESCRIPTION */}
+                            {product.description && (
+                                <p className="text-app-text-light mb-6 text-sm leading-relaxed">
+                                    {product.description}
+                                </p>
+                            )}
+
+                            {/* STOCK */}
+                            <div className="mb-6">
+                                {inStock ? (
+                                    <span className="text-app-success text-sm font-medium">
+                                        {product.stock}{' '}
+                                        {product.stock === 1
+                                            ? 'disponível'
+                                            : 'disponíveis'}
+                                    </span>
+                                ) : (
+                                    <span className="text-app-error text-sm font-medium">
+                                        Sem estoque.
+                                    </span>
+                                )}
+                            </div>
+
+                            {/* QUANTITY + ADD TO CART */}
+                            <div className="flex items-center gap-3">
+                                {/* QUANTITY */}
+                                <div className="border-app-border flex items-center overflow-hidden rounded-xl border">
+                                    <button
+                                        type="button"
+                                        aria-label="Diminuir quantidade"
+                                        onClick={handleMinus}
+                                        disabled={!inStock}
+                                        className="hover:bg-app-cream p-3 transition-colors disabled:opacity-40"
+                                    >
+                                        <MinusIcon className="h-4 w-4" />
+                                    </button>
+
+                                    <span
+                                        aria-live="polite"
+                                        className="min-w-12 px-5 text-center font-semibold"
+                                    >
+                                        {displayQuantity}
+                                    </span>
+
+                                    <button
+                                        type="button"
+                                        aria-label="Aumentar quantidade"
+                                        onClick={handlePlus}
+                                        disabled={
+                                            displayQuantity >= product.stock
+                                        }
+                                        className="hover:bg-app-cream p-3 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                                    >
+                                        <PlusIcon className="h-4 w-4" />
+                                    </button>
+                                </div>
+                                {/* ADD TO CART */}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (!inCart)
+                                            addToCart(product, localQuantity)
+                                    }}
+                                    disabled={!inStock}
+                                    className={`flex-center flex-1 gap-2 rounded-xl py-3 font-semibold transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+                                        inCart
+                                            ? 'bg-app-cream text-app-green border-app-green border'
+                                            : 'bg-app-orange hover:bg-app-orange-dark text-white'
+                                    }`}
+                                >
+                                    <ShoppingCartIcon className="h-4 w-4" />
+                                    {inCart
+                                        ? 'Adicionado ao carrinho'
+                                        : 'Adicionar ao carrinho'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {/* CUSTOMER REVIEWS */}
+                {product.reviewCount > 0 && (
+                    <DummyReviewsSection product={product} />
+                )}
+
+                {/* RELATED PRODUCTS */}
+                {relatedProducts.length > 0 && (
+                    <section className="mt-12 mb-44">
+                        <div className="mb-6 flex items-center justify-between">
+                            <div>
+                                <h2 className="text-app-green text-2xl font-semibold">
+                                    Produtos relacionados
+                                </h2>
+                                <p className="text-app-text-light mt-1 text-sm">
+                                    Mais produtos de {categoryName}
+                                </p>
+                            </div>
+                            <Link
+                                className="text-app-orange hover:text-app-orange-dark flex items-center gap-1 text-sm font-semibold transition-colors"
+                                to={categoryLink}
+                            >
+                                Ver mais <ArrowRightIcon className="size-4" />
+                            </Link>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:gap-8">
+                            {relatedProducts.map((rp) => (
+                                <ProductCard
+                                    key={rp.id}
+                                    product={rp}
+                                />
+                            ))}
+                        </div>
+                    </section>
+                )}
             </div>
-          </section>
-        )}
-      </div>
-    </div>
-  );
-};
+        </div>
+    )
+}
 
-export default ProductsPage;
+export default ProductsPage

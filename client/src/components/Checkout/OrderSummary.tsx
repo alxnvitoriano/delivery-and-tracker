@@ -23,7 +23,7 @@ const OrderSummary = ({
             <ul className="max-h-72 space-y-3 overflow-y-auto pr-1">
                 {items.map((item) => (
                     <li
-                        key={item.product._id}
+                        key={item.product.id}
                         className="flex items-center gap-3"
                     >
                         <img

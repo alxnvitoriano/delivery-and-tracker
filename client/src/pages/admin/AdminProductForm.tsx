@@ -1,14 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { ArrowLeftIcon } from 'lucide-react'
 import type { Product } from '../../types'
 import Loading from '../../components/Loading'
+import LoadError from '../../components/LoadError'
 import { categoriesData } from '../../assets/assets'
+import { useRemoteData } from '../../hooks/useRemoteData'
+import { ApiError, errorMessage } from '../../services/api'
 import {
-    getProducts,
-    useSimulatedLoading,
-} from '../../components/Admin/adminData'
+    createProduct,
+    getProduct,
+    updateProduct,
+    type ProductInput,
+} from '../../services/products'
 
 // campos numéricos ficam como texto enquanto o usuário digita
 interface ProductFormData {
@@ -21,7 +26,11 @@ interface ProductFormData {
     unit: string
     stock: string
     isOrganic: boolean
+    isActive: boolean
 }
+
+// erros da API por campo (details), com os mesmos nomes do corpo enviado
+type FieldErrors = Partial<Record<keyof ProductFormData, string>>
 
 const EMPTY_FORM: ProductFormData = {
     name: '',
@@ -33,89 +42,108 @@ const EMPTY_FORM: ProductFormData = {
     unit: '',
     stock: '',
     isOrganic: false,
+    isActive: true,
 }
+
+const ORIGINAL_PRICE_MESSAGE =
+    'O preço original deve ser maior que o preço de venda.'
 
 const toFormData = (product: Product): ProductFormData => ({
     name: product.name,
     description: product.description,
     price: String(product.price),
     originalPrice:
-        product.originalPrice > product.price
-            ? String(product.originalPrice)
-            : '',
+        product.originalPrice === null ? '' : String(product.originalPrice),
     image: product.image,
     category: product.category,
     unit: product.unit,
     stock: String(product.stock),
     isOrganic: product.isOrganic,
+    isActive: product.isActive,
 })
 
+// Os inputs type="number" só deixam enviar números válidos; o preço original
+// vazio vira null, o que tira o produto da promoção.
+const toInput = (form: ProductFormData): ProductInput => ({
+    name: form.name.trim(),
+    description: form.description.trim(),
+    price: Number(form.price),
+    originalPrice: form.originalPrice.trim()
+        ? Number(form.originalPrice)
+        : null,
+    image: form.image.trim(),
+    category: form.category,
+    unit: form.unit.trim(),
+    stock: Number(form.stock),
+    isOrganic: form.isOrganic,
+    isActive: form.isActive,
+})
+
+const isHttpUrl = (value: string) => /^https?:\/\/\S+$/i.test(value.trim())
+
 const inputClass =
-    'w-full rounded-lg border border-zinc-200 px-4 py-2.5 outline-none transition-all focus:border-app-green focus:ring-1 focus:ring-app-green'
+    'w-full rounded-lg border border-zinc-200 px-4 py-2.5 outline-none transition-all focus:border-app-green focus:ring-1 focus:ring-app-green aria-invalid:border-red-400'
 const labelClass = 'mb-2 block text-sm font-medium text-zinc-700'
 
-// "novo" e "editar" usam o mesmo componente: a key recria o formulário ao trocar entre eles
+const FieldError = ({ id, message }: { id: string; message?: string }) =>
+    message ? (
+        <p
+            id={id}
+            className="mt-1.5 text-xs text-red-600"
+        >
+            {message}
+        </p>
+    ) : null
+
+// "novo" e "editar" usam o mesmo componente; ao editar, o produto vem da API
 export default function AdminProductForm() {
     const { id } = useParams()
-    return (
-        <ProductForm
-            key={id ?? 'new'}
-            id={id}
-        />
+    const isEdit = id !== undefined
+    const {
+        data: product,
+        error,
+        loading,
+        reload,
+    } = useRemoteData(isEdit ? `product:${id}` : null, (signal) =>
+        getProduct(id ?? '', signal)
     )
-}
 
-function ProductForm({ id }: { id?: string }) {
-    const navigate = useNavigate()
-    const isEdit = Boolean(id)
-    const product = id ? getProducts().find((p) => p._id === id) : undefined
-    const loading = useSimulatedLoading(isEdit)
-
-    const [formData, setFormData] = useState<ProductFormData>(() =>
-        product ? toFormData(product) : EMPTY_FORM
-    )
-    const [imageFile, setImageFile] = useState<File | null>(null)
-    const [saving, setSaving] = useState(false)
-
-    const filePreview = useMemo(
-        () => (imageFile ? URL.createObjectURL(imageFile) : null),
-        [imageFile]
-    )
-    useEffect(
-        () => () => {
-            if (filePreview) URL.revokeObjectURL(filePreview)
-        },
-        [filePreview]
-    )
-    const imagePreview = filePreview ?? formData.image
-
-    // sem API ainda: simula o envio e volta para a lista
-    useEffect(() => {
-        if (!saving) return
-        const timer = setTimeout(() => {
-            toast.success(
-                isEdit ? 'Produto atualizado!' : 'Produto cadastrado!'
+    const renderBody = () => {
+        if (loading) return <Loading />
+        if (error instanceof ApiError && error.status === 404) {
+            return (
+                <div className="px-6 py-16 text-center">
+                    <p className="mb-1 text-lg font-semibold text-zinc-900">
+                        Produto não encontrado
+                    </p>
+                    <p className="mb-5 text-sm text-zinc-500">
+                        O link pode estar incorreto.
+                    </p>
+                    <Link
+                        to="/admin/products"
+                        className="bg-app-green hover:bg-app-green-light inline-block rounded-xl px-5 py-2 text-sm font-medium text-white transition-colors"
+                    >
+                        Voltar para produtos
+                    </Link>
+                </div>
             )
-            navigate('/admin/products')
-        }, 800)
-        return () => clearTimeout(timer)
-    }, [saving, isEdit, navigate])
-
-    const update = <K extends keyof ProductFormData>(
-        field: K,
-        value: ProductFormData[K]
-    ) => setFormData((prev) => ({ ...prev, [field]: value }))
-
-    const handleSubmit = (e: React.SubmitEvent) => {
-        e.preventDefault()
-        if (
-            formData.originalPrice &&
-            Number(formData.originalPrice) <= Number(formData.price)
-        ) {
-            toast.error('O preço original deve ser maior que o preço de venda.')
-            return
         }
-        setSaving(true)
+        if (error !== undefined) {
+            return (
+                <LoadError
+                    title="Não foi possível carregar o produto"
+                    message={errorMessage(error)}
+                    onRetry={reload}
+                />
+            )
+        }
+        // a key recria o formulário ao trocar entre "novo" e "editar"
+        return (
+            <ProductForm
+                key={product?.id ?? 'new'}
+                product={product}
+            />
+        )
     }
 
     return (
@@ -132,242 +160,343 @@ function ProductForm({ id }: { id?: string }) {
                     {isEdit ? 'Editar produto' : 'Novo produto'}
                 </h1>
             </div>
+            {renderBody()}
+        </div>
+    )
+}
 
-            {loading ? (
-                <Loading />
-            ) : isEdit && !product ? (
-                <div className="px-6 py-16 text-center">
-                    <p className="mb-1 text-lg font-semibold text-zinc-900">
-                        Produto não encontrado
-                    </p>
-                    <p className="mb-5 text-sm text-zinc-500">
-                        Ele pode ter sido removido ou o link está incorreto.
-                    </p>
-                    <Link
-                        to="/admin/products"
-                        className="bg-app-green hover:bg-app-green-light inline-block rounded-xl px-5 py-2 text-sm font-medium text-white transition-colors"
+function ProductForm({ product }: { product?: Product }) {
+    const navigate = useNavigate()
+    const [formData, setFormData] = useState<ProductFormData>(() =>
+        product ? toFormData(product) : EMPTY_FORM
+    )
+    const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
+    const [saving, setSaving] = useState(false)
+    // URL cuja imagem não carregou: a prévia some até a URL mudar
+    const [brokenImage, setBrokenImage] = useState<string | null>(null)
+
+    const showPreview =
+        isHttpUrl(formData.image) && brokenImage !== formData.image
+
+    const update = <K extends keyof ProductFormData>(
+        field: K,
+        value: ProductFormData[K]
+    ) => {
+        setFormData((prev) => ({ ...prev, [field]: value }))
+        setFieldErrors((prev) => ({ ...prev, [field]: undefined }))
+    }
+
+    // liga o campo à sua mensagem de erro, para leitores de tela
+    const errorProps = (field: keyof ProductFormData) => ({
+        'aria-invalid': Boolean(fieldErrors[field]),
+        'aria-describedby': fieldErrors[field] ? `${field}-error` : undefined,
+    })
+
+    const handleSubmit = async (e: React.SubmitEvent) => {
+        e.preventDefault()
+        const input = toInput(formData)
+        if (
+            input.originalPrice !== null &&
+            input.originalPrice <= input.price
+        ) {
+            setFieldErrors({ originalPrice: ORIGINAL_PRICE_MESSAGE })
+            toast.error(ORIGINAL_PRICE_MESSAGE)
+            return
+        }
+
+        setSaving(true)
+        try {
+            if (product) await updateProduct(product.id, input)
+            else await createProduct(input)
+            toast.success(
+                product ? 'Produto atualizado!' : 'Produto cadastrado!'
+            )
+            navigate('/admin/products')
+        } catch (error) {
+            setFieldErrors(
+                error instanceof ApiError ? (error.details ?? {}) : {}
+            )
+            toast.error(errorMessage(error))
+            setSaving(false)
+        }
+    }
+
+    return (
+        <form
+            onSubmit={handleSubmit}
+            className="space-y-6 p-6"
+        >
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div>
+                    <label
+                        htmlFor="product-name"
+                        className={labelClass}
                     >
-                        Voltar para produtos
-                    </Link>
+                        Nome
+                    </label>
+                    <input
+                        id="product-name"
+                        required
+                        type="text"
+                        minLength={2}
+                        maxLength={120}
+                        value={formData.name}
+                        onChange={(e) => update('name', e.target.value)}
+                        className={inputClass}
+                        {...errorProps('name')}
+                    />
+                    <FieldError
+                        id="name-error"
+                        message={fieldErrors.name}
+                    />
                 </div>
-            ) : (
-                <form
-                    onSubmit={handleSubmit}
-                    className="space-y-6 p-6"
-                >
-                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                        <div>
-                            <label
-                                htmlFor="product-name"
-                                className={labelClass}
+                <div>
+                    <label
+                        htmlFor="product-category"
+                        className={labelClass}
+                    >
+                        Categoria
+                    </label>
+                    <select
+                        id="product-category"
+                        required
+                        value={formData.category}
+                        onChange={(e) => update('category', e.target.value)}
+                        className={`${inputClass} bg-white`}
+                        {...errorProps('category')}
+                    >
+                        <option value="">Selecione uma categoria</option>
+                        {categoriesData.map((c) => (
+                            <option
+                                key={c.slug}
+                                value={c.slug}
                             >
-                                Nome
-                            </label>
-                            <input
-                                id="product-name"
-                                required
-                                type="text"
-                                value={formData.name}
-                                onChange={(e) => update('name', e.target.value)}
-                                className={inputClass}
-                            />
-                        </div>
-                        <div>
-                            <label
-                                htmlFor="product-category"
-                                className={labelClass}
-                            >
-                                Categoria
-                            </label>
-                            <select
-                                id="product-category"
-                                required
-                                value={formData.category}
-                                onChange={(e) =>
-                                    update('category', e.target.value)
-                                }
-                                className={`${inputClass} bg-white`}
-                            >
-                                <option value="">
-                                    Selecione uma categoria
-                                </option>
-                                {categoriesData.map((c) => (
-                                    <option
-                                        key={c.slug}
-                                        value={c.slug}
-                                    >
-                                        {c.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label
-                                htmlFor="product-price"
-                                className={labelClass}
-                            >
-                                Preço (R$)
-                            </label>
-                            <input
-                                id="product-price"
-                                required
-                                type="number"
-                                step="0.01"
-                                min="0.01"
-                                inputMode="decimal"
-                                value={formData.price}
-                                onChange={(e) =>
-                                    update('price', e.target.value)
-                                }
-                                className={inputClass}
-                            />
-                        </div>
-                        <div>
-                            <label
-                                htmlFor="product-original-price"
-                                className={labelClass}
-                            >
-                                Preço original (R$){' '}
-                                <span className="font-normal text-zinc-400">
-                                    — opcional, mostra o desconto
-                                </span>
-                            </label>
-                            <input
-                                id="product-original-price"
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                inputMode="decimal"
-                                value={formData.originalPrice}
-                                onChange={(e) =>
-                                    update('originalPrice', e.target.value)
-                                }
-                                className={inputClass}
-                            />
-                        </div>
-                        <div>
-                            <label
-                                htmlFor="product-unit"
-                                className={labelClass}
-                            >
-                                Unidade
-                            </label>
-                            <input
-                                id="product-unit"
-                                required
-                                type="text"
-                                placeholder="Ex.: kg, 500g, unidade"
-                                value={formData.unit}
-                                onChange={(e) => update('unit', e.target.value)}
-                                className={inputClass}
-                            />
-                        </div>
-                        <div>
-                            <label
-                                htmlFor="product-stock"
-                                className={labelClass}
-                            >
-                                Estoque
-                            </label>
-                            <input
-                                id="product-stock"
-                                required
-                                type="number"
-                                min="0"
-                                step="1"
-                                inputMode="numeric"
-                                value={formData.stock}
-                                onChange={(e) =>
-                                    update('stock', e.target.value)
-                                }
-                                className={inputClass}
-                            />
-                        </div>
-                        <div className="md:col-span-2">
-                            <label
-                                htmlFor="product-image"
-                                className={labelClass}
-                            >
-                                Imagem do produto
-                            </label>
-                            <div className="flex items-center gap-4">
-                                {imagePreview && (
-                                    <div className="bg-app-cream size-16 shrink-0 overflow-hidden rounded-lg border border-zinc-200">
-                                        <img
-                                            src={imagePreview}
-                                            alt="Pré-visualização"
-                                            className="h-full w-full object-contain p-1"
-                                        />
-                                    </div>
-                                )}
-                                <input
-                                    id="product-image"
-                                    type="file"
-                                    accept="image/*"
-                                    required={!formData.image}
-                                    onChange={(e) =>
-                                        setImageFile(
-                                            e.target.files?.[0] ?? null
-                                        )
+                                {c.name}
+                            </option>
+                        ))}
+                    </select>
+                    <FieldError
+                        id="category-error"
+                        message={fieldErrors.category}
+                    />
+                </div>
+                <div>
+                    <label
+                        htmlFor="product-price"
+                        className={labelClass}
+                    >
+                        Preço (R$)
+                    </label>
+                    <input
+                        id="product-price"
+                        required
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        max="100000"
+                        inputMode="decimal"
+                        value={formData.price}
+                        onChange={(e) => update('price', e.target.value)}
+                        className={inputClass}
+                        {...errorProps('price')}
+                    />
+                    <FieldError
+                        id="price-error"
+                        message={fieldErrors.price}
+                    />
+                </div>
+                <div>
+                    <label
+                        htmlFor="product-original-price"
+                        className={labelClass}
+                    >
+                        Preço original (R$){' '}
+                        <span className="font-normal text-zinc-400">
+                            — opcional, mostra o desconto
+                        </span>
+                    </label>
+                    <input
+                        id="product-original-price"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        max="100000"
+                        inputMode="decimal"
+                        value={formData.originalPrice}
+                        onChange={(e) =>
+                            update('originalPrice', e.target.value)
+                        }
+                        className={inputClass}
+                        {...errorProps('originalPrice')}
+                    />
+                    <FieldError
+                        id="originalPrice-error"
+                        message={fieldErrors.originalPrice}
+                    />
+                </div>
+                <div>
+                    <label
+                        htmlFor="product-unit"
+                        className={labelClass}
+                    >
+                        Unidade
+                    </label>
+                    <input
+                        id="product-unit"
+                        required
+                        type="text"
+                        maxLength={20}
+                        placeholder="Ex.: kg, 500g, un"
+                        value={formData.unit}
+                        onChange={(e) => update('unit', e.target.value)}
+                        className={inputClass}
+                        {...errorProps('unit')}
+                    />
+                    <FieldError
+                        id="unit-error"
+                        message={fieldErrors.unit}
+                    />
+                </div>
+                <div>
+                    <label
+                        htmlFor="product-stock"
+                        className={labelClass}
+                    >
+                        Estoque
+                    </label>
+                    <input
+                        id="product-stock"
+                        required
+                        type="number"
+                        min="0"
+                        max="1000000"
+                        step="1"
+                        inputMode="numeric"
+                        value={formData.stock}
+                        onChange={(e) => update('stock', e.target.value)}
+                        className={inputClass}
+                        {...errorProps('stock')}
+                    />
+                    <FieldError
+                        id="stock-error"
+                        message={fieldErrors.stock}
+                    />
+                </div>
+                <div className="md:col-span-2">
+                    <label
+                        htmlFor="product-image"
+                        className={labelClass}
+                    >
+                        URL da imagem
+                    </label>
+                    <div className="flex items-center gap-4">
+                        {showPreview && (
+                            <div className="bg-app-cream size-16 shrink-0 overflow-hidden rounded-lg border border-zinc-200">
+                                <img
+                                    src={formData.image.trim()}
+                                    alt="Pré-visualização"
+                                    onError={() =>
+                                        setBrokenImage(formData.image)
                                     }
-                                    className="file:bg-app-orange focus:border-app-green w-full cursor-pointer rounded-lg border border-zinc-200 px-4 py-2.5 transition-all outline-none file:mr-4 file:rounded-lg file:border-0 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-orange-600"
+                                    className="h-full w-full object-contain p-1"
                                 />
                             </div>
-                        </div>
-                        <div className="md:col-span-2">
-                            <label
-                                htmlFor="product-description"
-                                className={labelClass}
-                            >
-                                Descrição
-                            </label>
-                            <textarea
-                                id="product-description"
-                                required
-                                rows={4}
-                                value={formData.description}
-                                onChange={(e) =>
-                                    update('description', e.target.value)
-                                }
-                                className={`${inputClass} resize-none`}
-                            />
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <input
-                                type="checkbox"
-                                id="product-organic"
-                                checked={formData.isOrganic}
-                                onChange={(e) =>
-                                    update('isOrganic', e.target.checked)
-                                }
-                                className="text-app-green focus:ring-app-green size-5 cursor-pointer rounded border-zinc-300"
-                            />
-                            <label
-                                htmlFor="product-organic"
-                                className="cursor-pointer text-sm font-medium text-zinc-700"
-                            >
-                                Produto orgânico
-                            </label>
-                        </div>
+                        )}
+                        <input
+                            id="product-image"
+                            required
+                            type="url"
+                            maxLength={2048}
+                            pattern="https?://\S+"
+                            placeholder="https://..."
+                            value={formData.image}
+                            onChange={(e) => update('image', e.target.value)}
+                            className={inputClass}
+                            {...errorProps('image')}
+                        />
                     </div>
+                    {brokenImage === formData.image && formData.image && (
+                        <p className="mt-1.5 text-xs text-amber-700">
+                            Não foi possível abrir esta imagem. Confira se o
+                            link aponta direto para o arquivo.
+                        </p>
+                    )}
+                    <FieldError
+                        id="image-error"
+                        message={fieldErrors.image}
+                    />
+                </div>
+                <div className="md:col-span-2">
+                    <label
+                        htmlFor="product-description"
+                        className={labelClass}
+                    >
+                        Descrição{' '}
+                        <span className="font-normal text-zinc-400">
+                            — opcional
+                        </span>
+                    </label>
+                    <textarea
+                        id="product-description"
+                        rows={4}
+                        maxLength={1000}
+                        value={formData.description}
+                        onChange={(e) => update('description', e.target.value)}
+                        className={`${inputClass} resize-none`}
+                        {...errorProps('description')}
+                    />
+                    <FieldError
+                        id="description-error"
+                        message={fieldErrors.description}
+                    />
+                </div>
+                <div className="flex items-center gap-3">
+                    <input
+                        type="checkbox"
+                        id="product-organic"
+                        checked={formData.isOrganic}
+                        onChange={(e) => update('isOrganic', e.target.checked)}
+                        className="text-app-green focus:ring-app-green size-5 cursor-pointer rounded border-zinc-300"
+                    />
+                    <label
+                        htmlFor="product-organic"
+                        className="cursor-pointer text-sm font-medium text-zinc-700"
+                    >
+                        Produto orgânico
+                    </label>
+                </div>
+                <div className="flex items-center gap-3">
+                    <input
+                        type="checkbox"
+                        id="product-active"
+                        checked={formData.isActive}
+                        onChange={(e) => update('isActive', e.target.checked)}
+                        className="text-app-green focus:ring-app-green size-5 cursor-pointer rounded border-zinc-300"
+                    />
+                    <label
+                        htmlFor="product-active"
+                        className="cursor-pointer text-sm font-medium text-zinc-700"
+                    >
+                        Visível na loja
+                    </label>
+                </div>
+            </div>
 
-                    <div className="border-app-border flex justify-end gap-3 border-t pt-6">
-                        <Link
-                            to="/admin/products"
-                            className="rounded-lg bg-zinc-100 px-6 py-2.5 font-medium text-zinc-600 transition-colors hover:bg-zinc-200"
-                        >
-                            Cancelar
-                        </Link>
-                        <button
-                            disabled={saving}
-                            type="submit"
-                            className="bg-app-orange rounded-lg px-6 py-2.5 font-medium text-white transition-colors hover:bg-orange-600 disabled:opacity-50"
-                        >
-                            {saving ? 'Salvando...' : 'Salvar produto'}
-                        </button>
-                    </div>
-                </form>
-            )}
-        </div>
+            <div className="border-app-border flex justify-end gap-3 border-t pt-6">
+                <Link
+                    to="/admin/products"
+                    className="rounded-lg bg-zinc-100 px-6 py-2.5 font-medium text-zinc-600 transition-colors hover:bg-zinc-200"
+                >
+                    Cancelar
+                </Link>
+                <button
+                    disabled={saving}
+                    type="submit"
+                    className="bg-app-orange rounded-lg px-6 py-2.5 font-medium text-white transition-colors hover:bg-orange-600 disabled:opacity-50"
+                >
+                    {saving ? 'Salvando...' : 'Salvar produto'}
+                </button>
+            </div>
+        </form>
     )
 }

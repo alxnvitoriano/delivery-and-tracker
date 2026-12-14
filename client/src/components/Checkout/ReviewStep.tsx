@@ -131,7 +131,7 @@ const ReviewStep = ({
                 <ul className="divide-app-border divide-y">
                     {items.map((item) => (
                         <li
-                            key={item.product._id}
+                            key={item.product.id}
                             className="flex items-center gap-4 py-4 first:pt-0 last:pb-0"
                         >
                             <img

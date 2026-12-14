@@ -52,6 +52,9 @@ export interface RequestOptions {
     query?: Query
     // rotas que não usam o access token (login, cadastro...): um 401 ali não renova a sessão
     skipRefresh?: boolean
+    // rotas públicas que aceitam o token (a loja): se a sessão não puder ser
+    // renovada, repete a chamada como visitante em vez de falhar
+    optionalAuth?: boolean
     signal?: AbortSignal
 }
 
@@ -157,7 +160,9 @@ export const request = async <T>(path: string, options: RequestOptions = {}): Pr
         if (options.skipRefresh || !(error instanceof ApiError) || error.status !== 401) throw error
         // outra chamada pode já ter renovado a sessão enquanto esta estava no ar
         const fresh = token !== accessToken ? accessToken : (await refreshSession())?.accessToken
-        if (!fresh) throw error
-        return send<T>(path, options, fresh)
+        if (fresh) return send<T>(path, options, fresh)
+        // sessão encerrada: a rota pública ainda atende como visitante
+        if (options.optionalAuth && token) return send<T>(path, options, null)
+        throw error
     }
 }

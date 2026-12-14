@@ -3,9 +3,8 @@ import {
     dummyAdminDashboardData,
     dummyDashboardOrdersData,
     dummyDeliveryPartnerData,
-    dummyProducts,
 } from '../../assets/assets'
-import type { AdminStats, DeliveryPartner, Order, Product } from '../../types'
+import type { AdminStats, DeliveryPartner, Order } from '../../types'
 
 /*
  * Fonte de dados do painel admin enquanto não há API: troque estas funções
@@ -20,8 +19,6 @@ export const getOrders = (): Order[] =>
 
 export const getDeliveryPartners = (): DeliveryPartner[] =>
     dummyDeliveryPartnerData as DeliveryPartner[]
-
-export const getProducts = (): Product[] => dummyProducts
 
 // simula o tempo de resposta da API
 export const useSimulatedLoading = (enabled = true, ms = 1000) => {
