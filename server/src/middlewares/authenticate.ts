@@ -32,6 +32,19 @@ export const createAuthenticate =
         next()
     }
 
+// Para rotas públicas que mudam conforme quem pede (ex.: ADMIN vê produtos ocultos).
+// Sem o header Authorization segue como visitante; com ele, o token passa pelas
+// mesmas checagens de authenticate, e um token vencido dá 401 para o front renovar.
+export const optionalAuthentication =
+    (authenticate: RequestHandler): RequestHandler =>
+    (req, res, next) => {
+        if (req.headers.authorization === undefined) {
+            next()
+            return
+        }
+        return authenticate(req, res, next)
+    }
+
 // Para controllers atrás de authenticate: devolve o usuário autenticado com tipo garantido.
 export const getAuthUser = (req: Request): AuthUser => {
     if (!req.user) throw Errors.unauthenticated()

@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import type { UserRole } from '../../src/enums/UserRole.js'
 import { DuplicateEmailError } from '../../src/errors/AppError.js'
-import type { DeliveryPartner, PasswordResetToken, RefreshToken, User } from '../../src/generated/prisma/client.js'
+import type { DeliveryPartner, PasswordResetToken, Product, RefreshToken, User } from '../../src/generated/prisma/client.js'
 import type { Repositories } from '../../src/repositories/index.js'
 import type {
     NewPasswordResetToken,
     PasswordResetTokenRepository,
 } from '../../src/repositories/PasswordResetTokenRepository.js'
+import type {
+    CreateProductData,
+    ProductListFilter,
+    ProductRepository,
+    ProductUpdate,
+} from '../../src/repositories/ProductRepository.js'
 import type { NewRefreshToken, RefreshTokenRepository } from '../../src/repositories/RefreshTokenRepository.js'
 import type {
     CreateUserData,
@@ -218,16 +224,94 @@ export class InMemoryPasswordResetTokenRepository implements PasswordResetTokenR
     }
 }
 
+export class InMemoryProductRepository implements ProductRepository {
+    private readonly products = new Map<string, Product>()
+    private lastCreatedAt = 0
+
+    async create(data: CreateProductData) {
+        // datas sempre crescentes: a ordem "newest" fica previsível nos testes
+        this.lastCreatedAt = Math.max(Date.now(), this.lastCreatedAt + 1)
+        const now = new Date(this.lastCreatedAt)
+        const product: Product = { id: randomUUID(), ...data, rating: 0, reviewCount: 0, createdAt: now, updatedAt: now }
+        assertProductChecks(product)
+        this.products.set(product.id, product)
+        return { ...product }
+    }
+
+    async findById(id: string) {
+        const product = this.products.get(id)
+        return product ? { ...product } : null
+    }
+
+    async list({ sort, skip, take, ...filter }: ProductListFilter) {
+        const matches = [...this.products.values()]
+            .filter((product) => matchesFilter(product, filter))
+            .sort(PRODUCT_COMPARATORS[sort])
+        return { items: matches.slice(skip, skip + take).map((product) => ({ ...product })), total: matches.length }
+    }
+
+    async update(id: string, data: ProductUpdate) {
+        const current = this.products.get(id)
+        if (!current) throw new Error(`Produto ${id} não existe`)
+        const product: Product = { ...current, ...definedOnly(data), updatedAt: new Date() }
+        assertProductChecks(product)
+        this.products.set(id, product)
+        return { ...product }
+    }
+
+    async count() {
+        return this.products.size
+    }
+
+    // para os testes ajustarem campos que a API não altera (ex.: nota)
+    set(id: string, changes: Partial<Product>): void {
+        const current = this.products.get(id)
+        if (!current) throw new Error(`Produto ${id} não existe`)
+        this.products.set(id, { ...current, ...changes })
+    }
+}
+
+// mesmos CHECKs da migration 20261214130000_product_catalog
+function assertProductChecks(product: Product): void {
+    if (product.priceCents <= 0) throw new Error('CHECK Product_priceCents_positive')
+    if (product.originalPriceCents !== null && product.originalPriceCents <= product.priceCents) {
+        throw new Error('CHECK Product_originalPriceCents_above_price')
+    }
+    if (product.stock < 0) throw new Error('CHECK Product_stock_not_negative')
+}
+
+function matchesFilter(product: Product, filter: Omit<ProductListFilter, 'sort' | 'skip' | 'take'>): boolean {
+    if (!filter.includeHidden && !product.isActive) return false
+    if (filter.category !== undefined && product.category !== filter.category) return false
+    if (filter.isOrganic !== undefined && product.isOrganic !== filter.isOrganic) return false
+    if (filter.minPriceCents !== undefined && product.priceCents < filter.minPriceCents) return false
+    if (filter.maxPriceCents !== undefined && product.priceCents > filter.maxPriceCents) return false
+    if (filter.inStock !== undefined && product.stock > 0 !== filter.inStock) return false
+    if (filter.onSale !== undefined && (product.originalPriceCents !== null) !== filter.onSale) return false
+    return filter.searchTerms.every((term) => product.searchText.includes(term))
+}
+
+const byId = (a: Product, b: Product): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
+const PRODUCT_COMPARATORS: Record<ProductListFilter['sort'], (a: Product, b: Product) => number> = {
+    newest: (a, b) => b.createdAt.getTime() - a.createdAt.getTime() || byId(a, b),
+    price_asc: (a, b) => a.priceCents - b.priceCents || byId(a, b),
+    price_desc: (a, b) => b.priceCents - a.priceCents || byId(a, b),
+    rating: (a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount || byId(a, b),
+}
+
 export interface InMemoryRepositories extends Repositories {
     users: InMemoryUserRepository
     refreshTokens: InMemoryRefreshTokenRepository
     passwordResetTokens: InMemoryPasswordResetTokenRepository
+    products: InMemoryProductRepository
 }
 
 export const createInMemoryRepositories = (): InMemoryRepositories => ({
     users: new InMemoryUserRepository(),
     refreshTokens: new InMemoryRefreshTokenRepository(),
     passwordResetTokens: new InMemoryPasswordResetTokenRepository(),
+    products: new InMemoryProductRepository(),
 })
 
 function definedOnly<T extends object>(value: T): Partial<T> {

@@ -88,21 +88,32 @@ model Address {
   updatedAt DateTime @updatedAt
 }
 
+// Catálogo da loja. Valores em centavos (Int), porque Float acumula erro de
+// arredondamento em somas de dinheiro; a API recebe e devolve reais.
+// A migration também cria CHECKs: preço > 0, estoque >= 0, nota entre 0 e 5 e
+// preço "de" maior que o de venda.
 model Product {
-  id            String   @id @default(uuid())
-  name          String
-  description   String?  @default("")
-  price         Float
-  originalPrice Float?   @default(0)
-  image         String
-  category      String
-  unit          String?  @default("piece")
-  stock         Int?     @default(0)
-  isOrganic     Boolean? @default(false)
-  rating        Float?   @default(0)
-  reviewCount   Int?     @default(0)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id                 String   @id @default(uuid())
+  name               String
+  description        String   @default("")
+  priceCents         Int
+  // preço "de", riscado na loja; nulo quando o produto não está em promoção
+  originalPriceCents Int?
+  image              String
+  category           String // slug de PRODUCT_CATEGORIES (src/enums/ProductCategory.ts)
+  unit               String   @default("un")
+  stock              Int      @default(0)
+  isOrganic          Boolean  @default(false)
+  // false: some da loja sem apagar; pedidos antigos guardam nome e preço próprios
+  isActive           Boolean  @default(true)
+  rating             Float    @default(0)
+  reviewCount        Int      @default(0)
+  // nome e descrição em minúsculas e sem acentos, mantido pela API para a busca
+  searchText         String   @default("")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([isActive, category])
 }
 
 model Order {

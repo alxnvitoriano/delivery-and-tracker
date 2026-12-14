@@ -7,6 +7,14 @@ export interface StringRule {
     patternMessage?: string
     // troca sequências de espaços por um só (nomes)
     collapseSpaces?: boolean
+    // aceita "" como valor (ex.: apagar uma descrição) em vez de tratar como ausente
+    allowEmpty?: boolean
+}
+
+// Faixa em centavos para valores em reais
+export interface MoneyRange {
+    minCents: number
+    maxCents: number
 }
 
 const CONTROL_CHARS = /[\u0000-\u001F\u007F]/g
@@ -126,6 +134,58 @@ export class InputReader {
         return parsed
     }
 
+    optionalBoolean(field: string): boolean | undefined {
+        const raw = this.data[field]
+        if (raw === undefined || raw === null) return undefined
+        if (typeof raw !== 'boolean') {
+            this.fail(field, 'Deve ser true ou false.')
+            return undefined
+        }
+        return raw
+    }
+
+    // Inteiro vindo do JSON (o número em si, não texto)
+    optionalInteger(field: string, range: { min: number; max: number }): number | undefined {
+        const raw = this.data[field]
+        if (raw === undefined || raw === null) return undefined
+        if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < range.min || raw > range.max) {
+            this.fail(field, `Deve ser um número inteiro entre ${range.min} e ${range.max}.`)
+            return undefined
+        }
+        return raw
+    }
+
+    // Dinheiro em reais vindo do JSON (12.9 = R$ 12,90); devolve centavos inteiros
+    requiredMoney(field: string, range: MoneyRange): number {
+        return this.readMoney(field, range, true) ?? 0
+    }
+
+    optionalMoney(field: string, range: MoneyRange): number | undefined {
+        return this.readMoney(field, range, false)
+    }
+
+    // Como optionalMoney, mas aceitando null para apagar o valor
+    nullableMoney(field: string, range: MoneyRange): number | null | undefined {
+        if (this.data[field] === null) return null
+        return this.readMoney(field, range, false)
+    }
+
+    // Para query string: valor em reais ("12" ou "12.90"); devolve centavos
+    optionalMoneyString(field: string, range: MoneyRange): number | undefined {
+        const raw = this.data[field]
+        if (raw === undefined || raw === '') return undefined
+        if (typeof raw !== 'string' || !/^\d{1,9}(\.\d{1,2})?$/.test(raw)) {
+            this.fail(field, 'Use um valor em reais, como 12 ou 12.90.')
+            return undefined
+        }
+        return this.checkMoneyRange(field, Math.round(Number(raw) * 100), range)
+    }
+
+    // Regra que envolve mais de um campo, conferida por quem usa o leitor
+    invalid(field: string, message: string): void {
+        this.fail(field, message)
+    }
+
     // Para atualizações parciais: exige que ao menos um dos campos tenha vindo.
     requireAtLeastOne(fields: readonly string[]): void {
         if (!fields.some((field) => this.data[field] !== undefined)) {
@@ -138,8 +198,35 @@ export class InputReader {
         throw Errors.validation({ ...this.errors }, this.missingRequired ? MISSING_FIELDS_MESSAGE : undefined)
     }
 
+    private readMoney(field: string, range: MoneyRange, required: boolean): number | undefined {
+        const raw = this.data[field]
+        if (raw === undefined || raw === null) {
+            if (required) this.missing(field)
+            return undefined
+        }
+        if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+            this.fail(field, 'Deve ser um número.')
+            return undefined
+        }
+        const cents = Math.round(raw * 100)
+        if (Math.abs(raw * 100 - cents) > 1e-6) {
+            this.fail(field, 'Use no máximo 2 casas decimais.')
+            return undefined
+        }
+        return this.checkMoneyRange(field, cents, range)
+    }
+
+    private checkMoneyRange(field: string, cents: number, { minCents, maxCents }: MoneyRange): number | undefined {
+        if (cents < minCents || cents > maxCents) {
+            this.fail(field, `Deve estar entre ${minCents / 100} e ${maxCents / 100}.`)
+            return undefined
+        }
+        return cents
+    }
+
     private readString(field: string, rule: StringRule, required: boolean): string | undefined {
         const raw = this.data[field]
+        if (rule.allowEmpty && typeof raw === 'string' && raw.trim() === '') return ''
         if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
             if (required) this.missing(field)
             return undefined
