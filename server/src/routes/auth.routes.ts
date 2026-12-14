@@ -1,0 +1,24 @@
+import { Router, type RequestHandler } from 'express'
+import type { AuthController } from '../controllers/AuthController.js'
+import type { AuthRateLimiters } from '../middlewares/rateLimiter.js'
+
+interface AuthRouterDeps {
+    controller: AuthController
+    authenticate: RequestHandler
+    limiters: AuthRateLimiters
+}
+
+// Montado em /api/auth
+export const createAuthRouter = ({ controller, authenticate, limiters }: AuthRouterDeps): Router => {
+    const router = Router()
+
+    router.post('/register', limiters.register, controller.register)
+    router.post('/login', limiters.login, controller.login)
+    router.post('/refresh', limiters.session, controller.refresh)
+    router.post('/logout', limiters.session, controller.logout)
+    router.post('/forgot-password', limiters.passwordReset, controller.forgotPassword)
+    router.post('/reset-password', limiters.passwordReset, controller.resetPassword)
+    router.get('/me', authenticate, controller.me)
+
+    return router
+}

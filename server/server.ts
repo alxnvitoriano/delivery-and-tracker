@@ -1,19 +1,19 @@
-import "dotenv/config";
-import express, { Request, Response } from 'express';
-import cors from "cors";
+import { createApp } from './src/app.js'
+import { loadConfig } from './src/config/env.js'
+import { prisma } from './src/db.js'
+import { createPrismaRepositories } from './src/repositories/index.js'
+import { ConsoleMailService } from './src/services/MailService.js'
 
-const app = express();
+// Lê o .env e falha logo na inicialização se faltar alguma variável obrigatória.
+const config = loadConfig()
 
-// Middleware
-app.use(cors())
-app.use(express.json());
+const app = createApp({
+    config,
+    repositories: createPrismaRepositories(prisma),
+    // em produção o link de redefinição nunca vai para o log
+    mailService: new ConsoleMailService({ revealLinks: config.nodeEnv !== 'production' }),
+})
 
-const port = process.env.PORT || 5000;
-
-app.get('/', (req: Request, res: Response) => {
-    res.send('Server is Live!');
-});
-
-app.listen(port, () => {
-    console.log(`Server is running at http://localhost:${port}`);
-});
+app.listen(config.port, () => {
+    console.log(`Server is running at http://localhost:${config.port}`)
+})

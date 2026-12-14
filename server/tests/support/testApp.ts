@@ -1,0 +1,246 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { createApp } from '../../src/app.js'
+import type { AppConfig, AuthConfig, RateLimitConfig } from '../../src/config/env.js'
+import { UserRole } from '../../src/enums/UserRole.js'
+import type { ErrorCode } from '../../src/errors/AppError.js'
+import type { MailService, PasswordResetMail } from '../../src/services/MailService.js'
+import type { UserWithProfile } from '../../src/types/auth.js'
+import { hashPassword } from '../../src/utils/password.js'
+import { REFRESH_COOKIE_NAME } from '../../src/utils/refreshCookie.js'
+import { createInMemoryRepositories, type InMemoryRepositories } from './inMemoryRepositories.js'
+
+export const TEST_PASSWORD = 'Senha123'
+export const MINUTE_MS = 60_000
+export const DAY_MS = 24 * 60 * MINUTE_MS
+
+// ---- formatos das respostas da API, para os testes ----
+
+export interface UserBody {
+    id: string
+    name: string
+    email: string
+    role: UserRole
+    isActive: boolean
+    phone: string
+    avatar: string
+    lastLoginAt: string | null
+    deliveryPartner: { id: string; vehicleType: string; isAvailable: boolean } | null
+}
+
+export interface SessionBody {
+    user: UserBody
+    accessToken: string
+    tokenType: string
+    expiresIn: number
+}
+
+export interface ErrorBody {
+    code: ErrorCode
+    message: string
+    details?: Record<string, string>
+}
+
+export interface ApiResponse {
+    status: number
+    json: unknown
+    setCookie: string | undefined
+    refreshCookie: string | undefined
+    cookieCleared: boolean
+}
+
+export interface Session extends SessionBody {
+    refreshToken: string
+}
+
+export const expectSuccess = <T>(res: ApiResponse, status: number): T => {
+    assert.equal(res.status, status, `esperado ${status}, recebido ${res.status}: ${JSON.stringify(res.json)}`)
+    const body = res.json as { success: boolean; data: T }
+    assert.equal(body.success, true)
+    return body.data
+}
+
+export const expectError = (res: ApiResponse, status: number, code: ErrorCode): ErrorBody => {
+    assert.equal(res.status, status, `esperado ${status}, recebido ${res.status}: ${JSON.stringify(res.json)}`)
+    const body = res.json as { success: boolean; error: ErrorBody }
+    assert.equal(body.success, false)
+    assert.equal(body.error.code, code)
+    return body.error
+}
+
+// ---- dublês ----
+
+export class TestClock {
+    private current: number
+
+    constructor(start: Date) {
+        this.current = start.getTime()
+    }
+
+    now = (): Date => new Date(this.current)
+
+    advance(ms: number): void {
+        this.current += ms
+    }
+}
+
+export class FakeMailService implements MailService {
+    readonly sent: PasswordResetMail[] = []
+
+    async sendPasswordReset(mail: PasswordResetMail): Promise<void> {
+        this.sent.push(mail)
+    }
+
+    lastResetToken(): string {
+        const mail = this.sent[this.sent.length - 1]
+        assert.ok(mail, 'nenhum e-mail de redefinição foi enviado')
+        const token = new URL(mail.resetUrl).searchParams.get('token')
+        assert.ok(token, 'o link não tem token')
+        return token
+    }
+}
+
+export interface TestOverrides {
+    auth?: Partial<AuthConfig>
+    rateLimit?: Partial<RateLimitConfig>
+}
+
+export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
+    nodeEnv: 'test',
+    port: 0,
+    corsOrigins: ['http://localhost:5173'],
+    appUrl: 'http://localhost:5173',
+    trustProxy: 0,
+    cookie: { secure: false, sameSite: 'strict' },
+    auth: {
+        accessTokenSecret: 'segredo-de-teste-com-mais-de-32-caracteres',
+        accessTokenTtlSeconds: 15 * 60,
+        refreshTokenTtlMs: 7 * DAY_MS,
+        passwordResetTtlMs: 30 * MINUTE_MS,
+        bcryptRounds: 4, // rápido nos testes; produção usa 12
+        maxFailedLoginAttempts: 5,
+        lockoutDurationMs: 15 * MINUTE_MS,
+        ...overrides.auth,
+    },
+    rateLimit: {
+        windowMs: 15 * MINUTE_MS,
+        loginMax: 1000,
+        registerMax: 1000,
+        passwordResetMax: 1000,
+        sessionMax: 1000,
+        ...overrides.rateLimit,
+    },
+})
+
+export interface SeedOptions {
+    role?: UserRole
+    email?: string
+    name?: string
+    password?: string
+    isActive?: boolean
+    vehicleType?: string
+}
+
+export interface RequestOptions {
+    body?: unknown
+    rawBody?: string
+    token?: string
+    authorization?: string
+    refreshToken?: string
+}
+
+// Aplicação real (rotas, middlewares, services) numa porta livre,
+// com repositórios em memória, relógio controlado e e-mail falso.
+export class TestContext {
+    private sequence = 0
+
+    constructor(
+        readonly baseUrl: string,
+        private readonly server: Server,
+        readonly repos: InMemoryRepositories,
+        readonly mail: FakeMailService,
+        readonly clock: TestClock,
+        readonly config: AppConfig
+    ) {}
+
+    async request(method: string, path: string, options: RequestOptions = {}): Promise<ApiResponse> {
+        const headers: Record<string, string> = {}
+        let body: string | undefined
+        if (options.rawBody !== undefined || options.body !== undefined) {
+            headers['content-type'] = 'application/json'
+            body = options.rawBody ?? JSON.stringify(options.body)
+        }
+        if (options.token) headers.authorization = `Bearer ${options.token}`
+        if (options.authorization) headers.authorization = options.authorization
+        if (options.refreshToken) headers.cookie = `${REFRESH_COOKIE_NAME}=${options.refreshToken}`
+
+        const res = await fetch(`${this.baseUrl}${path}`, { method, headers, body })
+        const text = await res.text()
+        let json: unknown = text
+        try {
+            json = JSON.parse(text)
+        } catch {
+            // resposta que não é JSON (ex.: GET /)
+        }
+
+        const setCookie = res.headers.getSetCookie().find((cookie) => cookie.startsWith(`${REFRESH_COOKIE_NAME}=`))
+        const cookieValue = setCookie?.slice(REFRESH_COOKIE_NAME.length + 1).split(';')[0]
+        return {
+            status: res.status,
+            json,
+            setCookie,
+            refreshCookie: cookieValue ? decodeURIComponent(cookieValue) : undefined,
+            cookieCleared: cookieValue === '',
+        }
+    }
+
+    // cria o usuário direto no repositório (como se já existisse no banco)
+    async seedUser(options: SeedOptions = {}): Promise<UserWithProfile> {
+        const role = options.role ?? UserRole.CLIENTE
+        this.sequence += 1
+        const user = await this.repos.users.create({
+            name: options.name ?? `Teste ${role}`,
+            email: options.email ?? `${role.toLowerCase()}-${this.sequence}@teste.com`,
+            passwordHash: await hashPassword(options.password ?? TEST_PASSWORD, this.config.auth.bcryptRounds),
+            role,
+            phone: '(33) 99999-0000',
+            deliveryPartner: role === UserRole.ENTREGADOR ? { vehicleType: options.vehicleType ?? 'bike' } : undefined,
+        })
+        return options.isActive === false ? this.repos.users.setActive(user.id, false) : user
+    }
+
+    async login(email: string, password = TEST_PASSWORD): Promise<Session> {
+        const res = await this.request('POST', '/api/auth/login', { body: { email, password } })
+        const data = expectSuccess<SessionBody>(res, 200)
+        assert.ok(res.refreshCookie, 'o login deveria definir o cookie do refresh token')
+        return { ...data, refreshToken: res.refreshCookie }
+    }
+
+    async loginAs(role: UserRole, options: Omit<SeedOptions, 'role'> = {}): Promise<Session & { record: UserWithProfile }> {
+        const record = await this.seedUser({ ...options, role })
+        const session = await this.login(record.email, options.password)
+        return { ...session, record }
+    }
+
+    async close(): Promise<void> {
+        this.server.closeAllConnections()
+        this.server.close()
+        await once(this.server, 'close')
+    }
+}
+
+export async function startTestApp(overrides: TestOverrides = {}): Promise<TestContext> {
+    const config = createTestConfig(overrides)
+    const repos = createInMemoryRepositories()
+    const mail = new FakeMailService()
+    const clock = new TestClock(new Date('2026-12-12T12:00:00.000Z'))
+
+    const app = createApp({ config, repositories: repos, mailService: mail, clock: clock.now })
+    const server = app.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const { port } = server.address() as AddressInfo
+
+    return new TestContext(`http://127.0.0.1:${port}`, server, repos, mail, clock, config)
+}

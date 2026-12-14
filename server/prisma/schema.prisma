@@ -7,17 +7,69 @@ datasource db {
   provider = "postgresql"
 }
 
+enum UserRole {
+  ADMIN
+  CLIENTE
+  ENTREGADOR
+}
+
+// Única fonte de identidade e credenciais para os três papéis.
 model User {
+  id       String   @id @default(uuid())
+  name     String
+  email    String   @unique // sempre salvo em minúsculas
+  password String // hash bcrypt, nunca texto puro
+  role     UserRole @default(CLIENTE)
+  isActive Boolean  @default(true)
+  phone    String?  @default("")
+  avatar   String?  @default("")
+
+  // sessão e proteção contra força bruta
+  tokenVersion        Int       @default(0) // incrementar invalida os access tokens emitidos
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+
+  addresses           Address[]
+  orders              Order[]
+  deliveryPartner     DeliveryPartner?
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role])
+}
+
+// Refresh token opaco: só o hash SHA-256 é armazenado.
+// Tokens do mesmo login compartilham a familyId para detectar reutilização.
+model RefreshToken {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  familyId     String
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+// Token de recuperação de senha: temporário, de uso único, armazenado como hash.
+model PasswordResetToken {
   id        String    @id @default(uuid())
-  name      String
-  email     String    @unique
-  password  String
-  phone     String?   @default("")
-  avatar    String?   @default("")
-  addresses Address[]
-  orders    Order[]
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
   createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+
+  @@index([userId])
 }
 
 model Address {
@@ -77,15 +129,13 @@ model Order {
   updatedAt DateTime @updatedAt
 }
 
+// Perfil operacional do entregador. Login, contato e status ficam no User.
 model DeliveryPartner {
   id          String   @id @default(uuid())
-  name        String
-  email       String   @unique
-  password    String
-  phone       String
-  avatar      String?  @default("")
-  vehicleType String?  @default("bike")
-  isActive    Boolean? @default(true)
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicleType String   @default("bike") // bike | scooter | car
+  isAvailable Boolean  @default(false)
   orders      Order[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
