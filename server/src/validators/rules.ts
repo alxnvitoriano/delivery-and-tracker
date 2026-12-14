@@ -9,11 +9,14 @@ export const PHONE_RULE: StringRule = {
     patternMessage: 'Telefone inválido.',
 }
 
-export const AVATAR_RULE: StringRule = {
+// link de imagem: avatar do usuário, foto do produto
+export const IMAGE_URL_RULE: StringRule = {
     max: 2048,
     pattern: /^https?:\/\/\S+$/i,
     patternMessage: 'Informe uma URL http(s) válida.',
 }
+
+export const AVATAR_RULE = IMAGE_URL_RULE
 
 // uuid gerado pelo Prisma (@default(uuid()))
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

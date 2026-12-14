@@ -3,15 +3,18 @@ import cors from 'cors'
 import express, { type Express } from 'express'
 import type { AppConfig } from './config/env.js'
 import { AuthController } from './controllers/AuthController.js'
+import { ProductController } from './controllers/ProductController.js'
 import { UserController } from './controllers/UserController.js'
 import { createAuthenticate } from './middlewares/authenticate.js'
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
 import { createAuthRateLimiters } from './middlewares/rateLimiter.js'
 import type { Repositories } from './repositories/index.js'
 import { createAuthRouter } from './routes/auth.routes.js'
+import { createProductRouter } from './routes/product.routes.js'
 import { createUserRouter } from './routes/user.routes.js'
 import { AuthService } from './services/AuthService.js'
 import type { MailService } from './services/MailService.js'
+import { ProductService } from './services/ProductService.js'
 import { TokenService } from './services/TokenService.js'
 import { UserService } from './services/UserService.js'
 import { systemClock, type Clock } from './utils/clock.js'
@@ -67,6 +70,10 @@ export function createApp({ config, repositories, mailService, clock = systemClo
         })
     )
     app.use('/api/users', createUserRouter({ controller: new UserController(userService), authenticate }))
+    app.use(
+        '/api/products',
+        createProductRouter({ controller: new ProductController(new ProductService(repositories.products)), authenticate })
+    )
 
     app.use(notFoundHandler)
     app.use(errorHandler)
