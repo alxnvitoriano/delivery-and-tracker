@@ -1,39 +1,40 @@
 import { useEffect, useState } from "react";
 import type { Order } from "../types";
 import { Link, useSearchParams } from "react-router-dom";
-import { useCart } from "../context/CartContext";
+import { useCart } from "../context/useCart";
 import { dummyDashboardOrdersData, statusColors } from "../assets/assets";
 import Loading from "../components/Loading";
 import { CalendarIcon, ChevronRightIcon, PackageIcon } from "lucide-react";
 
+// pedidos de exemplo enquanto não há API de pedidos
+const sampleOrders = dummyDashboardOrdersData as unknown as Order[];
+
 const MyOrders = () => {
   const currency = import.meta.env.VITE_CURRENCY_SYMBOL || "R$";
 
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("all");
+  const orders = sampleOrders;
   const [searchParams, setSearchParams] = useSearchParams();
+  const cameFromCheckout = Boolean(searchParams.get("clearCart"));
+  // ao voltar do checkout, simula o tempo de registrar o pedido
+  const [loading, setLoading] = useState(cameFromCheckout);
+  const [activeTab, setActiveTab] = useState("all");
 
   const tabs = ["Todos", "Pronto", "Saiu para entrega", "Entregue"];
 
   const { clearCart } = useCart();
 
-  const fetchOrders = async () => {
-    setOrders(dummyDashboardOrdersData as any);
-    setLoading(false);
-  };
+  // voltando do checkout: esvazia o carrinho e limpa a URL
+  useEffect(() => {
+    if (!cameFromCheckout) return;
+    clearCart();
+    setSearchParams({});
+  }, [cameFromCheckout, clearCart, setSearchParams]);
 
   useEffect(() => {
-    if (searchParams.get("clearCart")) {
-      clearCart();
-      setSearchParams({});
-      setTimeout(() => {
-        fetchOrders();
-      }, 2000);
-    } else {
-      fetchOrders();
-    }
-  }, [activeTab]);
+    if (!loading) return;
+    const timer = setTimeout(() => setLoading(false), 2000);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   return (
     <div className="min-h-screen bg-app-cream mb-20">

@@ -1,6 +1,13 @@
-import { ClockIcon, CheckIcon, TruckIcon, PackageIcon } from "lucide-react";
+import {
+  ClockIcon,
+  CheckIcon,
+  TruckIcon,
+  PackageIcon,
+  type LucideIcon,
+} from "lucide-react";
+import type { Order } from "../../types";
 
-export default function OrderTimeLine({ order }: { order: any }) {
+export default function OrderTimeLine({ order }: { order: Order }) {
   const allStatuses = [
     "Aguardando Confirmação",
     "Confirmado",
@@ -11,7 +18,7 @@ export default function OrderTimeLine({ order }: { order: any }) {
   ];
   const currentIdx = allStatuses.indexOf(order.status);
 
-  const statusIcons: any = {
+  const statusIcons: Record<string, LucideIcon> = {
     "Aguardando Confirmação": ClockIcon,
     Confirmado: CheckIcon,
     "Atribuido ao entregador": TruckIcon,
@@ -32,7 +39,7 @@ export default function OrderTimeLine({ order }: { order: any }) {
           const isCurrent = i === currentIdx;
 
           const historyEntry = order.statusHistory.find(
-            (h: any) => h.status === status,
+            (h) => h.status === status,
           );
 
           return (

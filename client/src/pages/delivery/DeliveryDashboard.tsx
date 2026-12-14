@@ -22,8 +22,10 @@ const TABS: { id: DeliveryTab; label: string }[] = [
 
 export default function DeliveryDashboard() {
     const [orders, setOrders] = useState<Order[]>([])
-    const [loading, setLoading] = useState(true)
     const [tab, setTab] = useState<DeliveryTab>('active')
+    // aba cujos pedidos já chegaram; enquanto for outra, a aba atual está carregando
+    const [loadedTab, setLoadedTab] = useState<DeliveryTab | null>(null)
+    const loading = loadedTab !== tab
     const [tracking, setTracking] = useState(false)
     const [submitting, setSubmitting] = useState(false)
 
@@ -37,11 +39,10 @@ export default function DeliveryDashboard() {
 
     useEffect(() => {
         let ignore = false
-        setLoading(true)
         fetchDeliveryOrders(tab).then((data) => {
             if (ignore) return
             setOrders(data)
-            setLoading(false)
+            setLoadedTab(tab)
         })
         return () => {
             ignore = true

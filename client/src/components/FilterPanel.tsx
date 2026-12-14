@@ -1,3 +1,15 @@
+import type { Category } from "../types";
+
+interface FilterPanelProps {
+  categories: Pick<Category, "slug" | "name">[];
+  category: string;
+  minPrice: string;
+  maxPrice: string;
+  updateFilter: (key: string, value: string) => void;
+  clearFilters: () => void;
+  hasFilters: boolean;
+}
+
 const FilterPanel = ({
   categories,
   category,
@@ -6,7 +18,7 @@ const FilterPanel = ({
   updateFilter,
   clearFilters,
   hasFilters,
-}: any) => {
+}: FilterPanelProps) => {
   const categoriesWithAll = [
     { slug: "", name: "Todas as categorias" },
     ...categories,
@@ -20,7 +32,7 @@ const FilterPanel = ({
           Categorias
         </h3>
         <div className="space-y-1.5">
-          {categoriesWithAll.map((cat: any) => (
+          {categoriesWithAll.map((cat) => (
             <button
               key={cat.slug}
               onClick={() => updateFilter("category", cat.slug)}

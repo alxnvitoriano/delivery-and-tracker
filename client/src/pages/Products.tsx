@@ -1,17 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import type { Product } from "../types";
 import { categoriesData, dummyProducts } from "../assets/assets";
 import { ChevronDown, Home, SlidersHorizontal, XIcon } from "lucide-react";
 import ProductCard from "../components/ProductCard";
-import Loading from "../components/Loading";
 import FilterPanel from "../components/FilterPanel";
 
 const Products = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [products, setProducts] = useState<Product[]>([]);
   const [totalPages] = useState(1);
-  const [loading, setLoading] = useState(true);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const category = searchParams.get("category") || "";
@@ -21,13 +17,9 @@ const Products = () => {
   const minPrice = searchParams.get("minPrice") || "";
   const maxPrice = searchParams.get("maxPrice") || "";
 
-  const fetchProducts = async () => {
-    setLoading(true);
-    setProducts(
-      dummyProducts.filter((p) => p.category === category || category === ""),
-    );
-    setLoading(false);
-  };
+  const products = dummyProducts.filter(
+    (p) => p.category === category || category === "",
+  );
 
   const updateFilter = (key: string, value: string) => {
     const newParams = new URLSearchParams(searchParams);
@@ -45,11 +37,7 @@ const Products = () => {
   const clearFilters = () => setSearchParams({});
 
   const activeCategory = categoriesData.find((c) => c.slug === category);
-  const hasFilters = category || organic || minPrice || maxPrice;
-
-  useEffect(() => {
-    fetchProducts();
-  }, [category, organic, sort, page, maxPrice, minPrice]);
+  const hasFilters = Boolean(category || organic || minPrice || maxPrice);
 
   return (
     <div className="min-h-screen bg-app-cream">
@@ -72,7 +60,6 @@ const Products = () => {
               <FilterPanel
                 categories={categoriesData}
                 category={category}
-                organic={organic}
                 minPrice={minPrice}
                 maxPrice={maxPrice}
                 updateFilter={updateFilter}
@@ -127,9 +114,7 @@ const Products = () => {
             </div>
 
             {/* PRODUCT GRID */}
-            {loading ? (
-              <Loading />
-            ) : products.length === 0 ? (
+            {products.length === 0 ? (
               <div className="text-center py-16">
                 <p className="text-lg font-semibold text-app-green mb-2">
                   Nenhum produto encontrado.
@@ -199,7 +184,6 @@ const Products = () => {
               <FilterPanel
                 categories={categoriesData}
                 category={category}
-                organic={organic}
                 minPrice={minPrice}
                 maxPrice={maxPrice}
                 updateFilter={updateFilter}

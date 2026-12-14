@@ -7,7 +7,7 @@ import {
     WalletIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useCart } from '../../context/CartContext'
+import { useCart } from '../../context/useCart'
 import type {
     Address,
     CartItem,
