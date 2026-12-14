@@ -1,30 +1,25 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { Order } from "../types";
 import { dummyDashboardOrdersData } from "../assets/assets";
-import Loading from "../components/Loading";
 import { ArrowLeftIcon, MapPinIcon, PhoneIcon } from "lucide-react";
 import OrderOTP from "../components/OrderTracking/OrderOTP";
 import LiveMap from "../components/OrderTracking/LiveMap";
 import OrderTimeLine from "../components/OrderTracking/OrderTimeLine";
 
+// pedidos de exemplo enquanto não há API de pedidos
+const sampleOrders = dummyDashboardOrdersData as unknown as Order[];
+
 const OrdersTracking = () => {
   const currency = import.meta.env.VITE_CURRENCY_SYMBOL || "R$";
   const { id } = useParams();
   const navigate = useNavigate();
-  const [order, setOrder] = useState<Order | null>(null);
-  const [loading, setLoading] = useState(true);
+  const order = sampleOrders.find((o) => o._id === id);
   const [liveLocation] = useState<{
     lat: number;
     lng: number;
   } | null>(null);
 
-  useEffect(() => {
-    setOrder(dummyDashboardOrdersData.find((o) => o._id === id) as any);
-    setLoading(false);
-  }, [id, navigate]);
-
-  if (loading) return <Loading />;
   if (!order) return null;
 
   return (

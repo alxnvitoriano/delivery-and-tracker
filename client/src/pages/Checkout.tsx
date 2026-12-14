@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { ArrowLeftIcon, ShoppingBagIcon } from 'lucide-react'
-import { useCart } from '../context/CartContext'
+import { useCart } from '../context/useCart'
 import { dummyAddressData } from '../assets/assets'
 import type {
     Address,

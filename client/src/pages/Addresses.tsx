@@ -1,14 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Address } from "../types";
 import { dummyAddressData } from "../assets/assets";
 import { MapPinIcon, PlusIcon } from "lucide-react";
-import Loading from "../components/Loading";
 import AddressCard from "../components/AddressCard";
 import AddressForm from "../components/AdressForm";
 
 const Adresses = () => {
-  const [addresses, setAddresses] = useState<Address[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [addresses, setAddresses] = useState<Address[]>(dummyAddressData);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -48,11 +46,6 @@ const Adresses = () => {
     setEditingId(add._id);
     setShowForm(true);
   };
-
-  useEffect(() => {
-    setAddresses(dummyAddressData);
-    setTimeout(() => setLoading(false), 1000);
-  }, []);
 
   const onDeleteHandler = (id: string) => {
     if (window.confirm("Tem certeza que deseja excluir este endereço?")) {
@@ -94,9 +87,7 @@ const Adresses = () => {
         )}
 
         {/* addresses list */}
-        {loading ? (
-          <Loading />
-        ) : addresses.length === 0 ? (
+        {addresses.length === 0 ? (
           <div className="text-center py-16">
             <MapPinIcon className="size-16 text-app-border mx-auto mb-4" />
             <h2 className="text-lg font-semibold text-app-geen mb-2">

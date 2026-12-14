@@ -4,8 +4,18 @@ import { iconsForLeafpad } from "../../assets/assets";
 import L from "leaflet";
 import { useEffect } from "react";
 import "leaflet/dist/leaflet.css";
+import type { Order } from "../../types";
 
-export default function LiveMap({ order, liveLocation }: { order: any, liveLocation: any }) {
+// Component to re-center map when location changes
+function MapUpdater({ center }: { center: [number, number] }) {
+    const map = useMap();
+    useEffect(() => {
+        map.setView(center, map.getZoom());
+    }, [center, map]);
+    return null;
+}
+
+export default function LiveMap({ order, liveLocation }: { order: Order, liveLocation: { lat: number, lng: number } | null }) {
 
     // Custom delivery truck icon
     const truckIcon = new L.Icon({
@@ -22,15 +32,6 @@ export default function LiveMap({ order, liveLocation }: { order: any, liveLocat
         iconAnchor: [16, 32],
         popupAnchor: [0, -32],
     });
-
-    // Component to re-center map when location changes
-    function MapUpdater({ center }: { center: [number, number] }) {
-        const map = useMap();
-        useEffect(() => {
-            map.setView(center, map.getZoom());
-        }, [center, map]);
-        return null;
-    }
 
     return (
         <>

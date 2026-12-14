@@ -14,10 +14,11 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useCart } from "../context/CartContext";
+import { useCart } from "../context/useCart";
+import type { User } from "../types";
 
 const Navbar = () => {
-  const user: any = {
+  const user: Pick<User, "name" | "email" | "isAdmin"> | null = {
     name: "John Doe",
     email: "john@example.com",
     isAdmin: true,

@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
-import type { Product } from "../types";
 import { dummyProducts } from "../assets/assets";
 import { Zap } from "lucide-react";
 import Loading from "../components/Loading";
 import ProductCard from "../components/ProductCard";
 
 const FlashDeals = () => {
-  const [products, setProducts] = useState<Product[]>([]);
+  const products = dummyProducts.filter((p) => p.stock > 0);
   const [loading, setLoading] = useState(true);
 
+  // simula o tempo de resposta da API
   useEffect(() => {
-    setProducts(dummyProducts.filter((p: any) => p.stock > 0));
-    setTimeout(() => setLoading(false), 1000);
+    const timer = setTimeout(() => setLoading(false), 1000);
+    return () => clearTimeout(timer);
   }, []);
 
   return (

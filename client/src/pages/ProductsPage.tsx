@@ -1,9 +1,7 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { useCart } from "../context/CartContext";
+import { useCart } from "../context/useCart";
 import { useEffect, useState } from "react";
-import type { Product } from "../types";
 import { dummyProducts } from "../assets/assets";
-import Loading from "../components/Loading";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -23,21 +21,19 @@ const ProductsPage = () => {
   const navigate = useNavigate();
   const { items, addToCart, updateQuantity, removeFromCart } = useCart();
 
-  const [product, setProduct] = useState<Product | null>(null);
-  const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [localQuantity, setLocalQuantity] = useState(1);
+  const product = dummyProducts.find((p) => p._id === id);
+  const relatedProducts = dummyProducts.filter((p) => p._id !== id);
+
+  // quantidade escolhida antes de ir ao carrinho; volta a 1 ao trocar de produto
+  const [draft, setDraft] = useState({ productId: id, quantity: 1 });
+  const localQuantity = draft.productId === id ? draft.quantity : 1;
+  const setLocalQuantity = (quantity: number) =>
+    setDraft({ productId: id, quantity });
 
   useEffect(() => {
-    setLoading(true);
-    setLocalQuantity(1);
     window.scrollTo(0, 0);
-    const product = dummyProducts.find((p) => p._id === id);
-    setProduct(product!);
-    setRelatedProducts(dummyProducts.filter((p) => p._id !== id));
-    setLoading(false);
-  }, [id, navigate]);
-  if (loading) return <Loading />;
+  }, [id]);
+
   if (!product) return null;
 
   const cartItem = items.find((item) => item.product._id === product._id);
