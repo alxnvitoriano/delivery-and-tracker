@@ -288,7 +288,9 @@ function matchesFilter(product: Product, filter: Omit<ProductListFilter, 'sort' 
     if (filter.maxPriceCents !== undefined && product.priceCents > filter.maxPriceCents) return false
     if (filter.inStock !== undefined && product.stock > 0 !== filter.inStock) return false
     if (filter.onSale !== undefined && (product.originalPriceCents !== null) !== filter.onSale) return false
-    return filter.searchTerms.every((term) => product.searchText.includes(term))
+    return filter.searchTerms.every(
+        ({ text, categories }) => product.searchText.includes(text) || categories.includes(product.category),
+    )
 }
 
 const byId = (a: Product, b: Product): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
@@ -298,6 +300,8 @@ const PRODUCT_COMPARATORS: Record<ProductListFilter['sort'], (a: Product, b: Pro
     price_asc: (a, b) => a.priceCents - b.priceCents || byId(a, b),
     price_desc: (a, b) => b.priceCents - a.priceCents || byId(a, b),
     rating: (a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount || byId(a, b),
+    // comparação byte a byte, como a collation C do banco
+    name: (a, b) => (a.searchText < b.searchText ? -1 : a.searchText > b.searchText ? 1 : 0) || byId(a, b),
 }
 
 export interface InMemoryRepositories extends Repositories {

@@ -16,7 +16,7 @@ const STOCK_RANGE = { min: 0, max: 1_000_000 }
 
 export const ORIGINAL_PRICE_MESSAGE = 'O preço original deve ser maior que o preço de venda.'
 
-export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'rating'] as const
+export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'rating', 'name'] as const
 export type ProductSort = (typeof PRODUCT_SORTS)[number]
 
 // Campos que o admin envia. rating e reviewCount virão das avaliações.
@@ -35,7 +35,7 @@ const PRODUCT_FIELDS = [
 
 export interface ListProductsQuery {
     category?: ProductCategory
-    // palavras da busca já normalizadas (sem acentos, minúsculas)
+    // palavras da busca já normalizadas (sem acentos, minúsculas, no singular)
     searchTerms: string[]
     minPriceCents?: number
     maxPriceCents?: number

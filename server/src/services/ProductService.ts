@@ -4,7 +4,7 @@ import type { Product } from '../generated/prisma/client.js'
 import type { ProductRepository, ProductUpdate } from '../repositories/ProductRepository.js'
 import type { AuthUser } from '../types/auth.js'
 import type { ProductPage } from '../types/product.js'
-import { buildSearchText } from '../utils/search.js'
+import { buildSearchText, categoriesMatching } from '../utils/search.js'
 import {
     ORIGINAL_PRICE_MESSAGE,
     type CreateProductInput,
@@ -18,12 +18,18 @@ const NOT_FOUND_MESSAGE = 'Produto não encontrado.'
 export class ProductService {
     constructor(private readonly products: ProductRepository) {}
 
-    async list({ page, limit, ...filter }: ListProductsQuery, viewer?: AuthUser): Promise<ProductPage> {
+    async list({ page, limit, searchTerms, ...filter }: ListProductsQuery, viewer?: AuthUser): Promise<ProductPage> {
         if (filter.includeHidden) {
             if (!viewer) throw Errors.unauthenticated()
             if (viewer.role !== UserRole.ADMIN) throw Errors.forbidden()
         }
-        const { items, total } = await this.products.list({ ...filter, skip: (page - 1) * limit, take: limit })
+        const { items, total } = await this.products.list({
+            ...filter,
+            // cada palavra vale também pelo nome da categoria: "bebidas" acha os sucos
+            searchTerms: searchTerms.map((text) => ({ text, categories: categoriesMatching(text) })),
+            skip: (page - 1) * limit,
+            take: limit,
+        })
         return { items, total, page, limit }
     }
 
