@@ -1,0 +1,195 @@
+import { OrderStatus, type PaymentMethod } from '../enums/OrderStatus.js'
+import { UserRole } from '../enums/UserRole.js'
+import { OrderItemChangedError } from '../errors/AppError.js'
+import type { Prisma, PrismaClient } from '../generated/prisma/client.js'
+
+// O pedido com tudo que as respostas mostram: itens na ordem do carrinho,
+// linha do tempo, cliente e entregador
+export const ORDER_DETAILS = {
+    items: { orderBy: { id: 'asc' } },
+    statusHistory: { orderBy: { id: 'asc' } },
+    user: { select: { id: true, name: true, email: true, phone: true } },
+    deliveryPartner: { select: { vehicleType: true, user: { select: { id: true, name: true, phone: true } } } },
+} as const satisfies Prisma.OrderInclude
+
+export type OrderDetails = Prisma.OrderGetPayload<{ include: typeof ORDER_DETAILS }>
+
+// endereço copiado para o pedido
+export interface ShippingSnapshot {
+    label: string
+    address: string
+    city: string
+    state: string
+    zip: string
+    lat: number | null
+    lng: number | null
+}
+
+export interface NewOrderItem {
+    productId: string
+    name: string
+    image: string
+    unit: string
+    priceCents: number
+    quantity: number
+}
+
+export interface NewOrderData {
+    userId: string
+    paymentMethod: PaymentMethod
+    changeForCents: number | null
+    subtotalCents: number
+    deliveryFeeCents: number
+    totalCents: number
+    shipping: ShippingSnapshot
+    deliveryCode: string
+    // na ordem do carrinho
+    items: NewOrderItem[]
+}
+
+export interface OrderListFilter {
+    // pedidos de um cliente
+    userId?: string
+    // entregas de um entregador (id do usuário)
+    partnerUserId?: string
+    statuses?: readonly OrderStatus[]
+    skip: number
+    take: number
+}
+
+export interface StatusChange {
+    orderId: string
+    // a mudança só acontece se o pedido ainda estiver numa destas etapas...
+    from: readonly OrderStatus[]
+    // ...e com este entregador (id do perfil; null = sem entregador)
+    expectedPartnerId: string | null
+    to: OrderStatus
+    // ausente mantém o entregador; null tira
+    deliveryPartnerId?: string | null
+    paidAt?: Date
+    actorRole: UserRole
+    // motivo, entregador atribuído etc.; vai para a linha do tempo
+    note: string
+    // cancelamento: devolve ao estoque o que o pedido tinha baixado
+    restoreStock: boolean
+}
+
+export interface OrderRepository {
+    // Baixa o estoque e grava o pedido numa transação. Lança
+    // OrderItemChangedError, sem gravar nada, se um produto mudou de preço,
+    // saiu da loja ou ficou sem estoque depois da cotação.
+    create(data: NewOrderData): Promise<OrderDetails>
+    findById(id: string): Promise<OrderDetails | null>
+    // mais recentes primeiro
+    list(filter: OrderListFilter): Promise<{ items: OrderDetails[]; total: number }>
+    // Muda a etapa e registra na linha do tempo. Devolve null, sem mudar nada,
+    // se o pedido mudou de etapa ou de entregador desde a leitura.
+    changeStatus(change: StatusChange): Promise<OrderDetails | null>
+    // Conta uma tentativa errada do código. Na tentativa maxAttempts, zera a
+    // contagem e bloqueia o código até lockedUntil; devolve true nesse caso.
+    registerFailedCodeAttempt(id: string, maxAttempts: number, lockedUntil: Date): Promise<boolean>
+}
+
+// várias consultas na mesma transação: folga para a latência até a Neon
+const TRANSACTION_OPTIONS = { maxWait: 5_000, timeout: 20_000 }
+
+const NEWEST_FIRST: Prisma.OrderOrderByWithRelationInput[] = [{ createdAt: 'desc' }, { id: 'asc' }]
+
+export class PrismaOrderRepository implements OrderRepository {
+    constructor(private readonly prisma: PrismaClient) {}
+
+    create({ userId, shipping, items, ...data }: NewOrderData) {
+        return this.prisma.$transaction(async (tx) => {
+            // Baixa condicional: só se o produto segue ativo, com o preço cotado e
+            // estoque suficiente. Sempre na ordem do id, para que dois pedidos com
+            // os mesmos produtos não se travem um ao outro.
+            for (const item of [...items].sort(byProductId)) {
+                const { count } = await tx.product.updateMany({
+                    where: {
+                        id: item.productId,
+                        isActive: true,
+                        priceCents: item.priceCents,
+                        stock: { gte: item.quantity },
+                    },
+                    data: { stock: { decrement: item.quantity } },
+                })
+                if (count === 0) throw new OrderItemChangedError(item.productId)
+            }
+
+            return tx.order.create({
+                data: {
+                    ...data,
+                    userId,
+                    shippingLabel: shipping.label,
+                    shippingAddress: shipping.address,
+                    shippingCity: shipping.city,
+                    shippingState: shipping.state,
+                    shippingZip: shipping.zip,
+                    shippingLat: shipping.lat,
+                    shippingLng: shipping.lng,
+                    items: { create: items },
+                    statusHistory: { create: { status: OrderStatus.PENDING, actorRole: UserRole.CLIENTE } },
+                },
+                include: ORDER_DETAILS,
+            })
+        }, TRANSACTION_OPTIONS)
+    }
+
+    findById(id: string) {
+        return this.prisma.order.findUnique({ where: { id }, include: ORDER_DETAILS })
+    }
+
+    async list({ skip, take, ...filter }: OrderListFilter) {
+        const where = toWhere(filter)
+        const [items, total] = await this.prisma.$transaction([
+            this.prisma.order.findMany({ where, include: ORDER_DETAILS, orderBy: NEWEST_FIRST, skip, take }),
+            this.prisma.order.count({ where }),
+        ])
+        return { items, total }
+    }
+
+    changeStatus({ orderId, from, expectedPartnerId, to, deliveryPartnerId, paidAt, actorRole, note, restoreStock }: StatusChange) {
+        return this.prisma.$transaction(async (tx) => {
+            // update condicional: se outra requisição mudou o pedido antes, nada acontece
+            const { count } = await tx.order.updateMany({
+                where: { id: orderId, status: { in: [...from] }, deliveryPartnerId: expectedPartnerId },
+                data: { status: to, deliveryPartnerId, paidAt },
+            })
+            if (count === 0) return null
+
+            if (restoreStock) {
+                const items = await tx.orderItem.findMany({ where: { orderId }, orderBy: { productId: 'asc' } })
+                for (const { productId, quantity } of items) {
+                    if (productId) await tx.product.update({ where: { id: productId }, data: { stock: { increment: quantity } } })
+                }
+            }
+            await tx.orderStatusEvent.create({ data: { orderId, status: to, actorRole, note } })
+            return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: ORDER_DETAILS })
+        }, TRANSACTION_OPTIONS)
+    }
+
+    registerFailedCodeAttempt(id: string, maxAttempts: number, lockedUntil: Date) {
+        return this.prisma.$transaction(async (tx) => {
+            // incremento atômico: tentativas simultâneas não se perdem na contagem
+            const { deliveryCodeAttempts } = await tx.order.update({
+                where: { id },
+                data: { deliveryCodeAttempts: { increment: 1 } },
+                select: { deliveryCodeAttempts: true },
+            })
+            if (deliveryCodeAttempts < maxAttempts) return false
+            await tx.order.update({ where: { id }, data: { deliveryCodeAttempts: 0, deliveryCodeLockedUntil: lockedUntil } })
+            return true
+        })
+    }
+}
+
+const byProductId = (a: NewOrderItem, b: NewOrderItem): number =>
+    a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0
+
+function toWhere({ userId, partnerUserId, statuses }: Omit<OrderListFilter, 'skip' | 'take'>): Prisma.OrderWhereInput {
+    return {
+        userId,
+        status: statuses ? { in: [...statuses] } : undefined,
+        deliveryPartner: partnerUserId ? { userId: partnerUserId } : undefined,
+    }
+}

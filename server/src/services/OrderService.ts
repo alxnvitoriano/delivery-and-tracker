@@ -1,0 +1,319 @@
+import type { OrdersConfig } from '../config/env.js'
+import { FINAL_STATUSES, ORDER_STATUSES, OrderStatus, WITH_PARTNER_STATUSES } from '../enums/OrderStatus.js'
+import { UserRole } from '../enums/UserRole.js'
+import { Errors, OrderItemChangedError, type ErrorDetails } from '../errors/AppError.js'
+import type { AddressRepository } from '../repositories/AddressRepository.js'
+import type { OrderDetails, OrderListFilter, OrderRepository, StatusChange } from '../repositories/OrderRepository.js'
+import type { ProductRepository } from '../repositories/ProductRepository.js'
+import type { UserRepository } from '../repositories/UserRepository.js'
+import type { AuthUser } from '../types/auth.js'
+import type { OrderPage, PricedCart, PricedLine } from '../types/order.js'
+import type { Clock } from '../utils/clock.js'
+import { deliveryCodeMatches, generateDeliveryCode } from '../utils/deliveryCode.js'
+import { deliveryFeeFor, formatReais } from '../utils/pricing.js'
+import {
+    ORDER_NOT_FOUND_MESSAGE,
+    type CartItemInput,
+    type CreateOrderInput,
+    type DeliveryListQuery,
+    type OrderListQuery,
+} from '../validators/order.validator.js'
+
+export interface OrderServiceDeps {
+    orders: OrderRepository
+    products: ProductRepository
+    addresses: AddressRepository
+    users: UserRepository
+    config: OrdersConfig
+    clock: Clock
+}
+
+// o cliente cancela até a loja passar o pedido a um entregador
+const CUSTOMER_CANCELLABLE: readonly OrderStatus[] = [OrderStatus.PENDING, OrderStatus.CONFIRMED]
+// a loja cancela em qualquer etapa antes da entrega
+const ADMIN_CANCELLABLE: readonly OrderStatus[] = ORDER_STATUSES.filter((status) => !FINAL_STATUSES.includes(status))
+
+type Transition = Omit<StatusChange, 'orderId' | 'from' | 'expectedPartnerId'>
+
+// Pedidos e suas etapas. Quem pode fazer o quê:
+// - CLIENTE: cota o carrinho, faz o pedido e cancela até ele ir para um entregador
+// - ADMIN: confirma, escolhe o entregador e cancela antes da entrega
+// - ENTREGADOR: embala, sai para entrega, conclui com o código do cliente ou
+//   devolve o pedido para a loja escolher outro entregador
+// Pedido que a pessoa não pode ver responde como inexistente (404).
+export class OrderService {
+    constructor(private readonly deps: OrderServiceDeps) {}
+
+    // Preços atuais do carrinho, sem gravar nada. Item que saiu da loja ou não
+    // tem estoque suficiente vira 409, com o motivo por produto.
+    async quote(items: CartItemInput[]): Promise<PricedCart> {
+        const products = await this.deps.products.findManyByIds(items.map((item) => item.productId))
+        const byId = new Map(products.map((product) => [product.id, product]))
+
+        const problems: ErrorDetails = {}
+        const lines: PricedLine[] = []
+        for (const { productId, quantity } of items) {
+            const product = byId.get(productId)
+            if (!product || !product.isActive) problems[productId] = 'Produto indisponível.'
+            else if (product.stock < quantity) problems[productId] = stockMessage(product.stock)
+            else lines.push({ product, quantity })
+        }
+        if (Object.keys(problems).length > 0) throw Errors.itemsUnavailable(problems)
+
+        const subtotalCents = lines.reduce((sum, { product, quantity }) => sum + product.priceCents * quantity, 0)
+        const deliveryFeeCents = deliveryFeeFor(subtotalCents, this.deps.config)
+        return {
+            lines,
+            subtotalCents,
+            deliveryFeeCents,
+            totalCents: subtotalCents + deliveryFeeCents,
+            freeDeliveryAboveCents: this.deps.config.freeDeliveryAboveCents,
+        }
+    }
+
+    async create(customer: AuthUser, input: CreateOrderInput): Promise<OrderDetails> {
+        const address = await this.deps.addresses.findOwned(input.addressId, customer.id)
+        if (!address) throw Errors.validation({ addressId: 'Endereço não encontrado.' })
+
+        const cart = await this.quote(input.items)
+        if (input.expectedTotalCents !== undefined && input.expectedTotalCents !== cart.totalCents) {
+            throw Errors.priceChanged()
+        }
+        if (input.changeForCents !== null && input.changeForCents <= cart.totalCents) {
+            throw Errors.validation({
+                changeFor: `O troco deve ser para um valor acima do total (R$ ${formatReais(cart.totalCents)}).`,
+            })
+        }
+
+        try {
+            return await this.deps.orders.create({
+                userId: customer.id,
+                paymentMethod: input.paymentMethod,
+                changeForCents: input.changeForCents,
+                subtotalCents: cart.subtotalCents,
+                deliveryFeeCents: cart.deliveryFeeCents,
+                totalCents: cart.totalCents,
+                shipping: {
+                    label: address.label,
+                    address: address.address,
+                    city: address.city,
+                    state: address.state,
+                    zip: address.zip,
+                    lat: address.lat,
+                    lng: address.lng,
+                },
+                deliveryCode: generateDeliveryCode(),
+                items: cart.lines.map(({ product, quantity }) => ({
+                    productId: product.id,
+                    name: product.name,
+                    image: product.image,
+                    unit: product.unit,
+                    priceCents: product.priceCents,
+                    quantity,
+                })),
+            })
+        } catch (error) {
+            if (!(error instanceof OrderItemChangedError)) throw error
+            // Outro pedido ou a loja mexeu num produto entre a cotação e a gravação.
+            // A nova cotação diz o que mudou; se tudo segue disponível, foi o preço.
+            await this.quote(input.items)
+            throw Errors.priceChanged()
+        }
+    }
+
+    async getById(id: string, viewer: AuthUser): Promise<OrderDetails> {
+        const order = await this.deps.orders.findById(id)
+        if (!order || !canView(order, viewer)) throw Errors.notFound(ORDER_NOT_FOUND_MESSAGE)
+        return order
+    }
+
+    // CLIENTE: os próprios pedidos
+    listMine(customerId: string, { status, page, limit }: OrderListQuery): Promise<OrderPage> {
+        return this.page({ userId: customerId, statuses: status && [status] }, page, limit)
+    }
+
+    // ENTREGADOR: os pedidos que estão ou estiveram com ele
+    listDeliveries(partnerUserId: string, { active, page, limit }: DeliveryListQuery): Promise<OrderPage> {
+        const statuses = active === undefined ? undefined : active ? WITH_PARTNER_STATUSES : FINAL_STATUSES
+        return this.page({ partnerUserId, statuses }, page, limit)
+    }
+
+    // ADMIN: todos
+    listAll({ status, page, limit }: OrderListQuery): Promise<OrderPage> {
+        return this.page({ statuses: status && [status] }, page, limit)
+    }
+
+    // ADMIN: aceita o pedido
+    async confirm(id: string): Promise<OrderDetails> {
+        const order = await this.findOrFail(id)
+        return this.move(order, [OrderStatus.PENDING], 'Só pedidos aguardando confirmação podem ser confirmados.', {
+            to: OrderStatus.CONFIRMED,
+            actorRole: UserRole.ADMIN,
+            note: '',
+            restoreStock: false,
+        })
+    }
+
+    // ADMIN: passa o pedido a um entregador disponível, ou troca o entregador
+    // enquanto o pedido ainda não foi embalado
+    async assign(id: string, partnerUserId: string): Promise<OrderDetails> {
+        const order = await this.findOrFail(id)
+        const from = [OrderStatus.CONFIRMED, OrderStatus.ASSIGNED]
+        const message = 'Só pedidos confirmados e ainda não embalados podem receber um entregador.'
+        requireStatus(order, from, message)
+
+        const partner = await this.deps.users.findById(partnerUserId)
+        const profile = partner?.deliveryPartner
+        if (!partner || !profile || partner.role !== UserRole.ENTREGADOR || !partner.isActive) {
+            throw Errors.validation({ partnerId: 'Entregador não encontrado.' })
+        }
+        if (!profile.isAvailable) throw Errors.validation({ partnerId: 'Este entregador está indisponível no momento.' })
+        if (order.deliveryPartnerId === profile.id) throw Errors.invalidOperation('Este entregador já está com o pedido.')
+
+        return this.move(order, from, message, {
+            to: OrderStatus.ASSIGNED,
+            deliveryPartnerId: profile.id,
+            actorRole: UserRole.ADMIN,
+            note: `Entregador: ${partner.name}`,
+            restoreStock: false,
+        })
+    }
+
+    // ENTREGADOR: retirou e embalou o pedido
+    async pack(id: string, partner: AuthUser): Promise<OrderDetails> {
+        const order = await this.findForPartner(id, partner)
+        return this.move(order, [OrderStatus.ASSIGNED], 'O pedido não está aguardando embalagem.', {
+            to: OrderStatus.PACKED,
+            actorRole: UserRole.ENTREGADOR,
+            note: '',
+            restoreStock: false,
+        })
+    }
+
+    // ENTREGADOR: saiu para a entrega
+    async dispatch(id: string, partner: AuthUser): Promise<OrderDetails> {
+        const order = await this.findForPartner(id, partner)
+        return this.move(order, [OrderStatus.PACKED], 'Embale o pedido antes de sair para a entrega.', {
+            to: OrderStatus.OUT_FOR_DELIVERY,
+            actorRole: UserRole.ENTREGADOR,
+            note: '',
+            restoreStock: false,
+        })
+    }
+
+    // ENTREGADOR: conclui com o código que o cliente informa. O pagamento é na
+    // entrega, então o pedido entregue já fica pago.
+    async deliver(id: string, partner: AuthUser, code: string): Promise<OrderDetails> {
+        const order = await this.findForPartner(id, partner)
+        const from = [OrderStatus.OUT_FOR_DELIVERY]
+        const message = 'Só pedidos que saíram para entrega podem ser concluídos.'
+        requireStatus(order, from, message)
+
+        const now = this.deps.clock()
+        if (order.deliveryCodeLockedUntil && order.deliveryCodeLockedUntil > now) throw Errors.deliveryCodeLocked()
+        if (!deliveryCodeMatches(order.deliveryCode, code)) {
+            const { deliveryCodeMaxAttempts, deliveryCodeLockMs } = this.deps.config
+            const locked = await this.deps.orders.registerFailedCodeAttempt(
+                order.id,
+                deliveryCodeMaxAttempts,
+                new Date(now.getTime() + deliveryCodeLockMs)
+            )
+            throw locked ? Errors.deliveryCodeLocked() : Errors.deliveryCodeInvalid()
+        }
+
+        return this.move(order, from, message, {
+            to: OrderStatus.DELIVERED,
+            paidAt: now,
+            actorRole: UserRole.ENTREGADOR,
+            note: '',
+            restoreStock: false,
+        })
+    }
+
+    // ENTREGADOR: desiste da entrega. O pedido volta para a loja, confirmado e
+    // sem entregador, com o motivo na linha do tempo.
+    async release(id: string, partner: AuthUser, reason: string): Promise<OrderDetails> {
+        const order = await this.findForPartner(id, partner)
+        return this.move(order, WITH_PARTNER_STATUSES, 'Este pedido não pode mais ser devolvido.', {
+            to: OrderStatus.CONFIRMED,
+            deliveryPartnerId: null,
+            actorRole: UserRole.ENTREGADOR,
+            note: reason,
+            restoreStock: false,
+        })
+    }
+
+    // CLIENTE (só o dono) ou ADMIN, que precisa informar o motivo.
+    // O estoque baixado pelo pedido volta para a loja.
+    async cancel(id: string, viewer: AuthUser, reason: string): Promise<OrderDetails> {
+        const order = await this.getById(id, viewer)
+        const byAdmin = viewer.role === UserRole.ADMIN
+        if (byAdmin && reason === '') throw Errors.validation({ reason: 'Informe o motivo do cancelamento.' })
+
+        return this.move(
+            order,
+            byAdmin ? ADMIN_CANCELLABLE : CUSTOMER_CANCELLABLE,
+            'O pedido já está com o entregador e não pode mais ser cancelado. Fale com a loja.',
+            { to: OrderStatus.CANCELLED, actorRole: viewer.role, note: reason, restoreStock: true }
+        )
+    }
+
+    private async page(filter: Omit<OrderListFilter, 'skip' | 'take'>, page: number, limit: number): Promise<OrderPage> {
+        const { items, total } = await this.deps.orders.list({ ...filter, skip: (page - 1) * limit, take: limit })
+        return { items, total, page, limit }
+    }
+
+    private async findOrFail(id: string): Promise<OrderDetails> {
+        const order = await this.deps.orders.findById(id)
+        if (!order) throw Errors.notFound(ORDER_NOT_FOUND_MESSAGE)
+        return order
+    }
+
+    // só o entregador que está com o pedido (ou que o entregou) enxerga
+    private async findForPartner(id: string, partner: AuthUser): Promise<OrderDetails> {
+        const order = await this.deps.orders.findById(id)
+        if (!order || order.deliveryPartner?.user.id !== partner.id) throw Errors.notFound(ORDER_NOT_FOUND_MESSAGE)
+        return order
+    }
+
+    private async move(
+        order: OrderDetails,
+        from: readonly OrderStatus[],
+        message: string,
+        change: Transition
+    ): Promise<OrderDetails> {
+        requireStatus(order, from, message)
+        const updated = await this.deps.orders.changeStatus({
+            ...change,
+            orderId: order.id,
+            from,
+            expectedPartnerId: order.deliveryPartnerId,
+        })
+        // outra requisição mudou o pedido entre a leitura e a gravação
+        if (!updated) throw Errors.orderStatusConflict()
+        return updated
+    }
+}
+
+function canView(order: OrderDetails, viewer: AuthUser): boolean {
+    switch (viewer.role) {
+        case UserRole.ADMIN:
+            return true
+        case UserRole.CLIENTE:
+            return order.userId === viewer.id
+        case UserRole.ENTREGADOR:
+            return order.deliveryPartner?.user.id === viewer.id
+    }
+}
+
+function requireStatus(order: OrderDetails, from: readonly OrderStatus[], message: string): void {
+    if (from.includes(order.status)) return
+    if (order.status === OrderStatus.DELIVERED) throw Errors.orderStatusConflict('Este pedido já foi entregue.')
+    if (order.status === OrderStatus.CANCELLED) throw Errors.orderStatusConflict('Este pedido já foi cancelado.')
+    throw Errors.orderStatusConflict(message)
+}
+
+function stockMessage(stock: number): string {
+    if (stock === 0) return 'Produto esgotado.'
+    return stock === 1 ? 'Só resta 1 unidade.' : `Só restam ${stock} unidades.`
+}

@@ -155,6 +155,59 @@ export class InputReader {
         return raw
     }
 
+    requiredInteger(field: string, range: { min: number; max: number }): number {
+        if (this.data[field] === undefined || this.data[field] === null) {
+            this.missing(field)
+            return range.min
+        }
+        return this.optionalInteger(field, range) ?? range.min
+    }
+
+    // Número com casas decimais vindo do JSON (ex.: latitude); null apaga o valor
+    nullableNumber(field: string, range: { min: number; max: number }): number | null | undefined {
+        const raw = this.data[field]
+        if (raw === undefined) return undefined
+        if (raw === null) return null
+        if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < range.min || raw > range.max) {
+            this.fail(field, `Deve ser um número entre ${range.min} e ${range.max}.`)
+            return undefined
+        }
+        return raw
+    }
+
+    // Lista de objetos: cada item é lido por readItem com um leitor próprio, e
+    // os erros voltam com o caminho do item ("items.0.quantity").
+    requiredList<T>(
+        field: string,
+        size: { min: number; max: number },
+        allowedFields: readonly string[],
+        readItem: (item: InputReader) => T
+    ): T[] {
+        const raw = this.data[field]
+        if (raw === undefined || raw === null) {
+            this.missing(field)
+            return []
+        }
+        if (!Array.isArray(raw)) {
+            this.fail(field, 'Deve ser uma lista.')
+            return []
+        }
+        if (raw.length < size.min || raw.length > size.max) {
+            this.fail(field, `Deve ter de ${size.min} a ${size.max} itens.`)
+            return []
+        }
+        return raw.map((entry: unknown, index) => {
+            const reader = new InputReader(entry, allowedFields)
+            const value = readItem(reader)
+            for (const [key, message] of Object.entries(reader.errors)) {
+                if (key === 'body') this.fail(`${field}.${index}`, 'Deve ser um objeto.')
+                else this.fail(`${field}.${index}.${key}`, message)
+            }
+            if (reader.missingRequired) this.missingRequired = true
+            return value
+        })
+    }
+
     // Dinheiro em reais vindo do JSON (12.9 = R$ 12,90); devolve centavos inteiros
     requiredMoney(field: string, range: MoneyRange): number {
         return this.readMoney(field, range, true) ?? 0

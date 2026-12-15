@@ -42,6 +42,8 @@ export interface ProductListFilter {
 export interface ProductRepository {
     create(data: CreateProductData): Promise<Product>
     findById(id: string): Promise<Product | null>
+    // os que existirem, em qualquer ordem (cotação do carrinho)
+    findManyByIds(ids: string[]): Promise<Product[]>
     list(filter: ProductListFilter): Promise<{ items: Product[]; total: number }>
     update(id: string, data: ProductUpdate): Promise<Product>
     count(): Promise<number>
@@ -70,6 +72,10 @@ export class PrismaProductRepository implements ProductRepository {
 
     findById(id: string) {
         return this.prisma.product.findUnique({ where: { id } })
+    }
+
+    findManyByIds(ids: string[]) {
+        return this.prisma.product.findMany({ where: { id: { in: ids } } })
     }
 
     async list({ sort, skip, take, ...filter }: ProductListFilter) {
