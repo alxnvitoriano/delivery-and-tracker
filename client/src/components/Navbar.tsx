@@ -156,16 +156,16 @@ const Navbar = () => {
                           Entrar
                         </Link>
                       )}
-                      {user && (
+                      {user?.role === "CLIENTE" && (
                         <Link to="/orders" className="dropdown-link">
                           <PackageIcon size={16} />
                           Meus pedidos
                         </Link>
                       )}
-                      {user && (
+                      {user?.role === "CLIENTE" && (
                         <Link to="/addresses" className="dropdown-link">
                           <MapPinIcon size={16} />
-                          Endereço
+                          Endereços
                         </Link>
                       )}
                       <Link to="/products" className="dropdown-link md:hidden">

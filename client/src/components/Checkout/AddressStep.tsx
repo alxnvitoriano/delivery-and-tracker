@@ -1,56 +1,41 @@
-import { useState, type SubmitEvent } from 'react'
-import toast from 'react-hot-toast'
+import { useState } from 'react'
 import { ArrowRightIcon, CheckIcon, MapPinIcon, PlusIcon } from 'lucide-react'
-import type { Address, AddressFormData } from '../../types'
-import AddressForm from '../AdressForm'
-
-const EMPTY_FORM: AddressFormData = {
-    label: '',
-    address: '',
-    city: '',
-    state: '',
-    zip: '',
-    isDefault: false,
-}
+import type { Address } from '../../types'
+import { errorMessage } from '../../services/api'
+import { MAX_ADDRESSES, type AddressChange } from '../../services/addresses'
+import { formatZip } from '../../utils/address'
+import AddressForm from '../AddressForm'
+import LoadError from '../LoadError'
+import Loading from '../Loading'
 
 interface AddressStepProps {
-    addresses: Address[]
+    // undefined enquanto a lista carrega
+    addresses: Address[] | undefined
+    error: unknown
+    onRetry: () => void
     selectedAddressId: string | null
     onSelect: (id: string) => void
-    onAddAddress: (data: AddressFormData) => void
+    // endereço novo salvo: o checkout seleciona e segue para o pagamento
+    onSaved: (change: AddressChange) => void
     onContinue: () => void
 }
 
 const AddressStep = ({
     addresses,
+    error,
+    onRetry,
     selectedAddressId,
     onSelect,
-    onAddAddress,
+    onSaved,
     onContinue,
 }: AddressStepProps) => {
     const [showForm, setShowForm] = useState(false)
-    const [form, setForm] = useState<AddressFormData>(EMPTY_FORM)
+    const list = addresses ?? []
+    const canAdd = addresses !== undefined && list.length < MAX_ADDRESSES
 
-    const closeForm = () => {
-        setForm(EMPTY_FORM)
+    const handleSaved = (change: AddressChange) => {
         setShowForm(false)
-    }
-
-    const handleSubmit = (e: SubmitEvent<HTMLFormElement>) => {
-        e.preventDefault()
-        const requiredFields = [
-            form.label,
-            form.address,
-            form.city,
-            form.state,
-            form.zip,
-        ]
-        if (requiredFields.some((value) => !value.trim())) {
-            toast.error('Preencha todos os campos do endereço')
-            return
-        }
-        onAddAddress(form)
-        closeForm()
+        onSaved(change)
     }
 
     return (
@@ -62,12 +47,12 @@ const AddressStep = ({
                             Endereço de entrega
                         </h2>
                         <p className="text-app-text-light text-sm">
-                            {addresses.length > 0
+                            {list.length > 0
                                 ? 'Selecione onde você quer receber seu pedido.'
                                 : 'Cadastre um endereço para receber seu pedido.'}
                         </p>
                     </div>
-                    {addresses.length > 0 && (
+                    {list.length > 0 && canAdd && (
                         <button
                             type="button"
                             onClick={() => setShowForm(true)}
@@ -79,7 +64,15 @@ const AddressStep = ({
                     )}
                 </div>
 
-                {addresses.length === 0 ? (
+                {error ? (
+                    <LoadError
+                        title="Não foi possível carregar seus endereços"
+                        message={errorMessage(error)}
+                        onRetry={onRetry}
+                    />
+                ) : addresses === undefined ? (
+                    <Loading />
+                ) : list.length === 0 ? (
                     <div className="border-app-border rounded-xl border-2 border-dashed px-4 py-10 text-center">
                         <MapPinIcon className="text-app-border mx-auto mb-3 size-12" />
                         <h3 className="text-app-green mb-1 font-semibold">
@@ -100,11 +93,11 @@ const AddressStep = ({
                 ) : (
                     <fieldset className="space-y-3">
                         <legend className="sr-only">Endereços salvos</legend>
-                        {addresses.map((addr) => {
-                            const isSelected = addr._id === selectedAddressId
+                        {list.map((addr) => {
+                            const isSelected = addr.id === selectedAddressId
                             return (
                                 <label
-                                    key={addr._id}
+                                    key={addr.id}
                                     className={`has-[:focus-visible]:ring-app-green/30 flex cursor-pointer items-start gap-4 rounded-xl border-2 p-4 transition-colors has-[:focus-visible]:ring-2 ${
                                         isSelected
                                             ? 'border-app-green bg-app-cream/60'
@@ -116,7 +109,7 @@ const AddressStep = ({
                                         name="delivery-address"
                                         className="sr-only"
                                         checked={isSelected}
-                                        onChange={() => onSelect(addr._id)}
+                                        onChange={() => onSelect(addr.id)}
                                     />
                                     <span
                                         className={`flex-center mt-0.5 size-5 shrink-0 rounded-full border-2 ${
@@ -141,11 +134,10 @@ const AddressStep = ({
                                             )}
                                         </div>
                                         <p className="text-app-text-light text-sm">
-                                            {addr.address.trim()},{' '}
-                                            {addr.city.trim()} -{' '}
-                                            {addr.state.trim()}
+                                            {addr.address}, {addr.city} -{' '}
+                                            {addr.state}
                                             <br />
-                                            CEP {addr.zip}
+                                            CEP {formatZip(addr.zip)}
                                         </p>
                                     </div>
                                 </label>
@@ -167,15 +159,12 @@ const AddressStep = ({
                 </div>
             </section>
 
-            {/* fora da <section>: o transform da animação prenderia o modal fixed dentro dela */}
             {showForm && (
                 <AddressForm
-                    form={form}
-                    setForm={setForm}
-                    handleSubmit={handleSubmit}
-                    resetForm={closeForm}
-                    editingId={null}
+                    isFirst={list.length === 0}
                     submitLabel="Salvar e continuar para pagamento"
+                    onClose={() => setShowForm(false)}
+                    onSaved={handleSaved}
                 />
             )}
         </>

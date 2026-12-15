@@ -1,161 +1,197 @@
 import {
+    BanknoteIcon,
     CheckCircleIcon,
     ClockIcon,
     MapPinIcon,
+    PackageCheckIcon,
     PhoneIcon,
     TruckIcon,
-    XCircleIcon,
+    Undo2Icon,
 } from 'lucide-react'
 import type { Order } from '../../types'
-import { statusColors } from '../../assets/assets'
-import { PAYMENT_OPTIONS } from '../Checkout/paymentOptions'
+import { formatZip } from '../../utils/address'
 import {
-    DELIVERY_STATUS,
-    isFinished,
-    type DeliveryTab,
-} from '../../services/delivery'
+    formatDateTime,
+    formatOrderId,
+    getPaymentLabel,
+    isFinalStatus,
+} from '../../utils/orders'
+import { formatPrice } from '../../utils/pricing'
+import OrderStatusBadge from '../OrderStatusBadge'
 
-interface DeliveryOrderCardProps {
+interface Props {
     order: Order
-    tab: DeliveryTab
-    handleUpdateStatus: (orderId: string, status: string) => void
-    setOtpModal: (orderId: string) => void
-    setCancelModal: (orderId: string) => void
+    // uma ação deste pedido está em andamento
+    busy: boolean
+    onPack: (order: Order) => void
+    onDispatch: (order: Order) => void
+    onDeliver: (order: Order) => void
+    onRelease: (order: Order) => void
 }
 
-// próxima etapa que o entregador pode marcar antes de confirmar a entrega
-const NEXT_STEP: Record<string, { status: string; label: string }> = {
-    [DELIVERY_STATUS.assigned]: {
-        status: DELIVERY_STATUS.packed,
-        label: 'Marcar como embalado',
-    },
-    [DELIVERY_STATUS.packed]: {
-        status: DELIVERY_STATUS.outForDelivery,
-        label: 'Saí para entrega',
-    },
-}
+const buttonClass =
+    'flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50'
 
-const paymentLabel = (method: string) =>
-    PAYMENT_OPTIONS.find((option) => option.id === method)?.label ??
-    method.toUpperCase()
+// o que o entregador precisa levar para receber o pagamento
+const paymentNote = (order: Order) => {
+    if (order.paidAt) return `Pago em ${formatDateTime(order.paidAt)}`
+    if (order.paymentMethod === 'CARD_ON_DELIVERY')
+        return 'Levar a maquininha'
+    if (order.changeFor)
+        return `Troco para ${formatPrice(order.changeFor)}: levar ${formatPrice(order.changeFor - order.total)}`
+    return 'Sem troco'
+}
 
 export default function DeliveryOrderCard({
     order,
-    tab,
-    handleUpdateStatus,
-    setOtpModal,
-    setCancelModal,
-}: DeliveryOrderCardProps) {
-    const currency = import.meta.env.VITE_CURRENCY_SYMBOL || 'R$'
-
-    const user =
-        typeof order.user === 'object'
-            ? order.user
-            : { name: 'Cliente', email: '', phone: '' }
-
-    const nextStep = NEXT_STEP[order.status]
-    const itemCount = order.items.length
+    busy,
+    onPack,
+    onDispatch,
+    onDeliver,
+    onRelease,
+}: Props) {
+    const { customer, shippingAddress: address } = order
+    const active = !isFinalStatus(order.status)
+    const cancelNote =
+        order.status === 'CANCELLED'
+            ? order.statusHistory.findLast((e) => e.status === 'CANCELLED')
+                  ?.note
+            : undefined
 
     return (
-        <div className="border-app-border overflow-hidden rounded-2xl border bg-white">
-            {/* Header */}
-            <div className="border-app-border flex items-center justify-between border-b px-5 py-4">
+        <article className="border-app-border overflow-hidden rounded-2xl border bg-white">
+            {/* Cabeçalho */}
+            <div className="border-app-border flex items-center justify-between gap-3 border-b px-5 py-4">
                 <div className="flex items-center gap-3">
-                    <span className="font-mono text-sm text-zinc-500">
-                        #{order._id.slice(-6).toUpperCase()}
-                    </span>
-                    <span
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusColors[order.status] || 'bg-zinc-100 text-zinc-600'}`}
-                    >
-                        {order.status}
-                    </span>
+                    <h2 className="font-mono text-sm text-zinc-500">
+                        Pedido {formatOrderId(order.id)}
+                    </h2>
+                    <OrderStatusBadge status={order.status} />
                 </div>
                 <span className="text-sm font-semibold text-zinc-900">
-                    {currency} {order.total.toFixed(2).replace('.', ',')}
+                    {formatPrice(order.total)}
                 </span>
             </div>
 
-            {/* Body */}
-            <div className="space-y-3 px-5 py-4">
-                {/* Customer */}
+            <div className="space-y-4 px-5 py-4">
+                {/* Cliente */}
                 <div className="flex items-center gap-2 text-sm">
-                    <div className="flex-center bg-app-cream size-8 rounded-full">
+                    <div className="flex-center bg-app-cream size-8 shrink-0 rounded-full">
                         <span className="text-app-green text-xs font-semibold">
-                            {user.name?.charAt(0)}
+                            {customer.name.charAt(0)}
                         </span>
                     </div>
                     <div>
-                        <p className="font-medium text-zinc-900">{user.name}</p>
-                        {user.phone && (
-                            <p className="flex items-center gap-1 text-xs text-zinc-500">
-                                <PhoneIcon className="size-3" /> {user.phone}
-                            </p>
+                        <p className="font-medium text-zinc-900">
+                            {customer.name}
+                        </p>
+                        {customer.phone && (
+                            <a
+                                href={`tel:${customer.phone}`}
+                                className="hover:text-app-green flex items-center gap-1 text-xs text-zinc-500"
+                            >
+                                <PhoneIcon className="size-3" />{' '}
+                                {customer.phone}
+                            </a>
                         )}
                     </div>
                 </div>
 
-                {/* Address */}
+                {/* Endereço */}
                 <div className="flex items-start gap-2 text-sm text-zinc-600">
                     <MapPinIcon className="text-app-green mt-0.5 size-4 shrink-0" />
                     <p>
-                        {order.shippingAddress.address},{' '}
-                        {order.shippingAddress.city},{' '}
-                        {order.shippingAddress.state}{' '}
-                        {order.shippingAddress.zip}
+                        {address.address}
+                        <br />
+                        {address.city} - {address.state} · CEP{' '}
+                        {formatZip(address.zip)}
                     </p>
                 </div>
 
-                {/* Items count */}
-                <p className="text-xs text-zinc-500">
-                    {itemCount} {itemCount === 1 ? 'item' : 'itens'} •{' '}
-                    {paymentLabel(order.paymentMethod)}
+                {/* Itens */}
+                <ul className="bg-app-cream/50 space-y-1 rounded-xl px-4 py-3 text-sm">
+                    {order.items.map((item, i) => (
+                        <li
+                            key={i}
+                            className="text-zinc-700"
+                        >
+                            <span className="font-semibold">
+                                {item.quantity}x
+                            </span>{' '}
+                            {item.name}{' '}
+                            <span className="text-zinc-400">({item.unit})</span>
+                        </li>
+                    ))}
+                </ul>
+
+                {/* Pagamento */}
+                <p className="flex items-center gap-2 text-sm text-zinc-600">
+                    <BanknoteIcon className="text-app-green size-4 shrink-0" />
+                    <span>
+                        <span className="font-medium text-zinc-900">
+                            {getPaymentLabel(order.paymentMethod)}
+                        </span>{' '}
+                        · {paymentNote(order)}
+                    </span>
                 </p>
             </div>
 
-            {/* Actions */}
-            {tab === 'active' && !isFinished(order.status) && (
+            {/* Ações */}
+            {active ? (
                 <div className="border-app-border flex flex-wrap gap-2 border-t px-5 py-3">
-                    {nextStep && (
+                    {order.status === 'ASSIGNED' && (
                         <button
-                            onClick={() =>
-                                handleUpdateStatus(order._id, nextStep.status)
-                            }
-                            className="flex items-center gap-1.5 rounded-xl bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-100"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onPack(order)}
+                            className={`${buttonClass} bg-blue-50 text-blue-700 hover:bg-blue-100`}
                         >
-                            <TruckIcon className="h-3.5 w-3.5" />
-                            {nextStep.label}
+                            <PackageCheckIcon className="size-3.5" />
+                            Marcar como embalado
                         </button>
                     )}
-                    {order.status === DELIVERY_STATUS.outForDelivery && (
+                    {order.status === 'PACKED' && (
                         <button
-                            onClick={() => setOtpModal(order._id)}
-                            className="flex items-center gap-1.5 rounded-xl bg-green-50 px-4 py-2 text-sm font-medium text-green-700 transition-colors hover:bg-green-100"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onDispatch(order)}
+                            className={`${buttonClass} bg-blue-50 text-blue-700 hover:bg-blue-100`}
                         >
-                            <CheckCircleIcon className="h-3.5 w-3.5" />{' '}
+                            <TruckIcon className="size-3.5" />
+                            Saí para entrega
+                        </button>
+                    )}
+                    {order.status === 'OUT_FOR_DELIVERY' && (
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => onDeliver(order)}
+                            className={`${buttonClass} bg-green-50 text-green-700 hover:bg-green-100`}
+                        >
+                            <CheckCircleIcon className="size-3.5" />
                             Confirmar entrega
                         </button>
                     )}
                     <button
-                        onClick={() => setCancelModal(order._id)}
-                        className="flex items-center gap-1.5 rounded-xl bg-red-50 px-4 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-100"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onRelease(order)}
+                        className={`${buttonClass} ml-auto bg-zinc-100 text-zinc-600 hover:bg-zinc-200`}
                     >
-                        <XCircleIcon className="h-3.5 w-3.5" /> Cancelar
+                        <Undo2Icon className="size-3.5" />
+                        Devolver à loja
                     </button>
                 </div>
-            )}
-
-            {tab === 'completed' && (
+            ) : (
                 <div className="border-app-border border-t px-5 py-3">
                     <p className="flex items-center gap-1 text-xs text-zinc-500">
-                        <ClockIcon className="size-3" />
-                        {new Date(order.createdAt).toLocaleDateString('pt-BR', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                        })}
+                        <ClockIcon className="size-3 shrink-0" />
+                        {order.status === 'DELIVERED'
+                            ? `Entregue em ${formatDateTime(order.paidAt ?? order.updatedAt)}`
+                            : `Cancelado em ${formatDateTime(order.updatedAt)}${cancelNote ? ` · ${cancelNote}` : ''}`}
                     </p>
                 </div>
             )}
-        </div>
+        </article>
     )
 }

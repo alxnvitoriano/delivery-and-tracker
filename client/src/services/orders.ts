@@ -1,0 +1,129 @@
+import type {
+    Order,
+    OrderStatus,
+    Paginated,
+    PaymentMethod,
+    Quote,
+} from '../types'
+import { request } from './api'
+
+// Pedidos: /api/orders. O cliente cota e faz o pedido; a loja (ADMIN) confirma,
+// atribui o entregador e cancela; o entregador embala, sai e entrega com o
+// código que só o cliente vê. Os preços vêm sempre do catálogo, nunca do front.
+
+export interface CartLine {
+    productId: string
+    quantity: number
+}
+
+export interface NewOrderInput {
+    items: CartLine[]
+    addressId: string
+    paymentMethod: PaymentMethod
+    // "troco para", só em dinheiro; null sem troco
+    changeFor: number | null
+    // total visto na revisão: se mudou, a API recusa com PRICE_CHANGED
+    expectedTotal: number
+}
+
+export interface OrderListQuery {
+    status?: OrderStatus
+    page?: number
+    limit?: number
+}
+
+export interface DeliveryListQuery {
+    // true: em andamento; false: entregues e cancelados
+    active?: boolean
+    page?: number
+    limit?: number
+}
+
+const orderPath = (id: string, action?: string) =>
+    `/orders/${encodeURIComponent(id)}${action ? `/${action}` : ''}`
+
+const unwrap = async (response: Promise<{ order: Order }>) =>
+    (await response).order
+
+// ---- cliente ----
+
+// preços atuais do catálogo; itens que mudaram dão 409 ITEMS_UNAVAILABLE,
+// com a explicação de cada produto em details[productId]
+export const quoteOrder = async (items: CartLine[], signal?: AbortSignal) => {
+    const data = await request<{ quote: Quote }>('/orders/quote', {
+        method: 'POST',
+        body: { items },
+        signal,
+    })
+    return data.quote
+}
+
+export const createOrder = (input: NewOrderInput) =>
+    unwrap(request('/orders', { method: 'POST', body: input }))
+
+export const listMyOrders = (query: OrderListQuery, signal?: AbortSignal) =>
+    request<Paginated<Order>>('/orders/mine', { query: { ...query }, signal })
+
+// o cliente cancela até a loja passar o pedido a um entregador; a loja
+// cancela até a entrega, e precisa do motivo
+export const cancelOrder = (id: string, reason = '') =>
+    unwrap(
+        request(orderPath(id, 'cancel'), {
+            method: 'POST',
+            body: reason.trim() ? { reason: reason.trim() } : {},
+        })
+    )
+
+// ---- todos: o cliente dono, o entregador do pedido ou a loja ----
+
+export const getOrder = (id: string, signal?: AbortSignal) =>
+    unwrap(request(orderPath(id), { signal }))
+
+// ---- loja (ADMIN) ----
+
+export const listOrders = (query: OrderListQuery, signal?: AbortSignal) =>
+    request<Paginated<Order>>('/orders', { query: { ...query }, signal })
+
+export const confirmOrder = (id: string) =>
+    unwrap(request(orderPath(id, 'confirm'), { method: 'POST' }))
+
+// partnerId é o id do usuário entregador, que precisa estar disponível
+export const assignOrder = (id: string, partnerId: string) =>
+    unwrap(
+        request(orderPath(id, 'assign'), {
+            method: 'POST',
+            body: { partnerId },
+        })
+    )
+
+// ---- entregador ----
+
+export const listDeliveries = (
+    query: DeliveryListQuery,
+    signal?: AbortSignal
+) =>
+    request<Paginated<Order>>('/orders/deliveries', {
+        query: { ...query },
+        signal,
+    })
+
+export const packOrder = (id: string) =>
+    unwrap(request(orderPath(id, 'pack'), { method: 'POST' }))
+
+export const dispatchOrder = (id: string) =>
+    unwrap(request(orderPath(id, 'dispatch'), { method: 'POST' }))
+
+// 5 códigos errados seguidos bloqueiam por 15 minutos (429)
+export const deliverOrder = (id: string, code: string) =>
+    unwrap(
+        request(orderPath(id, 'deliver'), { method: 'POST', body: { code } })
+    )
+
+// devolve o pedido à loja, que escolhe outro entregador
+export const releaseOrder = (id: string, reason: string) =>
+    unwrap(
+        request(orderPath(id, 'release'), {
+            method: 'POST',
+            body: { reason: reason.trim() },
+        })
+    )

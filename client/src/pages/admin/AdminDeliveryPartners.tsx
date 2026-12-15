@@ -3,7 +3,7 @@ import toast from 'react-hot-toast'
 import { MailIcon, PhoneIcon, PlusIcon, TruckIcon } from 'lucide-react'
 import type { User } from '../../types'
 import Loading from '../../components/Loading'
-import AdminModal from '../../components/Admin/AdminModal'
+import Modal from '../../components/Modal'
 import {
     VEHICLE_OPTIONS,
     getVehicleLabel,
@@ -221,7 +221,7 @@ export default function AdminDeliveryPartners() {
 
             {/* ADD PARTNER MODAL */}
             {showForm && (
-                <AdminModal
+                <Modal
                     title="Cadastrar entregador"
                     onClose={closeForm}
                     size="lg"
@@ -363,7 +363,7 @@ export default function AdminDeliveryPartners() {
                             {saving ? 'Cadastrando...' : 'Cadastrar entregador'}
                         </button>
                     </form>
-                </AdminModal>
+                </Modal>
             )}
         </div>
     )

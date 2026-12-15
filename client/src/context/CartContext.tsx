@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import type { CartItem, Product } from '../types'
+import type { CartItem, Product, Quote } from '../types'
 import { CartContext } from './useCart'
 
 const CART_KEY = 'app_cart'
@@ -74,6 +74,33 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setIsCartOpen(false)
     }, [])
 
+    // O carrinho guarda o produto como estava quando foi adicionado. A cotação
+    // traz os valores atuais do catálogo; sem mudança, o estado fica igual.
+    const syncWithQuote = useCallback((quote: Quote) => {
+        const latest = new Map(quote.items.map((line) => [line.productId, line]))
+        setItems((prev) => {
+            let changed = false
+            const next = prev.map((item) => {
+                const fresh = latest.get(item.product.id)
+                const { product } = item
+                if (
+                    !fresh ||
+                    (product.price === fresh.price &&
+                        product.stock === fresh.stock &&
+                        product.name === fresh.name &&
+                        product.image === fresh.image &&
+                        product.unit === fresh.unit)
+                ) {
+                    return item
+                }
+                changed = true
+                const { price, stock, name, image, unit } = fresh
+                return { ...item, product: { ...product, price, stock, name, image, unit } }
+            })
+            return changed ? next : prev
+        })
+    }, [])
+
     const cartCount = items.reduce((sum, item) => sum + item.quantity, 0)
     const cartTotal = items.reduce(
         (sum, item) => sum + item.product.price * item.quantity,
@@ -87,6 +114,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
                 addToCart,
                 removeFromCart,
                 clearCart,
+                syncWithQuote,
                 cartCount,
                 cartTotal,
                 isCartOpen,

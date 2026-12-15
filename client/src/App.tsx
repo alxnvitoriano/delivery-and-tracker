@@ -51,7 +51,8 @@ const App = () => {
           <Route path="/products/:id" element={<ProductsPage />} />
           <Route path="/search" element={<SearchResults />} />
           <Route path="/deals" element={<FlashDeals />} />
-          <Route element={<ProtectedRoute />}>
+          {/* pedidos e endereços são só do cliente (a API recusa os outros papéis) */}
+          <Route element={<ProtectedRoute roles={["CLIENTE"]} />}>
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/orders" element={<MyOrders />} />
             <Route path="/orders/:id" element={<OrdersTracking />} />

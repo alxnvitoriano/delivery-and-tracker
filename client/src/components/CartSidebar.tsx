@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/useAuth";
 import { useCart } from "../context/useCart";
 import {
   ArrowRightIcon,
@@ -23,6 +24,9 @@ const CartSidebar = () => {
   } = useCart();
 
   const navigate = useNavigate();
+  const { user } = useAuth();
+  // só clientes fazem pedidos; sem login, o checkout leva ao login
+  const canCheckout = !user || user.role === "CLIENTE";
 
   if (!isCartOpen) return null;
 
@@ -163,14 +167,21 @@ const CartSidebar = () => {
                 {currency} {grandTotal.toFixed(2)}
               </span>
             </div>
+            {!canCheckout && (
+              <p className="text-xs text-app-text-light text-center">
+                Pedidos são feitos com uma conta de cliente.
+              </p>
+            )}
             <button
+              type="button"
+              disabled={!canCheckout}
               onClick={() => {
                 setIsCartOpen(false);
                 navigate("/checkout");
                 window.scrollTo(0, 0);
               }}
-              className="w-full py-3 bg-app-orange text-white font-semibold rounded-xl 
-            hover:bg-app-orange-dark transition-colors flex-center gap-2 active:scale-[0.98]"
+              className="w-full py-3 bg-app-orange text-white font-semibold rounded-xl
+            hover:bg-app-orange-dark transition-colors flex-center gap-2 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
             >
               Ir para o pagamento <ArrowRightIcon className="size-4" />
             </button>

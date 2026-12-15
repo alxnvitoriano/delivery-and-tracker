@@ -1,19 +1,14 @@
 import { useState, type InputHTMLAttributes } from 'react'
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from 'lucide-react'
-import type { CardDetails, PaymentDetails, PaymentMethod } from '../../types'
-import {
-    formatCardNumber,
-    formatExpiry,
-    getCardBrand,
-    onlyDigits,
-    validateCard,
-} from '../../utils/card'
+import type { PaymentDetails, PaymentMethod } from '../../types'
 import { formatPrice, parsePrice } from '../../utils/pricing'
-import { PAYMENT_OPTIONS } from './paymentOptions'
+import {
+    COMING_SOON_OPTIONS,
+    MAX_CHANGE_FOR,
+    PAYMENT_OPTIONS,
+} from './paymentOptions'
 
-type PaymentErrors = Partial<
-    Record<keyof CardDetails | 'method' | 'changeFor', string>
->
+type PaymentErrors = Partial<Record<'method' | 'changeFor', string>>
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
     id: string
@@ -55,6 +50,7 @@ const Field = ({ id, label, error, hint, className, ...props }: FieldProps) => (
 interface PaymentStepProps {
     payment: PaymentDetails
     onChange: (payment: PaymentDetails) => void
+    // total da cotação (ou a estimativa do carrinho enquanto ela chega)
     orderTotal: number
     onBack: () => void
     onContinue: () => void
@@ -70,18 +66,21 @@ const PaymentStep = ({
     // os erros só aparecem depois da primeira tentativa de continuar
     const [submitted, setSubmitted] = useState(false)
 
+    // as mesmas regras da API: troco só em dinheiro, acima do total
     const getErrors = (): PaymentErrors => {
         if (!payment.method) {
             return { method: 'Selecione uma forma de pagamento' }
         }
-        if (payment.method === 'credit_card') {
-            return validateCard(payment.card)
-        }
-        if (payment.method === 'cash' && payment.changeFor) {
+        if (payment.method === 'CASH' && payment.changeFor) {
             const changeFor = parsePrice(payment.changeFor)
-            if (Number.isNaN(changeFor) || changeFor < orderTotal) {
+            if (Number.isNaN(changeFor) || changeFor <= orderTotal) {
                 return {
-                    changeFor: `Informe um valor igual ou maior que ${formatPrice(orderTotal)}`,
+                    changeFor: `Informe um valor acima do total (${formatPrice(orderTotal)})`,
+                }
+            }
+            if (changeFor > MAX_CHANGE_FOR) {
+                return {
+                    changeFor: `O troco vai até ${formatPrice(MAX_CHANGE_FOR)}`,
                 }
             }
         }
@@ -92,19 +91,17 @@ const PaymentStep = ({
 
     const selectMethod = (method: PaymentMethod) => {
         setSubmitted(false)
-        onChange({ ...payment, method })
-    }
-
-    const updateCard = (field: keyof CardDetails, value: string) => {
-        onChange({ ...payment, card: { ...payment.card, [field]: value } })
+        // troco só vale para dinheiro
+        onChange({
+            method,
+            changeFor: method === 'CASH' ? payment.changeFor : '',
+        })
     }
 
     const handleContinue = () => {
         setSubmitted(true)
         if (Object.keys(getErrors()).length === 0) onContinue()
     }
-
-    const cardBrand = getCardBrand(payment.card.number)
 
     return (
         <section className="animate-fade-in rounded-2xl bg-white p-6">
@@ -113,7 +110,7 @@ const PaymentStep = ({
                     Forma de pagamento
                 </h2>
                 <p className="text-app-text-light text-sm">
-                    Escolha como você prefere pagar.
+                    Você paga quando receber o pedido.
                 </p>
             </div>
 
@@ -162,6 +159,32 @@ const PaymentStep = ({
                             </label>
                         )
                     })}
+
+                    {COMING_SOON_OPTIONS.map((option) => {
+                        const Icon = option.icon
+                        return (
+                            <div
+                                key={option.label}
+                                aria-disabled="true"
+                                className="border-app-border relative flex cursor-not-allowed items-center gap-3 rounded-xl border-2 border-dashed p-4 opacity-60"
+                            >
+                                <span className="flex-center bg-app-cream text-app-text-light size-10 shrink-0 rounded-xl">
+                                    <Icon className="size-5" />
+                                </span>
+                                <span className="min-w-0">
+                                    <span className="text-app-text-light block text-sm font-semibold">
+                                        {option.label}
+                                    </span>
+                                    <span className="text-app-text-light block text-xs">
+                                        {option.description}
+                                    </span>
+                                </span>
+                                <span className="bg-app-cream text-app-text-light absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                                    Em breve
+                                </span>
+                            </div>
+                        )
+                    })}
                 </div>
                 {errors.method && (
                     <p className="text-app-error mt-2 text-xs">
@@ -170,89 +193,14 @@ const PaymentStep = ({
                 )}
             </fieldset>
 
-            {/* detalhes de cada forma de pagamento */}
-            {payment.method === 'pix' && (
-                <div className="bg-app-cream text-app-text-light mt-5 rounded-xl p-4 text-sm">
-                    Após confirmar o pedido, você recebe o QR Code e o código
-                    Pix copia e cola. O pedido é liberado assim que o pagamento
-                    for aprovado.
-                </div>
-            )}
-
-            {payment.method === 'card_on_delivery' && (
+            {payment.method === 'CARD_ON_DELIVERY' && (
                 <div className="bg-app-cream text-app-text-light mt-5 rounded-xl p-4 text-sm">
                     O entregador levará a maquininha. Aceitamos cartões de
                     débito e crédito.
                 </div>
             )}
 
-            {payment.method === 'credit_card' && (
-                <div className="mt-5 grid grid-cols-2 gap-4">
-                    <Field
-                        id="card-number"
-                        label="Número do cartão"
-                        className="col-span-2"
-                        inputMode="numeric"
-                        autoComplete="cc-number"
-                        placeholder="0000 0000 0000 0000"
-                        value={payment.card.number}
-                        onChange={(e) =>
-                            updateCard(
-                                'number',
-                                formatCardNumber(e.target.value)
-                            )
-                        }
-                        error={errors.number}
-                        hint={
-                            onlyDigits(payment.card.number).length >= 2 &&
-                            cardBrand !== 'Cartão'
-                                ? `Bandeira: ${cardBrand}`
-                                : undefined
-                        }
-                    />
-                    <Field
-                        id="card-holder"
-                        label="Nome impresso no cartão"
-                        className="col-span-2"
-                        autoComplete="cc-name"
-                        placeholder="Como está no cartão"
-                        value={payment.card.holder}
-                        onChange={(e) =>
-                            updateCard('holder', e.target.value.toUpperCase())
-                        }
-                        error={errors.holder}
-                    />
-                    <Field
-                        id="card-expiry"
-                        label="Validade"
-                        inputMode="numeric"
-                        autoComplete="cc-exp"
-                        placeholder="MM/AA"
-                        value={payment.card.expiry}
-                        onChange={(e) =>
-                            updateCard('expiry', formatExpiry(e.target.value))
-                        }
-                        error={errors.expiry}
-                    />
-                    <Field
-                        id="card-cvv"
-                        label="CVV"
-                        inputMode="numeric"
-                        autoComplete="cc-csc"
-                        placeholder={cardBrand === 'Amex' ? '0000' : '000'}
-                        value={payment.card.cvv}
-                        onChange={(e) =>
-                            updateCard(
-                                'cvv',
-                                onlyDigits(e.target.value).slice(0, 4)
-                            )
-                        }
-                        error={errors.cvv}
-                    />
-                </div>
-            )}
-
-            {payment.method === 'cash' && (
+            {payment.method === 'CASH' && (
                 <div className="mt-5">
                     <Field
                         id="change-for"
