@@ -8,18 +8,19 @@ import {
   MailIcon,
 } from "lucide-react";
 import { SiFacebook, SiX, SiInstagram } from "@icons-pack/react-simple-icons";
-import hero_bg from "./hero_bg.jpeg";
+import { FREE_DELIVERY_THRESHOLD, formatPrice } from "../utils/pricing";
+import hero_bg from "./hero_bg.webp";
 import delivery_truck from "./delivery_truck.svg";
-import fruits_vegetables from "./fruits_vegetables.png";
-import dairy_eggs from "./dairy_eggs.png";
-import bakery from "./bakery.png";
-import drinks from "./drinks.png";
-import pantry_staples from "./pantry_staples.png";
-import snacks from "./snacks.png";
-import frozen_foods from "./frozen_foods.png";
-import personal_care from "./personal_care.png";
-import baby_care from "./baby_care.png";
-import meat_seafood from "./meat_seafood.png";
+import fruits_vegetables from "./fruits_vegetables.webp";
+import dairy_eggs from "./dairy_eggs.webp";
+import bakery from "./bakery.webp";
+import drinks from "./drinks.webp";
+import pantry_staples from "./pantry_staples.webp";
+import snacks from "./snacks.webp";
+import frozen_foods from "./frozen_foods.webp";
+import personal_care from "./personal_care.webp";
+import baby_care from "./baby_care.webp";
+import meat_seafood from "./meat_seafood.webp";
 
 export const assets = {
   delivery_truck,
@@ -60,7 +61,11 @@ export const heroSectionData = {
     "Fresh, organic groceries Entregue from local farms to your doorstep. Quality you can taste, convenience you deserve.",
   hero_image: hero_bg,
   hero_features: [
-    { icon: TruckIcon, title: "Envio Grátis", desc: "Pedidos acima de $60" },
+    {
+      icon: TruckIcon,
+      title: "Envio Grátis",
+      desc: `Pedidos acima de ${formatPrice(FREE_DELIVERY_THRESHOLD)}`,
+    },
     { icon: LeafIcon, title: "100% Artesanais", desc: "Produtos certificados" },
     { icon: ClockIcon, title: "Todo dia", desc: "Entrega rápida" },
     {

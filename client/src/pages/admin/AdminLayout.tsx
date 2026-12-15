@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
     BarChart3Icon,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react'
 import Navbar from '../../components/Navbar'
 import CartSidebar from '../../components/CartSidebar'
+import Loading from '../../components/Loading'
 
 const ADMIN_LINKS = [
     { to: '/admin', label: 'Dashboard', icon: BarChart3Icon },
@@ -74,7 +76,9 @@ export default function AdminLayout() {
                 </aside>
 
                 <main className="animate-fade-in min-w-0 flex-1">
-                    <Outlet />
+                    <Suspense fallback={<Loading />}>
+                        <Outlet />
+                    </Suspense>
                 </main>
             </div>
 

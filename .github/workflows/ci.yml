@@ -41,7 +41,7 @@ jobs:
       - run: npm test
 
   client:
-    name: Client (build e lint)
+    name: Client (build, lint e testes)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -59,3 +59,5 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run lint
+      # Vitest com jsdom: sem navegador nem API
+      - run: npm test
