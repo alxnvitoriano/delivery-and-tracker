@@ -38,38 +38,76 @@ export interface Paginated<T> {
     limit: number
 }
 
+// --- Endereços: mesmo formato que a API devolve (PublicAddress do server) ---
+
 export interface Address {
-    _id: string;
-    label: string;
-    address: string;
-    city: string;
-    state: string;
-    zip: string;
-    isDefault: boolean;
-    lat: number;
-    lng: number;
+    id: string
+    label: string
+    address: string
+    city: string
+    // sigla da UF: MG
+    state: string
+    // só os 8 dígitos; formatZip mostra 39800-000
+    zip: string
+    isDefault: boolean
+    // o front não geocodifica: ficam nulas
+    lat: number | null
+    lng: number | null
+    createdAt: string
+    updatedAt: string
 }
 
-export type AddressFormData = Pick<
-    Address,
-    'label' | 'address' | 'city' | 'state' | 'zip' | 'isDefault'
->
+// campos que o formulário de endereço envia
+export interface AddressInput {
+    label: string
+    address: string
+    city: string
+    state: string
+    zip: string
+    isDefault: boolean
+}
 
 export type CheckoutStep = 'address' | 'payment' | 'review'
 
-export type PaymentMethod = 'pix' | 'credit_card' | 'card_on_delivery' | 'cash'
+// --- Pedidos: mesmo formato que a API devolve (PublicOrder do server). Valores em reais. ---
 
-export interface CardDetails {
-    number: string
-    holder: string
-    expiry: string
-    cvv: string
-}
+export type OrderStatus =
+    | 'PENDING'
+    | 'CONFIRMED'
+    | 'ASSIGNED'
+    | 'PACKED'
+    | 'OUT_FOR_DELIVERY'
+    | 'DELIVERED'
+    | 'CANCELLED'
+
+// por enquanto, só pagamento na entrega
+export type PaymentMethod = 'CASH' | 'CARD_ON_DELIVERY'
 
 export interface PaymentDetails {
     method: PaymentMethod | null
-    card: CardDetails
+    // "troco para", como o cliente digitou ("100" ou "100,50"); vazio sem troco
     changeFor: string
+}
+
+// Cotação do carrinho com os preços atuais do catálogo (POST /orders/quote)
+export interface QuoteItem {
+    productId: string
+    name: string
+    image: string
+    unit: string
+    price: number
+    quantity: number
+    total: number
+    stock: number
+}
+
+export interface Quote {
+    items: QuoteItem[]
+    subtotal: number
+    deliveryFee: number
+    total: number
+    // entrega grátis quando o subtotal passa deste valor
+    freeDeliveryAbove: number
 }
 
 export interface Category {
@@ -106,49 +144,53 @@ export interface CartItem {
     quantity: number;
 }
 
+// Item do pedido: nome, imagem e preço copiados na hora da compra
 export interface OrderItem {
-    product: string;
-    name: string;
-    image: string;
-    price: number;
-    quantity: number;
-    unit: string;
+    // nulo se o produto deixou de existir
+    productId: string | null
+    name: string
+    image: string
+    unit: string
+    price: number
+    quantity: number
+    total: number
 }
 
-export interface DeliveryPartner {
-    _id: string;
-    name: string;
-    email: string;
-    phone: string;
-    avatar: string;
-    vehicleType: "bike" | "scooter" | "car";
-    isActive: boolean;
-    createdAt: string;
+// Uma mudança de etapa, para a linha do tempo
+export interface OrderEvent {
+    status: OrderStatus
+    // quem mudou: cliente, loja ou entregador
+    actorRole: UserRole
+    note: string
+    createdAt: string
 }
 
 export interface Order {
-    _id: string;
-    user: string | { _id: string; name: string; email: string; phone?: string };
-    items: OrderItem[];
-    shippingAddress: Omit<Address, "_id" | "isDefault">;
-    paymentMethod: string;
-    subtotal: number;
-    deliveryFee: number;
-    tax: number;
-    total: number;
-    status: string;
-    statusHistory: { status: string; timestamp: string; note: string }[];
-    deliveryPartner: DeliveryPartner | null;
-    deliveryOtp: string;
-    isPaid: boolean;
-    createdAt: string;
-}
-
-export interface AdminStats {
-    totalOrders: number;
-    totalUsers: number;
-    totalProducts: number;
-    outOfStock: number;
-    totalPartners: number;
-    recentOrders: Order[];
+    id: string
+    status: OrderStatus
+    paymentMethod: PaymentMethod
+    // "troco para", em dinheiro
+    changeFor: number | null
+    subtotal: number
+    deliveryFee: number
+    total: number
+    // pagamento na entrega: preenchido quando o pedido é entregue
+    paidAt: string | null
+    items: OrderItem[]
+    // cópia do endereço na hora do pedido
+    shippingAddress: Omit<Address, 'id' | 'isDefault' | 'createdAt' | 'updatedAt'>
+    // o e-mail só vem para o próprio cliente e para a loja
+    customer: { id: string; name: string; phone: string; email: string | null }
+    // id é o do usuário entregador
+    deliveryPartner: {
+        id: string
+        name: string
+        phone: string
+        vehicleType: VehicleType
+    } | null
+    // só para o cliente, enquanto o pedido não termina
+    deliveryCode: string | null
+    statusHistory: OrderEvent[]
+    createdAt: string
+    updatedAt: string
 }

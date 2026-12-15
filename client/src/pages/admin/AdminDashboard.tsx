@@ -1,81 +1,145 @@
 import { Link } from 'react-router-dom'
 import {
-    AlertTriangleIcon,
+    ClockIcon,
     PackageIcon,
     ShoppingBagIcon,
     UsersIcon,
+    type LucideIcon,
 } from 'lucide-react'
+import LoadError from '../../components/LoadError'
 import Loading from '../../components/Loading'
-import {
-    getAdminStats,
-    useSimulatedLoading,
-} from '../../components/Admin/adminData'
-import { formatPrice } from '../../utils/pricing'
-import { formatOrderId, getCustomer, getStatusColor } from '../../utils/orders'
+import OrderStatusBadge from '../../components/OrderStatusBadge'
 import { useRemoteData } from '../../hooks/useRemoteData'
+import { errorMessage } from '../../services/api'
+import { listOrders } from '../../services/orders'
 import { listProducts } from '../../services/products'
+import { countUsers } from '../../services/users'
+import { countUnits, formatDate, formatOrderId } from '../../utils/orders'
+import { formatPrice } from '../../utils/pricing'
 
-// Contagens reais do catálogo, ocultos incluídos (limit 1: só o total importa).
-// Pedidos e clientes ainda vêm dos dados de exemplo.
-const loadProductCounts = async (signal: AbortSignal) => {
-    const [all, outOfStock] = await Promise.all([
-        listProducts({ includeHidden: true, limit: 1 }, signal),
-        listProducts({ includeHidden: true, inStock: false, limit: 1 }, signal),
-    ])
-    return { total: all.total, outOfStock: outOfStock.total }
+const RECENT_ORDERS = 5
+
+// Números do painel. Nas contagens, limit 1: só o total importa.
+const loadDashboard = async (signal: AbortSignal) => {
+    const [orders, pending, customers, products, outOfStock] =
+        await Promise.all([
+            listOrders({ limit: RECENT_ORDERS }, signal),
+            listOrders({ status: 'PENDING', limit: 1 }, signal),
+            countUsers('CLIENTE', signal),
+            listProducts({ includeHidden: true, limit: 1 }, signal),
+            listProducts(
+                { includeHidden: true, inStock: false, limit: 1 },
+                signal
+            ),
+        ])
+    return {
+        totalOrders: orders.total,
+        recentOrders: orders.items,
+        pendingOrders: pending.total,
+        customers,
+        products: products.total,
+        outOfStock: outOfStock.total,
+    }
+}
+
+interface Card {
+    label: string
+    value: number
+    hint?: string
+    to?: string
+    icon: LucideIcon
 }
 
 export default function AdminDashboard() {
-    const loading = useSimulatedLoading()
-    const stats = getAdminStats()
-    // se a API falhar, os cartões mostram "—" e o resto do painel segue
-    const { data: productCounts } = useRemoteData(
-        'admin-product-counts',
-        loadProductCounts
+    const { data, error, reload } = useRemoteData(
+        'admin-dashboard',
+        loadDashboard
     )
 
-    if (loading) return <Loading />
+    if (error) {
+        return (
+            <LoadError
+                title="Não foi possível carregar o painel"
+                message={errorMessage(error)}
+                onRetry={reload}
+            />
+        )
+    }
+    if (!data) return <Loading />
 
-    const cards = [
-        { label: 'Pedidos', value: stats.totalOrders, icon: ShoppingBagIcon },
-        { label: 'Clientes', value: stats.totalUsers, icon: UsersIcon },
+    const cards: Card[] = [
         {
-            label: 'Produtos',
-            value: productCounts?.total ?? '—',
-            icon: PackageIcon,
+            label: 'Pedidos',
+            value: data.totalOrders,
+            to: '/admin/orders',
+            icon: ShoppingBagIcon,
         },
         {
-            label: 'Sem estoque',
-            value: productCounts?.outOfStock ?? '—',
-            icon: AlertTriangleIcon,
+            label: 'Aguardando confirmação',
+            value: data.pendingOrders,
+            to: '/admin/orders?status=PENDING',
+            icon: ClockIcon,
+        },
+        { label: 'Clientes', value: data.customers, icon: UsersIcon },
+        {
+            label: 'Produtos',
+            value: data.products,
+            hint:
+                data.outOfStock > 0
+                    ? `${data.outOfStock} sem estoque`
+                    : 'Todos com estoque',
+            to: '/admin/products',
+            icon: PackageIcon,
         },
     ]
 
     return (
         <div className="space-y-6">
-            {/* STAT CARDS */}
+            {/* NÚMEROS */}
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                {cards.map((card) => (
-                    <div
-                        key={card.label}
-                        className="border-app-border flex justify-between gap-3 rounded-2xl border bg-white p-5"
-                    >
-                        <div>
-                            <p className="text-2xl font-semibold text-zinc-900">
-                                {card.value}
-                            </p>
-                            <p className="text-app-text-light text-sm">
-                                {card.label}
-                            </p>
+                {cards.map((card) => {
+                    const body = (
+                        <>
+                            <div>
+                                <p className="text-2xl font-semibold text-zinc-900">
+                                    {card.value}
+                                </p>
+                                <p className="text-app-text-light text-sm">
+                                    {card.label}
+                                </p>
+                                {card.hint && (
+                                    <p className="mt-1 text-xs text-zinc-400">
+                                        {card.hint}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="flex-center size-10 shrink-0 rounded-xl bg-orange-50 text-orange-600">
+                                <card.icon className="size-5" />
+                            </div>
+                        </>
+                    )
+                    const className =
+                        'border-app-border flex justify-between gap-3 rounded-2xl border bg-white p-5'
+                    return card.to ? (
+                        <Link
+                            key={card.label}
+                            to={card.to}
+                            className={`${className} hover:border-app-green-lighter transition-colors`}
+                        >
+                            {body}
+                        </Link>
+                    ) : (
+                        <div
+                            key={card.label}
+                            className={className}
+                        >
+                            {body}
                         </div>
-                        <div className="flex-center size-10 shrink-0 rounded-xl bg-orange-50 text-orange-600">
-                            <card.icon className="size-5" />
-                        </div>
-                    </div>
-                ))}
+                    )
+                })}
             </div>
 
-            {/* RECENT ORDERS */}
+            {/* PEDIDOS RECENTES */}
             <div className="border-app-border overflow-hidden rounded-2xl border bg-white">
                 <div className="border-app-border flex items-center justify-between border-b px-6 py-5">
                     <h2 className="text-lg font-semibold text-zinc-900">
@@ -96,12 +160,12 @@ export default function AdminDashboard() {
                                 <th className="px-6 py-3">Cliente</th>
                                 <th className="px-6 py-3">Itens</th>
                                 <th className="px-6 py-3">Total</th>
-                                <th className="px-6 py-3">Status</th>
+                                <th className="px-6 py-3">Etapa</th>
                                 <th className="px-6 py-3">Data</th>
                             </tr>
                         </thead>
                         <tbody className="divide-app-border divide-y">
-                            {stats.recentOrders.length === 0 ? (
+                            {data.recentOrders.length === 0 ? (
                                 <tr>
                                     <td
                                         colSpan={6}
@@ -111,45 +175,39 @@ export default function AdminDashboard() {
                                     </td>
                                 </tr>
                             ) : (
-                                stats.recentOrders.map((order) => {
-                                    const customer = getCustomer(order)
-                                    const itemCount = order.items.length
+                                data.recentOrders.map((order) => {
+                                    const units = countUnits(order)
                                     return (
                                         <tr
-                                            key={order._id}
+                                            key={order.id}
                                             className="transition-colors hover:bg-zinc-50/50"
                                         >
                                             <td className="px-6 py-4 font-mono text-xs text-zinc-500">
-                                                {formatOrderId(order._id)}
+                                                {formatOrderId(order.id)}
                                             </td>
                                             <td className="px-6 py-4">
                                                 <p className="font-medium text-zinc-900">
-                                                    {customer.name || '—'}
+                                                    {order.customer.name}
                                                 </p>
                                                 <p className="text-xs text-zinc-500">
-                                                    {customer.email}
+                                                    {order.customer.phone ||
+                                                        order.customer.email}
                                                 </p>
                                             </td>
                                             <td className="px-6 py-4 text-zinc-600">
-                                                {itemCount}{' '}
-                                                {itemCount === 1
-                                                    ? 'item'
-                                                    : 'itens'}
+                                                {units}{' '}
+                                                {units === 1 ? 'item' : 'itens'}
                                             </td>
                                             <td className="px-6 py-4 font-medium">
                                                 {formatPrice(order.total)}
                                             </td>
                                             <td className="px-6 py-4">
-                                                <span
-                                                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${getStatusColor(order.status)}`}
-                                                >
-                                                    {order.status}
-                                                </span>
+                                                <OrderStatusBadge
+                                                    status={order.status}
+                                                />
                                             </td>
                                             <td className="px-6 py-4 text-zinc-500">
-                                                {new Date(
-                                                    order.createdAt
-                                                ).toLocaleDateString('pt-BR')}
+                                                {formatDate(order.createdAt)}
                                             </td>
                                         </tr>
                                     )

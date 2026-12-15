@@ -1,36 +1,34 @@
-import { KeyRoundIcon } from "lucide-react";
-import type { Order } from "../../types";
+import { KeyRoundIcon } from 'lucide-react'
 
-export default function OrderOTP({ order }: { order: Order }) {
-  const showOtp =
-    order.deliveryOtp &&
-    ["Atribuido ao entregador", "Embalado", "Saiu para entrega"].includes(
-      order.status,
-    );
-  if (!showOtp) return null;
-  return (
-    <div className="bg-linear-to-r from-app-green to-app-green-light rounded-2xl p-6 text-white">
-      <div className="flex items-center gap-3 mb-3">
-        <div className="size-10 rounded-full bg-white/15 flex-center">
-          <KeyRoundIcon className="size-5" />
+// Código de entrega: só o cliente vê, e o entregador pede na hora da entrega
+export default function OrderOTP({ code }: { code: string }) {
+    return (
+        <div className="from-app-green to-app-green-light rounded-2xl bg-linear-to-r p-6 text-white">
+            <div className="mb-3 flex items-center gap-3">
+                <div className="flex-center size-10 rounded-full bg-white/15">
+                    <KeyRoundIcon className="size-5" />
+                </div>
+                <div>
+                    <h2 className="font-semibold">Código de entrega</h2>
+                    <p className="text-xs text-white/70">
+                        Informe ao entregador só quando receber o pedido.
+                    </p>
+                </div>
+            </div>
+            <p
+                aria-label={`Código ${code.split('').join(' ')}`}
+                className="mt-2 flex gap-2"
+            >
+                {code.split('').map((digit, i) => (
+                    <span
+                        key={i}
+                        aria-hidden="true"
+                        className="flex-center h-13 w-11 rounded-xl bg-white/15 font-mono text-2xl font-bold tracking-wider"
+                    >
+                        {digit}
+                    </span>
+                ))}
+            </p>
         </div>
-        <div>
-          <h3 className="font-semibold">Delivery OTP</h3>
-          <p className="text-xs text-white/70">
-            Este é o seu código de coleta. Informe ao entregador.
-          </p>
-        </div>
-      </div>
-      <div className="flex gap-2 mt-2">
-        {order.deliveryOtp.split("").map((digit: string, i: number) => (
-          <div
-            key={i}
-            className="w-11 h-13 rounded-xl bg-white/15 flex-center text-2xl font-mono font-bold tracking-wider"
-          >
-            {digit}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
+    )
 }

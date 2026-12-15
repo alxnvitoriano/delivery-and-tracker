@@ -9,7 +9,7 @@ interface Props {
     size?: 'sm' | 'lg'
 }
 
-const AdminModal = ({ title, onClose, children, size = 'sm' }: Props) => {
+const Modal = ({ title, onClose, children, size = 'sm' }: Props) => {
     const titleId = useId()
 
     useEffect(() => {
@@ -60,4 +60,4 @@ const AdminModal = ({ title, onClose, children, size = 'sm' }: Props) => {
     )
 }
 
-export default AdminModal
+export default Modal

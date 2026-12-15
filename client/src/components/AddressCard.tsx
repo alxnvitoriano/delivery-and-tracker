@@ -1,66 +1,86 @@
-import { CheckIcon, MapPinIcon, PencilIcon, TrashIcon } from "lucide-react";
-import type { Address } from "../types";
+import { CheckIcon, MapPinIcon, PencilIcon, TrashIcon } from 'lucide-react'
+import type { Address } from '../types'
+import { formatZip } from '../utils/address'
 
 interface AddressCardProps {
-  addr: Address;
-  onEditHandler: (addr: Address) => void;
-  onDeleteHandler: (id: string) => void;
+    address: Address
+    // uma alteração deste endereço está em andamento na API
+    busy: boolean
+    onEdit: (address: Address) => void
+    onDelete: (address: Address) => void
+    onMakeDefault: (address: Address) => void
 }
 
 const AddressCard = ({
-  addr,
-  onEditHandler,
-  onDeleteHandler,
+    address,
+    busy,
+    onEdit,
+    onDelete,
+    onMakeDefault,
 }: AddressCardProps) => {
-  return (
-    <div
-      key={addr._id}
-      className="max-w-3xl bg-white rounded-2xl p-6 flex items-start justify-between"
-    >
-      {/* left */}
-
-      <div className="flex gap-4">
-        <div className="size-10 rounded-xl bg-app-cream flex-center shrink-0">
-          <MapPinIcon className="size-5 text-app-green" />
-        </div>
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <p className="text-sm font-semibold text-app-green">{addr.label}</p>
-            {addr.isDefault && (
-              <span
-                className="flex-center gap-1 px-2.5 py-0.5 text-[10px]
-                font-medium bg-app-green text-white rounded-full"
-              >
-                <CheckIcon className="size-2.5" />
-                Padrão
-              </span>
-            )}
-          </div>
-          <p className="text-sm text-app-text-light">
-            {addr.address}, {addr.city}, <br /> {addr.state}, {addr.zip}
-          </p>
-        </div>
-      </div>
-      {/* right - action buttons */}
-      <div className="flex items-center gap-1">
-        <button
-          onClick={() => onEditHandler(addr)}
-          className="p-2 text-app-text-light hover:text-app-green 
-        hover:bg-app-cream rounded-lg transition-colors"
+    return (
+        <div
+            aria-busy={busy}
+            className={`flex max-w-3xl items-start justify-between gap-4 rounded-2xl bg-white p-6 transition-opacity ${busy ? 'opacity-60' : ''}`}
         >
-          <PencilIcon className="size-4" />
-        </button>
+            <div className="flex min-w-0 gap-4">
+                <div className="bg-app-cream flex-center size-10 shrink-0 rounded-xl">
+                    <MapPinIcon className="text-app-green size-5" />
+                </div>
+                <div className="min-w-0">
+                    <div className="mb-1 flex items-center gap-2">
+                        <p className="text-app-green text-sm font-semibold">
+                            {address.label}
+                        </p>
+                        {address.isDefault && (
+                            <span className="bg-app-green flex-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-medium text-white">
+                                <CheckIcon className="size-2.5" />
+                                Padrão
+                            </span>
+                        )}
+                    </div>
+                    <p className="text-app-text-light text-sm">
+                        {address.address}
+                        <br />
+                        {address.city} - {address.state} · CEP{' '}
+                        {formatZip(address.zip)}
+                    </p>
+                    {!address.isDefault && (
+                        <button
+                            type="button"
+                            onClick={() => onMakeDefault(address)}
+                            disabled={busy}
+                            className="text-app-orange hover:text-app-orange-dark mt-2 text-xs font-semibold disabled:opacity-50"
+                        >
+                            Tornar padrão
+                        </button>
+                    )}
+                </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+                <button
+                    type="button"
+                    onClick={() => onEdit(address)}
+                    disabled={busy}
+                    aria-label={`Editar o endereço ${address.label}`}
+                    title="Editar"
+                    className="text-app-text-light hover:text-app-green hover:bg-app-cream rounded-lg p-2 transition-colors disabled:opacity-50"
+                >
+                    <PencilIcon className="size-4" />
+                </button>
+                <button
+                    type="button"
+                    onClick={() => onDelete(address)}
+                    disabled={busy}
+                    aria-label={`Excluir o endereço ${address.label}`}
+                    title="Excluir"
+                    className="text-app-text-light hover:text-app-error rounded-lg p-2 transition-colors hover:bg-red-50 disabled:opacity-50"
+                >
+                    <TrashIcon className="size-4" />
+                </button>
+            </div>
+        </div>
+    )
+}
 
-        <button
-          onClick={() => onDeleteHandler(addr._id)}
-          className="p-2 text-app-text-light hover:text-app-error 
-        hover:bg-red-50 rounded-lg transition-colors"
-        >
-          <TrashIcon className="size-4" />
-        </button>
-      </div>
-    </div>
-  );
-};
-
-export default AddressCard;
+export default AddressCard

@@ -12,11 +12,13 @@ import type {
     Address,
     CartItem,
     CheckoutStep,
-    PaymentDetails,
+    PaymentMethod,
 } from '../../types'
-import { getCardBrand, maskCardNumber } from '../../utils/card'
+import { formatZip } from '../../utils/address'
+import { getPaymentLabel } from '../../utils/orders'
 import { formatPrice, parsePrice } from '../../utils/pricing'
-import { getPaymentLabel } from './paymentOptions'
+import QuoteAlert from './QuoteAlert'
+import type { QuoteState } from './quote'
 
 interface ReviewCardProps {
     title: string
@@ -61,9 +63,10 @@ interface ReviewStepProps {
     items: CartItem[]
     itemCount: number
     address: Address
-    payment: PaymentDetails
-    subtotal: number
-    deliveryFee: number
+    paymentMethod: PaymentMethod
+    // "troco para", como o cliente digitou; vazio sem troco
+    changeFor: string
+    quoteState: QuoteState
     placingOrder: boolean
     onEdit: (step: CheckoutStep) => void
     onConfirm: () => void
@@ -73,39 +76,22 @@ const ReviewStep = ({
     items,
     itemCount,
     address,
-    payment,
-    subtotal,
-    deliveryFee,
+    paymentMethod,
+    changeFor,
+    quoteState,
     placingOrder,
     onEdit,
     onConfirm,
 }: ReviewStepProps) => {
     const { setIsCartOpen } = useCart()
-    const total = subtotal + deliveryFee
-    const changeFor = payment.changeFor ? parsePrice(payment.changeFor) : 0
+    const { quote, problems } = quoteState
+    const changeValue = changeFor ? parsePrice(changeFor) : 0
 
     const paymentDetail = () => {
-        switch (payment.method) {
-            case 'pix':
-                return 'O QR Code para pagamento é gerado após a confirmação.'
-            case 'credit_card':
-                return (
-                    <>
-                        {getCardBrand(payment.card.number)}{' '}
-                        {maskCardNumber(payment.card.number)}
-                        <br />
-                        {payment.card.holder}
-                    </>
-                )
-            case 'card_on_delivery':
-                return 'Débito ou crédito na maquininha, na entrega.'
-            case 'cash':
-                return changeFor > total
-                    ? `Troco para ${formatPrice(changeFor)} (levar ${formatPrice(changeFor - total)} de troco)`
-                    : 'Sem necessidade de troco.'
-            default:
-                return null
-        }
+        if (paymentMethod === 'CARD_ON_DELIVERY')
+            return 'Débito ou crédito na maquininha, na entrega.'
+        if (!quote || changeValue <= 0) return 'Sem necessidade de troco.'
+        return `Troco para ${formatPrice(changeValue)} (levar ${formatPrice(changeValue - quote.total)} de troco)`
     }
 
     return (
@@ -129,35 +115,43 @@ const ReviewStep = ({
                 </div>
 
                 <ul className="divide-app-border divide-y">
-                    {items.map((item) => (
-                        <li
-                            key={item.product.id}
-                            className="flex items-center gap-4 py-4 first:pt-0 last:pb-0"
-                        >
-                            <img
-                                src={item.product.image}
-                                alt={item.product.name}
-                                className="border-app-border size-16 shrink-0 rounded-xl border object-cover sm:size-20"
-                            />
-                            <div className="min-w-0 flex-1">
-                                <p className="text-app-green text-sm font-semibold sm:text-base">
-                                    {item.product.name}
-                                </p>
-                                <p className="text-app-text-light text-xs">
-                                    {item.product.unit}
-                                </p>
-                                <p className="text-app-text-light mt-1 text-sm">
-                                    {item.quantity} x{' '}
-                                    {formatPrice(item.product.price)}
-                                </p>
-                            </div>
-                            <span className="text-app-green text-sm font-semibold sm:text-base">
-                                {formatPrice(
-                                    item.product.price * item.quantity
-                                )}
-                            </span>
-                        </li>
-                    ))}
+                    {items.map((item) => {
+                        const problem = problems?.[item.product.id]
+                        return (
+                            <li
+                                key={item.product.id}
+                                className="flex items-center gap-4 py-4 first:pt-0 last:pb-0"
+                            >
+                                <img
+                                    src={item.product.image}
+                                    alt={item.product.name}
+                                    className="border-app-border size-16 shrink-0 rounded-xl border object-cover sm:size-20"
+                                />
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-app-green text-sm font-semibold sm:text-base">
+                                        {item.product.name}
+                                    </p>
+                                    <p className="text-app-text-light text-xs">
+                                        {item.product.unit}
+                                    </p>
+                                    <p className="text-app-text-light mt-1 text-sm">
+                                        {item.quantity} x{' '}
+                                        {formatPrice(item.product.price)}
+                                    </p>
+                                    {problem && (
+                                        <p className="text-app-error mt-1 text-xs font-semibold">
+                                            {problem}
+                                        </p>
+                                    )}
+                                </div>
+                                <span className="text-app-green text-sm font-semibold sm:text-base">
+                                    {formatPrice(
+                                        item.product.price * item.quantity
+                                    )}
+                                </span>
+                            </li>
+                        )
+                    })}
                 </ul>
             </section>
 
@@ -174,22 +168,22 @@ const ReviewStep = ({
                             {address.label}
                         </span>
                         <br />
-                        {address.address.trim()}
+                        {address.address}
                         <br />
-                        {address.city.trim()} - {address.state.trim()}
+                        {address.city} - {address.state}
                         <br />
-                        CEP {address.zip}
+                        CEP {formatZip(address.zip)}
                     </p>
                 </ReviewCard>
 
                 <ReviewCard
-                    title="Pagamento"
+                    title="Pagamento na entrega"
                     icon={<WalletIcon className="size-4" />}
                     onEdit={() => onEdit('payment')}
                     disabled={placingOrder}
                 >
                     <p className="text-app-green text-sm font-medium">
-                        {getPaymentLabel(payment.method)}
+                        {getPaymentLabel(paymentMethod)}
                     </p>
                     <p className="text-app-text-light text-sm">
                         {paymentDetail()}
@@ -200,47 +194,55 @@ const ReviewStep = ({
                     <h3 className="text-app-green mb-3 text-sm font-semibold">
                         Resumo de valores
                     </h3>
-                    <div className="space-y-2 text-sm">
-                        <div className="flex justify-between">
-                            <span className="text-app-text-light">
-                                Subtotal ({itemCount}{' '}
-                                {itemCount === 1 ? 'item' : 'itens'})
-                            </span>
-                            <span className="font-medium">
-                                {formatPrice(subtotal)}
-                            </span>
-                        </div>
-                        <div className="flex justify-between">
-                            <span className="text-app-text-light">Entrega</span>
-                            {deliveryFee === 0 ? (
-                                <span className="text-app-success font-medium">
-                                    Grátis
+                    {quote ? (
+                        <div className="space-y-2 text-sm">
+                            <div className="flex justify-between">
+                                <span className="text-app-text-light">
+                                    Subtotal ({itemCount}{' '}
+                                    {itemCount === 1 ? 'item' : 'itens'})
                                 </span>
-                            ) : (
                                 <span className="font-medium">
-                                    {formatPrice(deliveryFee)}
+                                    {formatPrice(quote.subtotal)}
                                 </span>
-                            )}
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-app-text-light">
+                                    Entrega
+                                </span>
+                                {quote.deliveryFee === 0 ? (
+                                    <span className="text-app-success font-medium">
+                                        Grátis
+                                    </span>
+                                ) : (
+                                    <span className="font-medium">
+                                        {formatPrice(quote.deliveryFee)}
+                                    </span>
+                                )}
+                            </div>
+                            <div className="border-app-border text-app-green flex justify-between border-t pt-3 text-lg font-semibold">
+                                <span>Total</span>
+                                <span>{formatPrice(quote.total)}</span>
+                            </div>
                         </div>
-                        <div className="border-app-border text-app-green flex justify-between border-t pt-3 text-lg font-semibold">
-                            <span>Total</span>
-                            <span>{formatPrice(total)}</span>
-                        </div>
-                    </div>
+                    ) : (
+                        <QuoteAlert quoteState={quoteState} />
+                    )}
 
                     <button
                         type="button"
                         onClick={onConfirm}
-                        disabled={placingOrder}
-                        className="bg-app-orange hover:bg-app-orange-dark flex-center mt-5 w-full gap-2 rounded-xl py-3.5 font-semibold text-white transition-colors active:scale-[0.98] disabled:cursor-wait disabled:opacity-70"
+                        disabled={!quote || placingOrder}
+                        className="bg-app-orange hover:bg-app-orange-dark flex-center mt-5 w-full gap-2 rounded-xl py-3.5 font-semibold text-white transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                         {placingOrder ? (
                             <>
                                 <Loader2Icon className="size-4 animate-spin" />
-                                Confirmando pedido...
+                                Enviando pedido...
                             </>
+                        ) : quote ? (
+                            `Confirmar pedido · ${formatPrice(quote.total)}`
                         ) : (
-                            `Confirmar pedido · ${formatPrice(total)}`
+                            'Confirmar pedido'
                         )}
                     </button>
                     <button

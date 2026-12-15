@@ -6,6 +6,7 @@ import {
     type LucideIcon,
 } from 'lucide-react'
 import type { PaymentMethod } from '../../types'
+import { getPaymentLabel } from '../../utils/orders'
 
 interface PaymentOption {
     id: PaymentMethod
@@ -14,32 +15,35 @@ interface PaymentOption {
     icon: LucideIcon
 }
 
+// Por enquanto, só pagamento na entrega: o pedido fica pago quando é entregue
 export const PAYMENT_OPTIONS: PaymentOption[] = [
     {
-        id: 'pix',
-        label: 'Pix',
-        description: 'Aprovação imediata',
-        icon: QrCodeIcon,
-    },
-    {
-        id: 'credit_card',
-        label: 'Cartão de crédito',
-        description: 'Visa, Mastercard e Amex',
-        icon: CreditCardIcon,
-    },
-    {
-        id: 'card_on_delivery',
-        label: 'Cartão na entrega',
+        id: 'CARD_ON_DELIVERY',
+        label: getPaymentLabel('CARD_ON_DELIVERY'),
         description: 'Débito ou crédito na maquininha',
         icon: WalletIcon,
     },
     {
-        id: 'cash',
-        label: 'Dinheiro na entrega',
+        id: 'CASH',
+        label: getPaymentLabel('CASH'),
         description: 'Pague ao receber o pedido',
         icon: BanknoteIcon,
     },
 ]
 
-export const getPaymentLabel = (method: PaymentMethod | null) =>
-    PAYMENT_OPTIONS.find((option) => option.id === method)?.label ?? ''
+// pagamentos online: aparecem desabilitados, com o selo "Em breve"
+export const COMING_SOON_OPTIONS: Omit<PaymentOption, 'id'>[] = [
+    {
+        label: 'Pix',
+        description: 'Aprovação imediata',
+        icon: QrCodeIcon,
+    },
+    {
+        label: 'Cartão de crédito online',
+        description: 'Visa, Mastercard e Amex',
+        icon: CreditCardIcon,
+    },
+]
+
+// a API aceita troco para até R$ 1.000
+export const MAX_CHANGE_FOR = 1000

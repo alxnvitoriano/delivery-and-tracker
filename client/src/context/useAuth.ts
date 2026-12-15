@@ -11,6 +11,9 @@ export interface AuthContextType {
     login: (email: string, password: string) => Promise<User>
     register: (input: RegisterInput) => Promise<User>
     logout: () => Promise<void>
+    // troca o usuário da sessão pelo que a API devolveu depois de uma mudança
+    // (a disponibilidade do entregador, por exemplo)
+    updateUser: (user: User) => void
 }
 
 // Fica fora do AuthContext.tsx para o Fast Refresh do Vite, que só recarrega

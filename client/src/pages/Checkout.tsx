@@ -3,47 +3,75 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { ArrowLeftIcon, ShoppingBagIcon } from 'lucide-react'
 import { useCart } from '../context/useCart'
-import { dummyAddressData } from '../assets/assets'
-import type {
-    Address,
-    AddressFormData,
-    CheckoutStep,
-    PaymentDetails,
-} from '../types'
-import { getDeliveryFee } from '../utils/pricing'
+import type { CheckoutStep, PaymentDetails } from '../types'
+import { useRemoteData } from '../hooks/useRemoteData'
+import { ApiError, errorMessage } from '../services/api'
+import { listAddresses, type AddressChange } from '../services/addresses'
+import { createOrder, quoteOrder } from '../services/orders'
+import { getDeliveryFee, parsePrice } from '../utils/pricing'
 import CheckoutStepper from '../components/Checkout/CheckoutStepper'
 import AddressStep from '../components/Checkout/AddressStep'
 import PaymentStep from '../components/Checkout/PaymentStep'
 import ReviewStep from '../components/Checkout/ReviewStep'
 import OrderSummary from '../components/Checkout/OrderSummary'
+import { quoteProblems, type QuoteState } from '../components/Checkout/quote'
 
-const INITIAL_PAYMENT: PaymentDetails = {
-    method: null,
-    card: { number: '', holder: '', expiry: '', cvv: '' },
-    changeFor: '',
-}
-
-const getInitialAddressId = (addresses: Address[]) =>
-    (addresses.find((addr) => addr.isDefault) ?? addresses[0])?._id ?? null
+const INITIAL_PAYMENT: PaymentDetails = { method: null, changeFor: '' }
 
 const Checkout = () => {
     const navigate = useNavigate()
     const location = useLocation()
-    const { items, cartTotal, cartCount } = useCart()
+    const { items, cartTotal, cartCount, clearCart, syncWithQuote } =
+        useCart()
 
     const [step, setStep] = useState<CheckoutStep>('address')
-    const [addresses, setAddresses] = useState<Address[]>(dummyAddressData)
-    const [selectedAddressId, setSelectedAddressId] = useState(() =>
-        getInitialAddressId(dummyAddressData)
+    // endereço escolhido; sem escolha, vale o padrão
+    const [chosenAddressId, setChosenAddressId] = useState<string | null>(
+        null
     )
     const [payment, setPayment] = useState<PaymentDetails>(INITIAL_PAYMENT)
     const [placingOrder, setPlacingOrder] = useState(false)
 
-    const selectedAddress = addresses.find(
-        (addr) => addr._id === selectedAddressId
+    const hasItems = items.length > 0
+
+    const addressList = useRemoteData(
+        hasItems ? 'checkout-addresses' : null,
+        listAddresses
     )
-    const subtotal = cartTotal
-    const deliveryFee = getDeliveryFee(subtotal)
+    const addresses = addressList.data
+    const selectedAddress =
+        addresses?.find((addr) => addr.id === chosenAddressId) ??
+        addresses?.find((addr) => addr.isDefault) ??
+        addresses?.[0] ??
+        null
+
+    // A cotação depende só de quais produtos e quantas unidades. Ela atualiza
+    // os preços do carrinho, o que não muda a chave nem pede outra cotação.
+    const lines = items.map((item) => ({
+        productId: item.product.id,
+        quantity: item.quantity,
+    }))
+    const cartKey = lines
+        .map((line) => `${line.productId}:${line.quantity}`)
+        .join(',')
+    const quoteRequest = useRemoteData(
+        hasItems ? `quote|${cartKey}` : null,
+        async (signal) => {
+            const quote = await quoteOrder(lines, signal)
+            if (!signal.aborted) syncWithQuote(quote)
+            return quote
+        }
+    )
+    const quoteState: QuoteState = {
+        quote: quoteRequest.data,
+        loading: quoteRequest.loading,
+        problems: quoteProblems(quoteRequest.error),
+        error: quoteRequest.error,
+        retry: quoteRequest.reload,
+    }
+    // enquanto a cotação não chega, vale a estimativa do carrinho
+    const orderTotal =
+        quoteRequest.data?.total ?? cartTotal + getDeliveryFee(cartTotal)
 
     const goToStep = (next: CheckoutStep) => {
         setStep(next)
@@ -56,37 +84,62 @@ const Checkout = () => {
         else navigate(-1)
     }
 
-    const handleAddAddress = (data: AddressFormData) => {
-        const newAddress: Address = {
-            label: data.label.trim(),
-            address: data.address.trim(),
-            city: data.city.trim(),
-            state: data.state.trim(),
-            zip: data.zip.trim(),
-            isDefault: data.isDefault || addresses.length === 0,
-            _id: crypto.randomUUID(),
-            // sem geocodificação no front, as coordenadas ficam zeradas
-            lat: 0,
-            lng: 0,
-        }
-        setAddresses((prev) => [
-            ...(newAddress.isDefault
-                ? prev.map((addr) => ({ ...addr, isDefault: false }))
-                : prev),
-            newAddress,
-        ])
-        setSelectedAddressId(newAddress._id)
-        toast.success('Endereço adicionado!')
+    const handleAddressSaved = (change: AddressChange) => {
+        addressList.mutate(() => change.addresses)
+        setChosenAddressId(change.address.id)
         goToStep('payment')
     }
 
+    const handleOrderError = (error: unknown) => {
+        toast.error(
+            errorMessage(
+                error,
+                'Não foi possível fazer o pedido. Tente novamente.'
+            )
+        )
+        if (!(error instanceof ApiError)) return
+        // preço ou estoque mudaram: a nova cotação mostra o que mudou
+        if (
+            error.code === 'PRICE_CHANGED' ||
+            error.code === 'ITEMS_UNAVAILABLE'
+        ) {
+            quoteRequest.reload()
+            return
+        }
+        if (error.code !== 'VALIDATION_ERROR') return
+        if (error.details?.addressId) {
+            // o endereço foi apagado em outra aba
+            addressList.reload()
+            setChosenAddressId(null)
+            goToStep('address')
+        } else if (error.details?.changeFor || error.details?.paymentMethod) {
+            goToStep('payment')
+        }
+    }
+
     const handlePlaceOrder = async () => {
+        const quote = quoteRequest.data
+        if (!selectedAddress || !payment.method || !quote) return
         setPlacingOrder(true)
-        // a chamada à API de pedidos/pagamento entra aqui
-        await new Promise((resolve) => setTimeout(resolve, 1000))
-        toast.success('Pedido realizado com sucesso!')
-        // a página de pedidos limpa o carrinho ao receber ?clearCart=true
-        navigate('/orders?clearCart=true', { replace: true })
+        try {
+            const order = await createOrder({
+                items: lines,
+                addressId: selectedAddress.id,
+                paymentMethod: payment.method,
+                changeFor:
+                    payment.method === 'CASH' && payment.changeFor
+                        ? parsePrice(payment.changeFor)
+                        : null,
+                // se o total mudou desde a revisão, a API recusa
+                expectedTotal: quote.total,
+            })
+            toast.success('Pedido feito! Acompanhe a entrega por aqui.')
+            clearCart()
+            navigate(`/orders/${order.id}`, { replace: true })
+        } catch (error) {
+            setPlacingOrder(false)
+            handleOrderError(error)
+        }
     }
 
     return (
@@ -106,7 +159,7 @@ const Checkout = () => {
                     Finalizar pedido
                 </h1>
 
-                {items.length === 0 ? (
+                {!hasItems ? (
                     <div className="rounded-2xl bg-white px-4 py-16 text-center">
                         <ShoppingBagIcon className="text-app-border mx-auto mb-4 size-16" />
                         <h2 className="text-app-green mb-2 text-lg font-semibold">
@@ -131,14 +184,16 @@ const Checkout = () => {
                             disabled={placingOrder}
                         />
 
-                        {step === 'review' && selectedAddress ? (
+                        {step === 'review' &&
+                        selectedAddress &&
+                        payment.method ? (
                             <ReviewStep
                                 items={items}
                                 itemCount={cartCount}
                                 address={selectedAddress}
-                                payment={payment}
-                                subtotal={subtotal}
-                                deliveryFee={deliveryFee}
+                                paymentMethod={payment.method}
+                                changeFor={payment.changeFor}
+                                quoteState={quoteState}
                                 placingOrder={placingOrder}
                                 onEdit={goToStep}
                                 onConfirm={handlePlaceOrder}
@@ -150,7 +205,7 @@ const Checkout = () => {
                                         <PaymentStep
                                             payment={payment}
                                             onChange={setPayment}
-                                            orderTotal={subtotal + deliveryFee}
+                                            orderTotal={orderTotal}
                                             onBack={() => goToStep('address')}
                                             onContinue={() =>
                                                 goToStep('review')
@@ -159,11 +214,13 @@ const Checkout = () => {
                                     ) : (
                                         <AddressStep
                                             addresses={addresses}
+                                            error={addressList.error}
+                                            onRetry={addressList.reload}
                                             selectedAddressId={
-                                                selectedAddressId
+                                                selectedAddress?.id ?? null
                                             }
-                                            onSelect={setSelectedAddressId}
-                                            onAddAddress={handleAddAddress}
+                                            onSelect={setChosenAddressId}
+                                            onSaved={handleAddressSaved}
                                             onContinue={() =>
                                                 goToStep('payment')
                                             }
@@ -173,8 +230,8 @@ const Checkout = () => {
                                 <OrderSummary
                                     items={items}
                                     itemCount={cartCount}
-                                    subtotal={subtotal}
-                                    deliveryFee={deliveryFee}
+                                    cartTotal={cartTotal}
+                                    quoteState={quoteState}
                                 />
                             </div>
                         )}
