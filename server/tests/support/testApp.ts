@@ -105,6 +105,8 @@ export class FakeMailService implements MailService {
 export interface TestOverrides {
     auth?: Partial<AuthConfig>
     rateLimit?: Partial<RateLimitConfig>
+    // pasta com um build falso do front, para testar a entrega do site
+    clientDistDir?: string
 }
 
 export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
@@ -139,6 +141,7 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
         deliveryCodeMaxAttempts: 5,
         deliveryCodeLockMs: 15 * MINUTE_MS,
     },
+    clientDistDir: overrides.clientDistDir,
 })
 
 export interface SeedOptions {
