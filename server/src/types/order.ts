@@ -88,6 +88,8 @@ export interface PublicOrder {
     deliveryPartner: { id: string; name: string; phone: string; vehicleType: string } | null
     // só para o dono, enquanto o pedido não termina
     deliveryCode: string | null
+    // última posição do entregador, só enquanto o pedido sai para entrega
+    partnerLocation: { lat: number; lng: number; updatedAt: Date } | null
     statusHistory: PublicOrderEvent[]
     createdAt: Date
     updatedAt: Date

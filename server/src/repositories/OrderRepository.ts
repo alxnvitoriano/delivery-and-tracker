@@ -74,6 +74,12 @@ export interface StatusChange {
     restoreStock: boolean
 }
 
+export interface PartnerLocation {
+    lat: number
+    lng: number
+    at: Date
+}
+
 export interface OrderRepository {
     // Baixa o estoque e grava o pedido numa transação. Lança
     // OrderItemChangedError, sem gravar nada, se um produto mudou de preço,
@@ -83,12 +89,18 @@ export interface OrderRepository {
     // mais recentes primeiro
     list(filter: OrderListFilter): Promise<{ items: OrderDetails[]; total: number }>
     // Muda a etapa e registra na linha do tempo. Devolve null, sem mudar nada,
-    // se o pedido mudou de etapa ou de entregador desde a leitura.
+    // se o pedido mudou de etapa ou de entregador desde a leitura. Apaga a
+    // posição do entregador, que só vale para a etapa "saiu para entrega".
     changeStatus(change: StatusChange): Promise<OrderDetails | null>
+    // Grava a posição nos pedidos que estão saindo para entrega com este
+    // entregador (id do usuário); devolve quantos receberam.
+    updatePartnerLocation(partnerUserId: string, location: PartnerLocation): Promise<number>
     // Conta uma tentativa errada do código. Na tentativa maxAttempts, zera a
     // contagem e bloqueia o código até lockedUntil; devolve true nesse caso.
     registerFailedCodeAttempt(id: string, maxAttempts: number, lockedUntil: Date): Promise<boolean>
 }
+
+const NO_PARTNER_LOCATION = { partnerLat: null, partnerLng: null, partnerLocatedAt: null }
 
 // várias consultas na mesma transação: folga para a latência até a Neon
 const TRANSACTION_OPTIONS = { maxWait: 5_000, timeout: 20_000 }
@@ -153,7 +165,7 @@ export class PrismaOrderRepository implements OrderRepository {
             // update condicional: se outra requisição mudou o pedido antes, nada acontece
             const { count } = await tx.order.updateMany({
                 where: { id: orderId, status: { in: [...from] }, deliveryPartnerId: expectedPartnerId },
-                data: { status: to, deliveryPartnerId, paidAt },
+                data: { status: to, deliveryPartnerId, paidAt, ...NO_PARTNER_LOCATION },
             })
             if (count === 0) return null
 
@@ -166,6 +178,16 @@ export class PrismaOrderRepository implements OrderRepository {
             await tx.orderStatusEvent.create({ data: { orderId, status: to, actorRole, note } })
             return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: ORDER_DETAILS })
         }, TRANSACTION_OPTIONS)
+    }
+
+    async updatePartnerLocation(partnerUserId: string, { lat, lng, at }: PartnerLocation) {
+        // a condição de etapa vale na gravação: um pedido entregue no meio do
+        // caminho não recebe a posição
+        const { count } = await this.prisma.order.updateMany({
+            where: { status: OrderStatus.OUT_FOR_DELIVERY, deliveryPartner: { userId: partnerUserId } },
+            data: { partnerLat: lat, partnerLng: lng, partnerLocatedAt: at },
+        })
+        return count
     }
 
     registerFailedCodeAttempt(id: string, maxAttempts: number, lockedUntil: Date) {

@@ -175,6 +175,14 @@ export class InputReader {
         return raw
     }
 
+    requiredNumber(field: string, range: { min: number; max: number }): number {
+        if (this.data[field] === undefined || this.data[field] === null) {
+            this.missing(field)
+            return range.min
+        }
+        return this.nullableNumber(field, range) ?? range.min
+    }
+
     // Lista de objetos: cada item é lido por readItem com um leitor próprio, e
     // os erros voltam com o caminho do item ("items.0.quantity").
     requiredList<T>(

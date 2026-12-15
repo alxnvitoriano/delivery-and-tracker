@@ -29,6 +29,7 @@ interface OrderBody {
     customer: { id: string; name: string; phone: string; email: string | null }
     deliveryPartner: { id: string; name: string; phone: string; vehicleType: string } | null
     deliveryCode: string | null
+    partnerLocation: { lat: number; lng: number; updatedAt: string } | null
     statusHistory: { status: string; actorRole: string; note: string }[]
 }
 
@@ -562,6 +563,96 @@ describe('cancelamento', () => {
         const { id } = await placeOrder()
         await confirmAndAssign(id)
         expectError(await post(`/api/orders/${id}/cancel`, partner.accessToken), 403, ErrorCode.FORBIDDEN)
+    })
+})
+
+describe('posição do entregador', () => {
+    const TEOFILO_OTONI = { lat: -17.8575, lng: -41.5053 }
+
+    const putLocation = (token: string, body: unknown): Promise<ApiResponse> =>
+        ctx.request('PUT', '/api/orders/deliveries/location', { token, body })
+
+    const updatedBy = async (token: string, body: unknown = TEOFILO_OTONI): Promise<number> =>
+        expectSuccess<{ updated: number }>(await putLocation(token, body), 200).updated
+
+    it('com o pedido em rota, a posição chega ao cliente, à loja e ao entregador', async () => {
+        const { id } = await placeOrder()
+        await sendOut(id)
+
+        assert.equal(await updatedBy(partner.accessToken), 1)
+
+        for (const token of [customer.accessToken, adminToken, partner.accessToken]) {
+            const { partnerLocation } = await getOrder(id, token)
+            assert.equal(partnerLocation?.lat, TEOFILO_OTONI.lat)
+            assert.equal(partnerLocation?.lng, TEOFILO_OTONI.lng)
+            assert.ok(partnerLocation && !Number.isNaN(Date.parse(partnerLocation.updatedAt)))
+        }
+    })
+
+    it('antes de sair para entrega, a posição não é gravada', async () => {
+        const { id } = await placeOrder()
+        await confirmAndAssign(id)
+        assert.equal(await updatedBy(partner.accessToken), 0)
+
+        orderOf(await post(`/api/orders/${id}/pack`, partner.accessToken))
+        assert.equal(await updatedBy(partner.accessToken), 0)
+        assert.equal((await getOrder(id, customer.accessToken)).partnerLocation, null)
+    })
+
+    it('a posição some quando o pedido é entregue ou volta para a loja', async () => {
+        const delivered = await placeOrder()
+        const released = await placeOrder()
+        await sendOut(delivered.id)
+        await sendOut(released.id)
+        assert.equal(await updatedBy(partner.accessToken), 2, 'um envio vale para todos os pedidos em rota')
+
+        const { deliveryCode } = await getOrder(delivered.id, customer.accessToken)
+        orderOf(await post(`/api/orders/${delivered.id}/deliver`, partner.accessToken, { code: deliveryCode }))
+        orderOf(await post(`/api/orders/${released.id}/release`, partner.accessToken, { reason: 'Pneu furado' }))
+
+        for (const id of [delivered.id, released.id]) {
+            assert.equal((await getOrder(id, adminToken)).partnerLocation, null)
+            const stored = await ctx.repos.orders.findById(id)
+            assert.deepEqual([stored?.partnerLat, stored?.partnerLng, stored?.partnerLocatedAt], [null, null, null])
+        }
+        assert.equal(await updatedBy(partner.accessToken), 0, 'sem pedido em rota, nada é gravado')
+    })
+
+    it('outro entregador não mexe na posição dos pedidos que não são dele', async () => {
+        const { id } = await placeOrder()
+        await sendOut(id)
+        await updatedBy(partner.accessToken)
+        const other = await ctx.loginAs(UserRole.ENTREGADOR)
+
+        assert.equal(await updatedBy(other.accessToken, { lat: 0, lng: 0 }), 0)
+        assert.equal((await getOrder(id, customer.accessToken)).partnerLocation?.lat, TEOFILO_OTONI.lat)
+    })
+
+    it('valida as coordenadas e só aceita entregador', async () => {
+        const invalid = [
+            { lat: 91, lng: 0 },
+            { lat: 0, lng: -181 },
+            { lat: -17.8 },
+            { lat: '-17.8', lng: '-41.5' },
+            { lat: 0, lng: 0, accuracy: 5 },
+        ]
+        for (const body of invalid) {
+            expectError(await putLocation(partner.accessToken, body), 400, ErrorCode.VALIDATION_ERROR)
+        }
+        expectError(await putLocation(customer.accessToken, TEOFILO_OTONI), 403, ErrorCode.FORBIDDEN)
+        expectError(await putLocation(adminToken, TEOFILO_OTONI), 403, ErrorCode.FORBIDDEN)
+    })
+
+    it('limita os envios por minuto de cada entregador', async () => {
+        await ctx.close()
+        ctx = await startTestApp({ rateLimit: { locationPerMinute: 2 } })
+        const limited = await ctx.loginAs(UserRole.ENTREGADOR)
+        const other = await ctx.loginAs(UserRole.ENTREGADOR)
+
+        await updatedBy(limited.accessToken)
+        await updatedBy(limited.accessToken)
+        expectError(await putLocation(limited.accessToken, TEOFILO_OTONI), 429, ErrorCode.RATE_LIMITED)
+        assert.equal(await updatedBy(other.accessToken), 0, 'o limite é por entregador')
     })
 })
 

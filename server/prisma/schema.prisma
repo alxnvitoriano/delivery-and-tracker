@@ -180,6 +180,12 @@ model Order {
   deliveryCodeAttempts    Int              @default(0)
   deliveryCodeLockedUntil DateTime?
 
+  // última posição do entregador, só enquanto o pedido está "saiu para entrega";
+  // toda mudança de etapa apaga
+  partnerLat       Float?
+  partnerLng       Float?
+  partnerLocatedAt DateTime?
+
   items         OrderItem[]
   statusHistory OrderStatusEvent[]
 

@@ -21,6 +21,7 @@ import type {
     OrderDetails,
     OrderListFilter,
     OrderRepository,
+    PartnerLocation,
     StatusChange,
 } from '../../src/repositories/OrderRepository.js'
 import type {
@@ -447,6 +448,7 @@ export class InMemoryOrderRepository implements OrderRepository {
             deliveryPartnerId: null,
             deliveryCodeAttempts: 0,
             deliveryCodeLockedUntil: null,
+            ...NO_PARTNER_LOCATION,
             createdAt: now,
             updatedAt: now,
         }
@@ -485,6 +487,7 @@ export class InMemoryOrderRepository implements OrderRepository {
             status: change.to,
             deliveryPartnerId: change.deliveryPartnerId === undefined ? current.deliveryPartnerId : change.deliveryPartnerId,
             paidAt: change.paidAt ?? current.paidAt,
+            ...NO_PARTNER_LOCATION,
             updatedAt: new Date(),
         }
         assertOrderChecks(order)
@@ -496,6 +499,18 @@ export class InMemoryOrderRepository implements OrderRepository {
         }
         this.addEvent(order.id, change.to, change.actorRole, change.note)
         return this.details(order)
+    }
+
+    async updatePartnerLocation(partnerUserId: string, { lat, lng, at }: PartnerLocation) {
+        let count = 0
+        for (const order of this.orders.values()) {
+            if (order.status !== OrderStatus.OUT_FOR_DELIVERY || this.partnerUserIdOf(order) !== partnerUserId) continue
+            const updated: Order = { ...order, partnerLat: lat, partnerLng: lng, partnerLocatedAt: at }
+            assertOrderChecks(updated)
+            this.orders.set(order.id, updated)
+            count++
+        }
+        return count
     }
 
     async registerFailedCodeAttempt(id: string, maxAttempts: number, lockedUntil: Date) {
@@ -551,7 +566,19 @@ function assertOrderChecks(order: Order): void {
     }
     if (!/^\d{6}$/.test(order.deliveryCode)) throw new Error('CHECK Order_deliveryCode_digits')
     if ((order.status === OrderStatus.DELIVERED) !== (order.paidAt !== null)) throw new Error('CHECK Order_paid_when_delivered')
+    const { partnerLat: lat, partnerLng: lng, partnerLocatedAt: at } = order
+    const noLocation = lat === null && lng === null && at === null
+    const validLocation =
+        order.status === OrderStatus.OUT_FOR_DELIVERY &&
+        lat !== null &&
+        lng !== null &&
+        at !== null &&
+        Math.abs(lat) <= 90 &&
+        Math.abs(lng) <= 180
+    if (!noLocation && !validLocation) throw new Error('CHECK Order_partnerLocation_valid')
 }
+
+const NO_PARTNER_LOCATION = { partnerLat: null, partnerLng: null, partnerLocatedAt: null }
 
 function assertOrderItemChecks(item: NewOrderItem): void {
     if (item.priceCents <= 0) throw new Error('CHECK OrderItem_priceCents_positive')

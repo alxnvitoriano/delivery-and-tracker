@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { PackageIcon } from 'lucide-react'
-import type { Order } from '../../types'
+import type { Order, Paginated } from '../../types'
 import DeliveryCodeModal from '../../components/Delivery/DeliveryCodeModal'
 import DeliveryOrderCard from '../../components/Delivery/DeliveryOrderCard'
 import LoadError from '../../components/LoadError'
@@ -10,6 +10,8 @@ import Loading from '../../components/Loading'
 import Pagination from '../../components/Pagination'
 import ReasonModal from '../../components/ReasonModal'
 import { useAuth } from '../../context/useAuth'
+import LocationSharingNotice from '../../components/Delivery/LocationSharingNotice'
+import { useLocationSharing } from '../../hooks/useLocationSharing'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { ApiError, errorMessage } from '../../services/api'
 import {
@@ -35,6 +37,17 @@ const REFRESH_MS = 30_000
 
 type Dialog = { kind: 'deliver' | 'release'; order: Order } | null
 
+// Tem pedido saindo para entrega? Só dá para saber com a lista "Em andamento"
+// atual; em outra aba, ou com mais páginas, fica indefinido (undefined).
+const hasOrderOnTheWay = (
+    loaded: { tab: Tab; list: Paginated<Order> } | undefined
+) => {
+    if (loaded?.tab !== 'active') return undefined
+    const { items, total } = loaded.list
+    if (items.some((order) => order.status === 'OUT_FOR_DELIVERY')) return true
+    return total > items.length ? undefined : false
+}
+
 export default function DeliveryDashboard() {
     const { user, updateUser } = useAuth()
     const [searchParams, setSearchParams] = useSearchParams()
@@ -53,6 +66,9 @@ export default function DeliveryDashboard() {
         })
     )
     const shown = data ?? (lastData?.tab === tab ? lastData : undefined)
+
+    // com pedido em rota, a posição vai para o mapa do cliente
+    const sharing = useLocationSharing(hasOrderOnTheWay(data), reload)
 
     const [dialog, setDialog] = useState<Dialog>(null)
     const [busyId, setBusyId] = useState<string | null>(null)
@@ -207,6 +223,8 @@ export default function DeliveryDashboard() {
                     </button>
                 )}
             </div>
+
+            <LocationSharingNotice sharing={sharing} />
 
             {/* Pedidos */}
             {error ? (

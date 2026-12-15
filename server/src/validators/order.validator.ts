@@ -1,7 +1,7 @@
 import { ORDER_STATUSES, PAYMENT_METHODS, PaymentMethod, type OrderStatus } from '../enums/OrderStatus.js'
 import { Errors } from '../errors/AppError.js'
 import { InputReader, type MoneyRange, type StringRule } from './InputReader.js'
-import { ID_RULE, UUID_PATTERN } from './rules.js'
+import { ID_RULE, LATITUDE_RANGE, LONGITUDE_RANGE, UUID_PATTERN } from './rules.js'
 
 export const ORDER_NOT_FOUND_MESSAGE = 'Pedido não encontrado.'
 
@@ -129,6 +129,19 @@ export const validateRelease = (body: unknown): { reason: string } => {
 export const validateDeliver = (body: unknown): { code: string } => {
     const reader = new InputReader(body, ['code'])
     const input = { code: reader.requiredString('code', DELIVERY_CODE_RULE) }
+    reader.finish()
+    return input
+}
+
+export interface GeoPoint {
+    lat: number
+    lng: number
+}
+
+// PUT /api/orders/deliveries/location: posição atual do entregador, em graus
+export const validateLocation = (body: unknown): GeoPoint => {
+    const reader = new InputReader(body, ['lat', 'lng'])
+    const input = { lat: reader.requiredNumber('lat', LATITUDE_RANGE), lng: reader.requiredNumber('lng', LONGITUDE_RANGE) }
     reader.finish()
     return input
 }

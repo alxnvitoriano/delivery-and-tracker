@@ -16,6 +16,7 @@ import {
     type CartItemInput,
     type CreateOrderInput,
     type DeliveryListQuery,
+    type GeoPoint,
     type OrderListQuery,
 } from '../validators/order.validator.js'
 
@@ -228,6 +229,13 @@ export class OrderService {
             note: '',
             restoreStock: false,
         })
+    }
+
+    // ENTREGADOR: posição atual, para o cliente acompanhar no mapa. Só vale para
+    // os pedidos que estão saindo para entrega com ele; devolve quantos são
+    // (0 avisa o app do entregador que não há o que compartilhar).
+    updateLocation(partner: AuthUser, point: GeoPoint): Promise<number> {
+        return this.deps.orders.updatePartnerLocation(partner.id, { ...point, at: this.deps.clock() })
     }
 
     // ENTREGADOR: desiste da entrega. O pedido volta para a loja, confirmado e

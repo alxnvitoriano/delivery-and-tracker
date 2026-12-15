@@ -1,6 +1,21 @@
 import { rateLimit, type RateLimitRequestHandler } from 'express-rate-limit'
 import type { RateLimitConfig } from '../config/env.js'
 import { Errors } from '../errors/AppError.js'
+import { getAuthUser } from './authenticate.js'
+
+const MINUTE_MS = 60 * 1000
+
+// Envio da posição pelo entregador: limite por usuário (a rota exige login), por
+// minuto. O app envia a cada 15 segundos; o limite segura um app com defeito.
+export const createLocationRateLimiter = (perMinute: number): RateLimitRequestHandler =>
+    rateLimit({
+        windowMs: MINUTE_MS,
+        limit: perMinute,
+        keyGenerator: (req) => getAuthUser(req).id,
+        standardHeaders: 'draft-8',
+        legacyHeaders: false,
+        handler: (_req, _res, next) => next(Errors.rateLimited()),
+    })
 
 export interface AuthRateLimiters {
     login: RateLimitRequestHandler

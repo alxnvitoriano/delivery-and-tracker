@@ -9,7 +9,7 @@ import { ProductController } from './controllers/ProductController.js'
 import { UserController } from './controllers/UserController.js'
 import { createAuthenticate } from './middlewares/authenticate.js'
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
-import { createAuthRateLimiters } from './middlewares/rateLimiter.js'
+import { createAuthRateLimiters, createLocationRateLimiter } from './middlewares/rateLimiter.js'
 import type { Repositories } from './repositories/index.js'
 import { createAddressRouter } from './routes/address.routes.js'
 import { createAuthRouter } from './routes/auth.routes.js'
@@ -92,7 +92,14 @@ export function createApp({ config, repositories, mailService, clock = systemClo
         config: config.orders,
         clock,
     })
-    app.use('/api/orders', createOrderRouter({ controller: new OrderController(orderService), authenticate }))
+    app.use(
+        '/api/orders',
+        createOrderRouter({
+            controller: new OrderController(orderService),
+            authenticate,
+            locationLimiter: createLocationRateLimiter(config.rateLimit.locationPerMinute),
+        })
+    )
 
     app.use(notFoundHandler)
     app.use(errorHandler)
