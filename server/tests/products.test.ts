@@ -239,6 +239,38 @@ describe('GET /api/products', () => {
         assert.deepEqual(await order('rating'), ['Médio', 'Caro', 'Barato'])
     })
 
+    it('busca também pelo nome da categoria e acha o singular a partir do plural', async () => {
+        await createProduct({ name: 'Suco de Laranja', description: 'Garrafa de 1 litro', category: 'bebidas' })
+        await createProduct({ name: 'Leite Integral', description: '', category: 'laticinios-ovos' })
+        await createProduct({ name: 'Banana Prata' })
+
+        const cases: Array<[string, string[]]> = [
+            ['bebidas', ['Suco de Laranja']],
+            ['frutas', ['Banana Prata']],
+            ['ovos', ['Leite Integral']],
+            ['bananas', ['Banana Prata']],
+            ['sucos bebidas', ['Suco de Laranja']],
+            // a categoria vale por uma palavra; as outras continuam obrigatórias
+            ['leite frutas', []],
+        ]
+        for (const [search, expected] of cases) {
+            const page = await listProducts(`?search=${encodeURIComponent(search)}`)
+            assert.deepEqual(sortedNames(page), expected, search)
+        }
+    })
+
+    it('ordena de A a Z sem diferenciar acentos nem maiúsculas', async () => {
+        await createProduct({ name: 'Uva Itália' })
+        await createProduct({ name: 'água de Coco' })
+        await createProduct({ name: 'Abacaxi Pérola' })
+
+        const page = await listProducts('?sort=name')
+        assert.deepEqual(
+            page.items.map((product) => product.name),
+            ['Abacaxi Pérola', 'água de Coco', 'Uva Itália'],
+        )
+    })
+
     const invalidQueries: Array<[string, string]> = [
         ['?category=eletronicos', 'category'],
         ['?minPrice=abc', 'minPrice'],

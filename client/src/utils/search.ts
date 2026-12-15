@@ -1,6 +1,8 @@
 import type { Category, Product } from '../types'
+import type { ProductSort } from '../services/products'
 
-export type SearchSort = '' | 'price_asc' | 'price_desc' | 'rating' | 'name'
+// '' = mais relevantes: a API devolve os resultados e o front os reordena
+export type SearchSort = '' | Exclude<ProductSort, 'newest'>
 
 export const SORT_OPTIONS: { value: SearchSort; label: string }[] = [
     { value: '', label: 'Mais relevantes' },
@@ -13,9 +15,21 @@ export const SORT_OPTIONS: { value: SearchSort; label: string }[] = [
 export const parseSort = (value: string | null): SearchSort =>
     SORT_OPTIONS.find((option) => option.value === value)?.value ?? ''
 
-// minúsculas e sem acentos: "Pão" e "pao" casam
+// ordem pedida à API; na relevância, qualquer ordem serve, pois o front reordena
+export const toApiSort = (sort: SearchSort): ProductSort => sort || 'newest'
+
+// Minúsculas, sem acentos e sem pontuação, como a busca do server:
+// "Pão" e "pao" casam, e "coca-cola" vira "coca cola"
 export const normalizeText = (text: string) =>
-    text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+    text
+        .normalize('NFD')
+        .replace(/\p{M}/gu, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+
+// a busca precisa de ao menos uma letra ou número; senão a API recusa
+export const hasSearchTerms = (query: string) => normalizeText(query) !== ''
 
 interface SearchableFields {
     name: string
@@ -34,7 +48,7 @@ const scoreTerm = (term: string, fields: SearchableFields) => {
     return 0
 }
 
-// "bananas" também encontra "Banana"
+// "bananas" também pontua em "Banana", como na busca do server
 const scoreTermOrSingular = (term: string, fields: SearchableFields) => {
     const score = scoreTerm(term, fields)
     if (score > 0 || term.length <= 3 || !term.endsWith('s')) return score
@@ -42,58 +56,37 @@ const scoreTermOrSingular = (term: string, fields: SearchableFields) => {
 }
 
 /**
- * Produtos que contêm todos os termos da busca (nome, categoria ou descrição),
- * do mais relevante para o menos relevante.
+ * Reordena os resultados da API do mais para o menos relevante: o termo no
+ * começo do nome vale mais que no meio do nome, que vale mais que na categoria
+ * ou na descrição. A API já filtrou; aqui só se ordena.
  */
-export const searchProducts = (
+export const rankByRelevance = (
     products: Product[],
     query: string,
     categories: Pick<Category, 'slug' | 'name'>[]
 ): Product[] => {
-    const terms = normalizeText(query).split(/\s+/).filter(Boolean)
-    if (terms.length === 0) return []
-
+    const terms = normalizeText(query).split(' ').filter(Boolean)
     const categoryNames = new Map(categories.map((c) => [c.slug, c.name]))
 
     return products
-        .flatMap((product) => {
+        .map((product) => {
             const name = normalizeText(product.name)
             const fields: SearchableFields = {
                 name,
-                nameWords: name.split(/\s+/),
+                nameWords: name.split(' '),
                 category: normalizeText(
                     categoryNames.get(product.category) ?? product.category
                 ),
                 description: normalizeText(product.description),
             }
-
-            let score = 0
-            for (const term of terms) {
-                const termScore = scoreTermOrSingular(term, fields)
-                if (termScore === 0) return []
-                score += termScore
-            }
-            return [{ product, score }]
+            const score = terms.reduce(
+                (sum, term) => sum + scoreTermOrSingular(term, fields),
+                0
+            )
+            return { product, score }
         })
         .sort(
             (a, b) => b.score - a.score || b.product.rating - a.product.rating
         )
         .map(({ product }) => product)
-}
-
-// sem ordenação explícita, mantém a ordem de relevância da busca
-export const sortProducts = (products: Product[], sort: SearchSort) => {
-    const sorted = [...products]
-    switch (sort) {
-        case 'price_asc':
-            return sorted.sort((a, b) => a.price - b.price)
-        case 'price_desc':
-            return sorted.sort((a, b) => b.price - a.price)
-        case 'rating':
-            return sorted.sort((a, b) => b.rating - a.rating)
-        case 'name':
-            return sorted.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
-        default:
-            return sorted
-    }
 }

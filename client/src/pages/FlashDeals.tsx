@@ -1,61 +1,98 @@
-import { useEffect, useState } from "react";
-import { dummyProducts } from "../assets/assets";
-import { Zap } from "lucide-react";
-import Loading from "../components/Loading";
-import ProductCard from "../components/ProductCard";
+import { useSearchParams } from 'react-router-dom'
+import { Zap } from 'lucide-react'
+import Loading from '../components/Loading'
+import LoadError from '../components/LoadError'
+import Pagination from '../components/Pagination'
+import ProductCard from '../components/ProductCard'
+import { useRemoteData } from '../hooks/useRemoteData'
+import { errorMessage } from '../services/api'
+import { listProducts, type ProductQuery } from '../services/products'
 
+// múltiplo de 2, 4 e 5: as linhas da grade ficam completas na maioria das telas
+const PAGE_SIZE = 20
+
+// Produtos em promoção (com preço "de") e com estoque
 const FlashDeals = () => {
-  const products = dummyProducts.filter((p) => p.stock > 0);
-  const [loading, setLoading] = useState(true);
+    const [searchParams, setSearchParams] = useSearchParams()
+    // de 1 a 10.000, o limite da API
+    const page = Math.min(
+        10_000,
+        Math.max(1, Math.floor(Number(searchParams.get('page'))) || 1)
+    )
 
-  // simula o tempo de resposta da API
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), 1000);
-    return () => clearTimeout(timer);
-  }, []);
+    const query: ProductQuery = {
+        onSale: true,
+        inStock: true,
+        page,
+        limit: PAGE_SIZE,
+    }
+    const { data, error, reload } = useRemoteData(
+        JSON.stringify(query),
+        (signal) => listProducts(query, signal)
+    )
 
-  return (
-    <div className="min-h-screen bg-app-cream">
-      {/* BANNER */}
-      <div className="bg-linear-to-r from-app-orange to-app-orange-dark text-white py-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <div className="flex-center gap-2 mb-3">
-            <Zap className="size-6 fill-white" />
-            <h1 className="text-3xl font-semibold">Ofertas Relâmpago</h1>
-            <Zap className="size-6 fill-white" />
-          </div>
-          <p className="text-white/80 max-w-md mx-auto">
-            Ofertas limitadas para os seus produtos favoritos.
-          </p>
+    const goToPage = (target: number) => {
+        setSearchParams(target > 1 ? { page: String(target) } : {})
+        window.scrollTo(0, 0)
+    }
+
+    return (
+        <div className="bg-app-cream min-h-screen">
+            {/* BANNER */}
+            <div className="from-app-orange to-app-orange-dark bg-linear-to-r py-10 text-white">
+                <div className="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
+                    <div className="flex-center mb-3 gap-2">
+                        <Zap className="size-6 fill-white" />
+                        <h1 className="text-3xl font-semibold">
+                            Ofertas Relâmpago
+                        </h1>
+                        <Zap className="size-6 fill-white" />
+                    </div>
+                    <p className="mx-auto max-w-md text-white/80">
+                        Ofertas limitadas para os seus produtos favoritos.
+                    </p>
+                </div>
+            </div>
+
+            <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+                {error !== undefined ? (
+                    <LoadError
+                        title="Não foi possível carregar as ofertas"
+                        message={errorMessage(error)}
+                        onRetry={reload}
+                    />
+                ) : !data ? (
+                    <Loading />
+                ) : data.items.length === 0 ? (
+                    <div className="py-16 text-center">
+                        <Zap className="text-app-border mx-auto mb-4 size-16" />
+                        <h2 className="text-app-green mb-2 text-lg font-semibold">
+                            Nenhuma oferta no momento.
+                        </h2>
+                        <p className="text-app-text-light text-sm">
+                            Volte em breve para ofertas incríveis!
+                        </p>
+                    </div>
+                ) : (
+                    <>
+                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+                            {data.items.map((product) => (
+                                <ProductCard
+                                    key={product.id}
+                                    product={product}
+                                />
+                            ))}
+                        </div>
+                        <Pagination
+                            page={page}
+                            totalPages={Math.ceil(data.total / PAGE_SIZE)}
+                            onChange={goToPage}
+                        />
+                    </>
+                )}
+            </div>
         </div>
-      </div>
+    )
+}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {loading ? (
-          <Loading />
-        ) : products.length === 0 ? (
-          <div className="text-center py-16">
-            <Zap className="size-16 text-app-border mx-auto mb-4" />
-            <h2 className="text-lg font-semibold text-app-green mb-2">
-              Nenhuma ofertas no momento.
-            </h2>
-            <p className="text-sm text-app-text-light">
-              Volte em breve para ofertas incriveis!
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
-            {products.map(
-              (product) =>
-                product.stock > 0 && (
-                  <ProductCard key={product._id} product={product} />
-                ),
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-export default FlashDeals;
+export default FlashDeals

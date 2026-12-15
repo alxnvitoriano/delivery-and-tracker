@@ -17,10 +17,17 @@ export interface CreateProductData {
 
 export type ProductUpdate = Partial<CreateProductData>
 
+// Uma palavra da busca, já normalizada. O produto casa com ela se a palavra
+// aparece no searchText dele ou se ele é de uma das categorias listadas.
+export interface SearchTerm {
+    text: string
+    categories: string[]
+}
+
 export interface ProductListFilter {
     category?: string
-    // o produto precisa conter todas as palavras (já normalizadas) no searchText
-    searchTerms: string[]
+    // o produto precisa casar com todas as palavras
+    searchTerms: SearchTerm[]
     minPriceCents?: number
     maxPriceCents?: number
     isOrganic?: boolean
@@ -47,6 +54,11 @@ const ORDER_BY: Record<ProductSort, Prisma.ProductOrderByWithRelationInput[]> = 
     price_asc: [{ priceCents: 'asc' }, { id: 'asc' }],
     price_desc: [{ priceCents: 'desc' }, { id: 'asc' }],
     rating: [{ rating: 'desc' }, { reviewCount: 'desc' }, { id: 'asc' }],
+    // A → Z pelo searchText, que começa pelo nome em minúsculas e sem acentos.
+    // Pela coluna name, a collation C do banco poria "Água" depois de "Zebra".
+    // Limite: "Leite" e "Leite condensado" podem trocar de lugar, porque depois
+    // do nome vem a descrição.
+    name: [{ searchText: 'asc' }, { id: 'asc' }],
 }
 
 export class PrismaProductRepository implements ProductRepository {
@@ -78,12 +90,17 @@ export class PrismaProductRepository implements ProductRepository {
     }
 }
 
+function toSearchCondition({ text, categories }: SearchTerm): Prisma.ProductWhereInput {
+    const inText: Prisma.ProductWhereInput = { searchText: { contains: text } }
+    return categories.length === 0 ? inText : { OR: [inText, { category: { in: categories } }] }
+}
+
 function toWhere(filter: Omit<ProductListFilter, 'sort' | 'skip' | 'take'>): Prisma.ProductWhereInput {
     const where: Prisma.ProductWhereInput = {
         category: filter.category,
         isOrganic: filter.isOrganic,
         priceCents: { gte: filter.minPriceCents, lte: filter.maxPriceCents },
-        AND: filter.searchTerms.map((term) => ({ searchText: { contains: term } })),
+        AND: filter.searchTerms.map(toSearchCondition),
     }
     if (!filter.includeHidden) where.isActive = true
     if (filter.inStock !== undefined) where.stock = filter.inStock ? { gt: 0 } : 0

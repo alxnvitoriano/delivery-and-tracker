@@ -12,20 +12,41 @@ import {
 } from '../../components/Admin/adminData'
 import { formatPrice } from '../../utils/pricing'
 import { formatOrderId, getCustomer, getStatusColor } from '../../utils/orders'
+import { useRemoteData } from '../../hooks/useRemoteData'
+import { listProducts } from '../../services/products'
+
+// Contagens reais do catálogo, ocultos incluídos (limit 1: só o total importa).
+// Pedidos e clientes ainda vêm dos dados de exemplo.
+const loadProductCounts = async (signal: AbortSignal) => {
+    const [all, outOfStock] = await Promise.all([
+        listProducts({ includeHidden: true, limit: 1 }, signal),
+        listProducts({ includeHidden: true, inStock: false, limit: 1 }, signal),
+    ])
+    return { total: all.total, outOfStock: outOfStock.total }
+}
 
 export default function AdminDashboard() {
     const loading = useSimulatedLoading()
     const stats = getAdminStats()
+    // se a API falhar, os cartões mostram "—" e o resto do painel segue
+    const { data: productCounts } = useRemoteData(
+        'admin-product-counts',
+        loadProductCounts
+    )
 
     if (loading) return <Loading />
 
     const cards = [
         { label: 'Pedidos', value: stats.totalOrders, icon: ShoppingBagIcon },
         { label: 'Clientes', value: stats.totalUsers, icon: UsersIcon },
-        { label: 'Produtos', value: stats.totalProducts, icon: PackageIcon },
+        {
+            label: 'Produtos',
+            value: productCounts?.total ?? '—',
+            icon: PackageIcon,
+        },
         {
             label: 'Sem estoque',
-            value: stats.outOfStock,
+            value: productCounts?.outOfStock ?? '—',
             icon: AlertTriangleIcon,
         },
     ]

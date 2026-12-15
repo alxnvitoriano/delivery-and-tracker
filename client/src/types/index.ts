@@ -78,21 +78,27 @@ export interface Category {
     image: string;
 }
 
+// Mesmo formato que a API devolve (PublicProduct do server). Preços em reais.
 export interface Product {
-    _id: string;
-    name: string;
-    description: string;
-    price: number;
-    originalPrice: number;
-    image: string;
-    category: string;
-    unit: string;
-    stock: number;
-    isOrganic: boolean;
-    rating: number;
-    reviewCount: number;
-    discount: number;
-    createdAt: string;
+    id: string
+    name: string
+    description: string
+    price: number
+    // preço "de", maior que price; null quando o produto não está em promoção
+    originalPrice: number | null
+    // desconto em %, calculado pela API a partir dos dois preços
+    discount: number
+    image: string
+    category: string
+    unit: string
+    stock: number
+    isOrganic: boolean
+    // false: oculto na loja, só o ADMIN vê
+    isActive: boolean
+    rating: number
+    reviewCount: number
+    createdAt: string
+    updatedAt: string
 }
 
 export interface CartItem {

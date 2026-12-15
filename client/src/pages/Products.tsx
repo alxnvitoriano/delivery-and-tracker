@@ -1,201 +1,312 @@
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { categoriesData, dummyProducts } from "../assets/assets";
-import { ChevronDown, Home, SlidersHorizontal, XIcon } from "lucide-react";
-import ProductCard from "../components/ProductCard";
-import FilterPanel from "../components/FilterPanel";
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import {
+    ChevronDownIcon,
+    HomeIcon,
+    SlidersHorizontalIcon,
+    XIcon,
+} from 'lucide-react'
+import { categoriesData } from '../assets/assets'
+import ProductCard from '../components/ProductCard'
+import FilterPanel from '../components/FilterPanel'
+import Loading from '../components/Loading'
+import LoadError from '../components/LoadError'
+import Pagination from '../components/Pagination'
+import { useRemoteData } from '../hooks/useRemoteData'
+import { errorMessage } from '../services/api'
+import {
+    listProducts,
+    type ProductQuery,
+    type ProductSort,
+} from '../services/products'
+import { getCategoryName, isCategorySlug } from '../utils/categories'
+import { parsePrice } from '../utils/pricing'
+
+// múltiplo de 2, 3 e 4: as linhas da grade ficam completas em qualquer tela
+const PAGE_SIZE = 24
+// limites da API para o filtro de preço e para o número da página
+const MAX_PRICE_FILTER = 100_000
+const MAX_PAGE = 10_000
+
+const SORT_OPTIONS: { value: ProductSort; label: string }[] = [
+    { value: 'newest', label: 'Novidades' },
+    { value: 'price_asc', label: 'Preço: Menor → Maior' },
+    { value: 'price_desc', label: 'Preço: Maior → Menor' },
+    { value: 'rating', label: 'Maiores avaliações' },
+    { value: 'name', label: 'A → Z' },
+]
+
+const parseSort = (value: string | null): ProductSort =>
+    SORT_OPTIONS.find((option) => option.value === value)?.value ?? 'newest'
+
+const parsePage = (value: string | null) =>
+    Math.min(MAX_PAGE, Math.max(1, Math.floor(Number(value)) || 1))
+
+// preço digitado no filtro, no formato da API ("10.5"); null = inválido
+const toPriceParam = (value: string): string | null | undefined => {
+    if (!value.trim()) return undefined
+    const price = parsePrice(value)
+    if (!Number.isFinite(price) || price < 0 || price > MAX_PRICE_FILTER)
+        return null
+    return String(Math.round(price * 100) / 100)
+}
+
+// Faixa de preço inválida não vai para a API: o painel mostra o aviso
+const readPriceFilter = (minText: string, maxText: string) => {
+    const minPrice = toPriceParam(minText)
+    const maxPrice = toPriceParam(maxText)
+    if (minPrice === null || maxPrice === null)
+        return { error: 'Use valores entre 0 e 100.000.' }
+    if (minPrice && maxPrice && Number(minPrice) > Number(maxPrice))
+        return { error: 'O mínimo deve ser menor que o máximo.' }
+    return { minPrice, maxPrice }
+}
+
+const formatCount = (count: number) =>
+    `${count} ${count === 1 ? 'produto encontrado' : 'produtos encontrados'}`
 
 const Products = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [totalPages] = useState(1);
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+    const [searchParams, setSearchParams] = useSearchParams()
+    const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
 
-  const category = searchParams.get("category") || "";
-  const organic = searchParams.get("organic") || "";
-  const sort = searchParams.get("sort") || "";
-  const page = Number(searchParams.get("page")) || 1;
-  const minPrice = searchParams.get("minPrice") || "";
-  const maxPrice = searchParams.get("maxPrice") || "";
+    const categoryParam = searchParams.get('category') ?? ''
+    const category = isCategorySlug(categoryParam) ? categoryParam : ''
+    const organic = searchParams.get('organic') === 'true'
+    const sort = parseSort(searchParams.get('sort'))
+    const page = parsePage(searchParams.get('page'))
+    const minPrice = searchParams.get('minPrice') ?? ''
+    const maxPrice = searchParams.get('maxPrice') ?? ''
+    const price = readPriceFilter(minPrice, maxPrice)
 
-  const products = dummyProducts.filter(
-    (p) => p.category === category || category === "",
-  );
-
-  const updateFilter = (key: string, value: string) => {
-    const newParams = new URLSearchParams(searchParams);
-    if (value) {
-      newParams.set(key, value);
-    } else {
-      newParams.delete(key, value);
+    // a loja mostra só o que tem estoque
+    const query: ProductQuery = {
+        category: category || undefined,
+        organic: organic || undefined,
+        minPrice: price.minPrice,
+        maxPrice: price.maxPrice,
+        inStock: true,
+        sort,
+        page,
+        limit: PAGE_SIZE,
     }
-    if (key !== "page") {
-      newParams.delete("page");
+    const { data, error, loading, lastData, reload } = useRemoteData(
+        JSON.stringify(query),
+        (signal) => listProducts(query, signal)
+    )
+    // enquanto a próxima consulta chega, a anterior fica visível e esmaecida
+    const result = data ?? lastData
+    const totalPages = result ? Math.ceil(result.total / PAGE_SIZE) : 0
+
+    // o preço é digitado tecla a tecla: substitui a entrada do histórico
+    const updateFilter = (key: string, value: string) => {
+        const next = new URLSearchParams(searchParams)
+        if (value) next.set(key, value)
+        else next.delete(key)
+        if (key !== 'page') next.delete('page')
+        setSearchParams(next, {
+            replace: key === 'minPrice' || key === 'maxPrice',
+        })
     }
-    setSearchParams(newParams);
-  };
 
-  const clearFilters = () => setSearchParams({});
+    const goToPage = (target: number) => {
+        updateFilter('page', target > 1 ? String(target) : '')
+        window.scrollTo(0, 0)
+    }
 
-  const activeCategory = categoriesData.find((c) => c.slug === category);
-  const hasFilters = Boolean(category || organic || minPrice || maxPrice);
+    const clearFilters = () => setSearchParams({})
 
-  return (
-    <div className="min-h-screen bg-app-cream">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* BREADCUMB */}
-        <nav className="flex items-center gap-2 text-sm text-app-text-light mb-6">
-          <Link to="/" className="hover:text-app-green transition-colors">
-            <Home className="size-4" />
-          </Link>
-          <span>/</span>
-          <span className="text-app-green font-medium">
-            {activeCategory ? activeCategory.name : "Todos os Produtos"}
-          </span>
-        </nav>
+    const title = category ? getCategoryName(category) : 'Todos os produtos'
+    const hasFilters = Boolean(category || organic || minPrice || maxPrice)
 
-        <div className="flex gap-8 xl:gap-10">
-          {/* SIDEBAR - DESKTOP */}
-          <aside className="hidden lg:block w-64 shrink-0">
-            <div className="bg-white rounded-2xl p-4 sticky top-24">
-              <FilterPanel
-                categories={categoriesData}
-                category={category}
-                minPrice={minPrice}
-                maxPrice={maxPrice}
-                updateFilter={updateFilter}
-                clearFilters={clearFilters}
-                hasFilters={hasFilters}
-              />
-            </div>
-          </aside>
+    const filterPanel = (
+        <FilterPanel
+            categories={categoriesData}
+            category={category}
+            organic={organic}
+            minPrice={minPrice}
+            maxPrice={maxPrice}
+            priceError={price.error}
+            updateFilter={updateFilter}
+            clearFilters={clearFilters}
+            hasFilters={hasFilters}
+        />
+    )
 
-          {/* MAIN CONTENT */}
-          <main className="flex-1">
-            {/* HEADER */}
-            <div className="flex items-center justify-between mb-6">
-              <div className="">
-                <h1 className="text-2xl font-semibold text-app-green">
-                  {activeCategory ? activeCategory.name : "Todos os produtos"}
-                </h1>
-                <p className="text-sm text-app-text-light mt-0.5">
-                  {products.length} produtos encontrados.
-                </p>
-              </div>
-              <div className="flex flex-col lg:items-center gap-3">
-                {/* MOBILE FILTER TOGGLE */}
-                <button
-                  onClick={() => setMobileFiltersOpen(true)}
-                  className="lg:hidden flex items-center gap-2 px-3 py-2 text-sm bg-white rounded-xl
-                  border border-app-border hover:bg-app-cream transition-colors"
+    return (
+        <div className="bg-app-cream min-h-screen">
+            <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+                {/* BREADCRUMB */}
+                <nav
+                    aria-label="Navegação estrutural"
+                    className="text-app-text-light mb-6 flex items-center gap-2 text-sm"
                 >
-                  <SlidersHorizontal className="size-4" /> Filtros
-                </button>
-                {/* SORT */}
-                <div className="relative">
-                  <select
-                    value={sort}
-                    onChange={(e) => updateFilter("sort", e.target.value)}
-                    className="appearance-none pl-3 pr-8 py-2 text-sm
-                      bg-white rounded-xl border border-app-border focus:border-app-green
-                      outline-none cursor-pointer"
-                  >
-                    <option>Novidade</option>
-                    <option value="price_asc">Preço: Menor → Maior</option>
-                    <option value="price_desc">Preço: Maior → Menor</option>
-                    <option value="rating">Maiores Avaiações</option>
-                    <option value="name">A → Z</option>
-                  </select>
-                  <ChevronDown
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5
-                    text-app-text-light pointer-events-none"
-                  />
+                    <Link
+                        to="/"
+                        aria-label="Início"
+                        className="hover:text-app-green transition-colors"
+                    >
+                        <HomeIcon className="size-4" />
+                    </Link>
+                    <span>/</span>
+                    <span className="text-app-green font-medium">{title}</span>
+                </nav>
+
+                <div className="flex gap-8 xl:gap-10">
+                    {/* SIDEBAR - DESKTOP */}
+                    <aside className="hidden w-64 shrink-0 lg:block">
+                        <div className="sticky top-24 rounded-2xl bg-white p-4">
+                            {filterPanel}
+                        </div>
+                    </aside>
+
+                    {/* MAIN CONTENT */}
+                    <main className="flex-1">
+                        {/* HEADER */}
+                        <div className="mb-6 flex items-center justify-between">
+                            <div>
+                                <h1 className="text-app-green text-2xl font-semibold">
+                                    {title}
+                                </h1>
+                                <p className="text-app-text-light mt-0.5 text-sm">
+                                    {result
+                                        ? formatCount(result.total)
+                                        : 'Carregando produtos...'}
+                                </p>
+                            </div>
+                            <div className="flex flex-col gap-3 lg:items-center">
+                                {/* MOBILE FILTER TOGGLE */}
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileFiltersOpen(true)}
+                                    className="border-app-border hover:bg-app-cream flex items-center gap-2 rounded-xl border bg-white px-3 py-2 text-sm transition-colors lg:hidden"
+                                >
+                                    <SlidersHorizontalIcon className="size-4" />{' '}
+                                    Filtros
+                                </button>
+                                {/* SORT */}
+                                <div className="relative">
+                                    <label
+                                        htmlFor="products-sort"
+                                        className="sr-only"
+                                    >
+                                        Ordenar produtos
+                                    </label>
+                                    <select
+                                        id="products-sort"
+                                        value={sort}
+                                        onChange={(e) =>
+                                            updateFilter(
+                                                'sort',
+                                                e.target.value === 'newest'
+                                                    ? ''
+                                                    : e.target.value
+                                            )
+                                        }
+                                        className="border-app-border focus:border-app-green cursor-pointer appearance-none rounded-xl border bg-white py-2 pr-8 pl-3 text-sm outline-none"
+                                    >
+                                        {SORT_OPTIONS.map((option) => (
+                                            <option
+                                                key={option.value}
+                                                value={option.value}
+                                            >
+                                                {option.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <ChevronDownIcon className="text-app-text-light pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2" />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* PRODUCT GRID */}
+                        {error !== undefined ? (
+                            <LoadError
+                                title="Não foi possível carregar os produtos"
+                                message={errorMessage(error)}
+                                onRetry={reload}
+                            />
+                        ) : !result ? (
+                            <Loading />
+                        ) : result.items.length === 0 ? (
+                            <div className="py-16 text-center">
+                                <p className="text-app-green mb-2 text-lg font-semibold">
+                                    Nenhum produto encontrado.
+                                </p>
+                                {hasFilters ? (
+                                    <>
+                                        <p className="text-app-text-light mb-4 text-sm">
+                                            Ajuste os filtros ou busque por
+                                            outros produtos.
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={clearFilters}
+                                            className="bg-app-green hover:bg-app-green-light rounded-xl px-5 py-2 text-sm font-medium text-white transition-colors"
+                                        >
+                                            Limpar filtros
+                                        </button>
+                                    </>
+                                ) : (
+                                    <p className="text-app-text-light text-sm">
+                                        Volte em breve para ver as novidades.
+                                    </p>
+                                )}
+                            </div>
+                        ) : (
+                            <div
+                                aria-busy={loading}
+                                className={`grid grid-cols-2 gap-4 transition-opacity sm:grid-cols-3 lg:grid-cols-4 xl:gap-8 ${loading ? 'opacity-60' : ''}`}
+                            >
+                                {result.items.map((product) => (
+                                    <ProductCard
+                                        key={product.id}
+                                        product={product}
+                                    />
+                                ))}
+                            </div>
+                        )}
+
+                        {/* PAGINATION */}
+                        {error === undefined && (
+                            <Pagination
+                                page={page}
+                                totalPages={totalPages}
+                                onChange={goToPage}
+                            />
+                        )}
+                    </main>
                 </div>
-              </div>
             </div>
 
-            {/* PRODUCT GRID */}
-            {products.length === 0 ? (
-              <div className="text-center py-16">
-                <p className="text-lg font-semibold text-app-green mb-2">
-                  Nenhum produto encontrado.
-                </p>
-                <p className="text-small text-app-text-light mb-4">
-                  Ajuste os filtros ou busque por outros produtos
-                </p>
-                <button
-                  onClick={clearFilters}
-                  className="px-5 py-2 text-sm font-medium bg-app-green text-white rounded-xl hover:bg-app-green-light transition-colors"
-                >
-                  Limpar Filtros
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 xl:gap-8">
-                {products.map(
-                  (product) =>
-                    product.stock > 0 && (
-                      <ProductCard key={product._id} product={product} />
-                    ),
-                )}
-              </div>
-            )}
+            {/* MOBILE FILTERS MODAL */}
+            {mobileFiltersOpen && (
+                <>
+                    <div
+                        onClick={() => setMobileFiltersOpen(false)}
+                        className="fixed inset-0 z-50 bg-black/40"
+                    />
 
-            {/* PAGINATION */}
-            {totalPages > 1 && (
-              <div className="flex-center gap-2 mt-16">
-                {Array.from({ length: totalPages }).map((_, i) => (
-                  <button
-                    key={i}
-                    onClick={() => {
-                      updateFilter("page", String(i + 1));
-                      scrollTo(0, 0);
-                    }}
-                    className={`size-9 rounded-lg text-sm font-medium transition-colors ${page === i + 1 ? "bg-app-green text-white" : "bg-white text-app-text-light hover:bg-app-cream"}`}
-                  >
-                    {i + 1}
-                  </button>
-                ))}
-              </div>
+                    <div className="animate-slide-in-up fixed right-0 bottom-0 left-0 z-50 max-h-[80vh] overflow-y-auto rounded-t-2xl bg-white">
+                        <div className="border-app-border flex items-center justify-between border-b p-4">
+                            <h3 className="text-app-green text-lg font-semibold">
+                                Filtros
+                            </h3>
+                            <button
+                                type="button"
+                                aria-label="Fechar filtros"
+                                onClick={() => setMobileFiltersOpen(false)}
+                                className="hover:bg-app-cream rounded-lg p-2"
+                            >
+                                <XIcon className="size-5" />
+                            </button>
+                        </div>
+
+                        <div className="p-4">{filterPanel}</div>
+                    </div>
+                </>
             )}
-          </main>
         </div>
-      </div>
+    )
+}
 
-      {/* MOBILE FILTERS MODAL */}
-      {mobileFiltersOpen && (
-        <>
-          <div
-            onClick={() => setMobileFiltersOpen(false)}
-            className="fixed inset-0 bg-black/40 z-50"
-          />
-
-          <div className="fixed bottom-0 left-0 right-0 bg-white z-50 rounded-t-2xl max-h-[80vh] overflow-y-auto animate-slide-in-up">
-            <div className="flex items-center justify-between p-4 border-b border-app-border">
-              <h3 className="text-lg font0semibold text-app-green">Filtros</h3>
-              <button
-                onClick={() => setMobileFiltersOpen(false)}
-                className="p-2 hover:bg-app-cream rounded-lg"
-              >
-                <XIcon className="size-5" />
-              </button>
-            </div>
-
-            <div className="p-4">
-              <FilterPanel
-                categories={categoriesData}
-                category={category}
-                minPrice={minPrice}
-                maxPrice={maxPrice}
-                updateFilter={updateFilter}
-                clearFilters={clearFilters}
-                hasFilters={hasFilters}
-              />
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
-};
-
-export default Products;
+export default Products
