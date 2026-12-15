@@ -14,13 +14,15 @@ export interface AuthConfig {
     lockoutDurationMs: number
 }
 
-// limites por IP nas rotas públicas de autenticação
+// limites por IP nas rotas públicas de autenticação (na janela windowMs)
 export interface RateLimitConfig {
     windowMs: number
     loginMax: number
     registerMax: number
     passwordResetMax: number
     sessionMax: number
+    // envios da posição por entregador, por minuto
+    locationPerMinute: number
 }
 
 export interface CookieConfig {
@@ -106,6 +108,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             registerMax: 10,
             passwordResetMax: 5,
             sessionMax: 60,
+            locationPerMinute: 12,
         },
         orders: {
             deliveryFeeCents: parseMoney(env.DELIVERY_FEE, 499, 'DELIVERY_FEE', errors),

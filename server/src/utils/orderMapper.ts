@@ -1,4 +1,4 @@
-import { FINAL_STATUSES } from '../enums/OrderStatus.js'
+import { FINAL_STATUSES, OrderStatus } from '../enums/OrderStatus.js'
 import { UserRole } from '../enums/UserRole.js'
 import type { OrderDetails } from '../repositories/OrderRepository.js'
 import type { AuthUser } from '../types/auth.js'
@@ -52,6 +52,13 @@ export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrde
               }
             : null,
         deliveryCode: isOwner && !FINAL_STATUSES.includes(order.status) ? order.deliveryCode : null,
+        partnerLocation:
+            order.status === OrderStatus.OUT_FOR_DELIVERY &&
+            order.partnerLat !== null &&
+            order.partnerLng !== null &&
+            order.partnerLocatedAt !== null
+                ? { lat: order.partnerLat, lng: order.partnerLng, updatedAt: order.partnerLocatedAt }
+                : null,
         statusHistory: order.statusHistory.map((event) => ({
             status: event.status,
             actorRole: event.actorRole,

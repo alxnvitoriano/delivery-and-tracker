@@ -2,7 +2,7 @@ import { isBrazilianState } from '../enums/BrazilianState.js'
 import { Errors } from '../errors/AppError.js'
 import type { AddressData, AddressUpdate } from '../repositories/AddressRepository.js'
 import { InputReader, type StringRule } from './InputReader.js'
-import { UUID_PATTERN } from './rules.js'
+import { LATITUDE_RANGE, LONGITUDE_RANGE, UUID_PATTERN } from './rules.js'
 
 export const ADDRESS_NOT_FOUND_MESSAGE = 'Endereço não encontrado.'
 
@@ -16,8 +16,6 @@ const ZIP_RULE: StringRule = {
     pattern: /^\d{5}-?\d{3}$/,
     patternMessage: 'CEP inválido. Use 8 dígitos, como 39800-000.',
 }
-const LATITUDE_RANGE = { min: -90, max: 90 }
-const LONGITUDE_RANGE = { min: -180, max: 180 }
 
 const ADDRESS_FIELDS = ['label', 'address', 'city', 'state', 'zip', 'lat', 'lng', 'isDefault'] as const
 

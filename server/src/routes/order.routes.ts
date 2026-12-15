@@ -6,12 +6,14 @@ import { authorize } from '../middlewares/authorize.js'
 interface OrderRouterDeps {
     controller: OrderController
     authenticate: RequestHandler
+    // limite de envios da posição do entregador
+    locationLimiter: RequestHandler
 }
 
 // Montado em /api/orders. Todas as rotas exigem login. O papel de cada uma
 // fica declarado aqui; se o pedido é da pessoa (dono ou entregador dele) é
 // conferido no OrderService.
-export const createOrderRouter = ({ controller, authenticate }: OrderRouterDeps): Router => {
+export const createOrderRouter = ({ controller, authenticate, locationLimiter }: OrderRouterDeps): Router => {
     const router = Router()
     router.use(authenticate)
 
@@ -26,6 +28,7 @@ export const createOrderRouter = ({ controller, authenticate }: OrderRouterDeps)
 
     // listas da loja e do entregador
     router.get('/deliveries', partner, controller.listDeliveries)
+    router.put('/deliveries/location', partner, locationLimiter, controller.updateLocation)
     router.get('/', admin, controller.list)
 
     // um pedido: dono, ADMIN ou o entregador do pedido

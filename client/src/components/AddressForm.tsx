@@ -5,7 +5,7 @@ import {
     type SubmitEvent,
 } from 'react'
 import toast from 'react-hot-toast'
-import { Loader2Icon } from 'lucide-react'
+import { CrosshairIcon, Loader2Icon, MapPinCheckIcon } from 'lucide-react'
 import type { Address, AddressInput } from '../types'
 import { ApiError, errorMessage } from '../services/api'
 import {
@@ -14,6 +14,12 @@ import {
     type AddressChange,
 } from '../services/addresses'
 import { BRAZILIAN_STATES, maskZip } from '../utils/address'
+import {
+    GEOLOCATION_SUPPORTED,
+    geolocationErrorMessage,
+    getCurrentPosition,
+    toGeoPoint,
+} from '../utils/geolocation'
 import Modal from './Modal'
 
 type FieldErrors = Partial<Record<keyof AddressInput, string>>
@@ -25,6 +31,7 @@ const FIELDS: (keyof AddressInput)[] = [
     'state',
     'zip',
     'isDefault',
+    'lat',
 ]
 
 const toForm = (address?: Address | null): AddressInput => ({
@@ -34,6 +41,8 @@ const toForm = (address?: Address | null): AddressInput => ({
     state: address?.state ?? '',
     zip: address ? maskZip(address.zip) : '',
     isDefault: address?.isDefault ?? false,
+    lat: address?.lat ?? null,
+    lng: address?.lng ?? null,
 })
 
 // as mesmas regras da API, para avisar antes de enviar
@@ -124,6 +133,10 @@ const AddressForm = ({
     const [form, setForm] = useState<AddressInput>(() => toForm(address))
     const [errors, setErrors] = useState<FieldErrors>({})
     const [saving, setSaving] = useState(false)
+    const [locating, setLocating] = useState(false)
+    // precisão do GPS (em metros) da localização marcada agora
+    const [accuracy, setAccuracy] = useState<number | null>(null)
+    const hasLocation = form.lat !== null && form.lng !== null
 
     // o padrão só deixa de ser padrão quando outro é marcado
     const defaultLocked = isFirst || Boolean(address?.isDefault)
@@ -139,6 +152,31 @@ const AddressForm = ({
         })
     }
 
+    // marca o destino no mapa da entrega com o GPS do aparelho
+    const markLocation = async () => {
+        setLocating(true)
+        try {
+            const position = await getCurrentPosition()
+            update(toGeoPoint(position))
+            setAccuracy(Math.round(position.coords.accuracy))
+        } catch (error) {
+            setErrors((prev) => ({
+                ...prev,
+                lat:
+                    error instanceof GeolocationPositionError
+                        ? geolocationErrorMessage(error)
+                        : 'Não foi possível descobrir sua localização agora.',
+            }))
+        } finally {
+            setLocating(false)
+        }
+    }
+
+    const clearLocation = () => {
+        update({ lat: null, lng: null })
+        setAccuracy(null)
+    }
+
     const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
         e.preventDefault()
         const found = validate(form)
@@ -152,6 +190,8 @@ const AddressForm = ({
             state: form.state,
             zip: form.zip.replace(/\D/g, ''),
             isDefault: form.isDefault || defaultLocked,
+            lat: form.lat,
+            lng: form.lng,
         }
         setSaving(true)
         try {
@@ -306,6 +346,68 @@ const AddressForm = ({
                             : 'Para trocar o padrão, marque outro endereço como padrão.'}
                     </p>
                 )}
+
+                <div className="border-app-border rounded-xl border p-3">
+                    <p className="text-app-green text-sm font-medium">
+                        Localização no mapa{' '}
+                        <span className="text-app-text-light font-normal">
+                            (opcional)
+                        </span>
+                    </p>
+                    {hasLocation ? (
+                        <div className="mt-2 flex items-center justify-between gap-3">
+                            <p className="flex items-center gap-1.5 text-sm text-green-700">
+                                <MapPinCheckIcon
+                                    aria-hidden="true"
+                                    className="size-4 shrink-0"
+                                />
+                                {accuracy === null
+                                    ? 'Localização marcada'
+                                    : `Localização marcada (precisão de ±${accuracy} m)`}
+                            </p>
+                            <button
+                                type="button"
+                                onClick={clearLocation}
+                                className="text-app-text-light hover:text-app-error text-xs underline"
+                            >
+                                Remover
+                            </button>
+                        </div>
+                    ) : (
+                        <>
+                            <p className="text-app-text-light mt-0.5 text-xs">
+                                {GEOLOCATION_SUPPORTED
+                                    ? 'Se você está neste endereço agora, marque pelo GPS do aparelho para o mapa da entrega mostrar o destino.'
+                                    : 'Este navegador não informa a localização.'}
+                            </p>
+                            {GEOLOCATION_SUPPORTED && (
+                                <button
+                                    type="button"
+                                    onClick={markLocation}
+                                    disabled={locating}
+                                    className="border-app-border hover:bg-app-cream text-app-green mt-2 flex items-center gap-2 rounded-xl border bg-white px-3 py-2 text-sm font-medium transition-colors disabled:cursor-wait disabled:opacity-60"
+                                >
+                                    {locating ? (
+                                        <Loader2Icon className="size-4 animate-spin" />
+                                    ) : (
+                                        <CrosshairIcon className="size-4" />
+                                    )}
+                                    {locating
+                                        ? 'Localizando...'
+                                        : 'Usar minha localização atual'}
+                                </button>
+                            )}
+                        </>
+                    )}
+                    {errors.lat && (
+                        <p
+                            role="alert"
+                            className="text-app-error mt-2 text-xs"
+                        >
+                            {errors.lat}
+                        </p>
+                    )}
+                </div>
 
                 <button
                     type="submit"

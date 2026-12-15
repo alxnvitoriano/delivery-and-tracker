@@ -50,7 +50,8 @@ export interface Address {
     // só os 8 dígitos; formatZip mostra 39800-000
     zip: string
     isDefault: boolean
-    // o front não geocodifica: ficam nulas
+    // marcadas pelo GPS do aparelho no formulário (opcional); sem elas, o mapa
+    // da entrega não mostra o destino
     lat: number | null
     lng: number | null
     createdAt: string
@@ -65,6 +66,18 @@ export interface AddressInput {
     state: string
     zip: string
     isDefault: boolean
+    // as duas juntas, ou null nas duas
+    lat: number | null
+    lng: number | null
+}
+
+export interface GeoPoint {
+    lat: number
+    lng: number
+}
+
+export interface PartnerLocation extends GeoPoint {
+    updatedAt: string
 }
 
 export type CheckoutStep = 'address' | 'payment' | 'review'
@@ -190,6 +203,8 @@ export interface Order {
     } | null
     // só para o cliente, enquanto o pedido não termina
     deliveryCode: string | null
+    // última posição do entregador, só enquanto o pedido sai para entrega
+    partnerLocation: PartnerLocation | null
     statusHistory: OrderEvent[]
     createdAt: string
     updatedAt: string

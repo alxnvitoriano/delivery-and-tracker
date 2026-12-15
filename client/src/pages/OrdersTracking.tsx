@@ -31,8 +31,10 @@ import {
 } from '../utils/orders'
 import { formatPrice } from '../utils/pricing'
 
-// a página confere o andamento sozinha enquanto o pedido não termina
+// a página confere o andamento sozinha enquanto o pedido não termina; em rota,
+// no mesmo ritmo em que o entregador envia a posição
 const REFRESH_MS = 30_000
+const ON_THE_WAY_REFRESH_MS = 15_000
 
 const paymentDetail = (order: Order) => {
     if (order.paidAt) return `Pago na entrega em ${formatDateTime(order.paidAt)}.`
@@ -59,11 +61,15 @@ const OrdersTracking = () => {
         // aba escondida: espera o cliente voltar para não gastar à toa
         if (document.visibilityState === 'visible') reload()
     })
+    const refreshMs =
+        order?.status === 'OUT_FOR_DELIVERY'
+            ? ON_THE_WAY_REFRESH_MS
+            : REFRESH_MS
     useEffect(() => {
         if (!active) return
-        const timer = setInterval(refresh, REFRESH_MS)
+        const timer = setInterval(refresh, refreshMs)
         return () => clearInterval(timer)
-    }, [active])
+    }, [active, refreshMs])
 
     const handleCancel = async (reason: string) => {
         if (!order) return
@@ -147,10 +153,7 @@ const OrdersTracking = () => {
                         {order.deliveryCode && (
                             <OrderOTP code={order.deliveryCode} />
                         )}
-                        <LiveMap
-                            order={order}
-                            liveLocation={null}
-                        />
+                        <LiveMap order={order} />
                         <OrderTimeLine order={order} />
 
                         {partner && (

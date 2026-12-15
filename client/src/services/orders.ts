@@ -1,4 +1,5 @@
 import type {
+    GeoPoint,
     Order,
     OrderStatus,
     Paginated,
@@ -127,3 +128,13 @@ export const releaseOrder = (id: string, reason: string) =>
             body: { reason: reason.trim() },
         })
     )
+
+// Posição atual do entregador, gravada nos pedidos que estão saindo para
+// entrega com ele. Devolve quantos receberam: 0 = nenhum em rota.
+export const shareMyLocation = async (point: GeoPoint) =>
+    (
+        await request<{ updated: number }>('/orders/deliveries/location', {
+            method: 'PUT',
+            body: point,
+        })
+    ).updated

@@ -47,7 +47,7 @@ export const errorMessage = (error: unknown, fallback = 'Algo deu errado. Tente 
 type Query = Record<string, string | number | boolean | undefined>
 
 export interface RequestOptions {
-    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
+    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
     body?: unknown
     query?: Query
     // rotas que não usam o access token (login, cadastro...): um 401 ali não renova a sessão

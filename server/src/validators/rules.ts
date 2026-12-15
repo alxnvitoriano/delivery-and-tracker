@@ -23,3 +23,7 @@ export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 
 // id de outro registro enviado no corpo (endereço, produto, entregador)
 export const ID_RULE: StringRule = { max: 36, pattern: UUID_PATTERN, patternMessage: 'Identificador inválido.' }
+
+// coordenadas em graus decimais (endereço e posição do entregador)
+export const LATITUDE_RANGE = { min: -90, max: 90 }
+export const LONGITUDE_RANGE = { min: -180, max: 180 }

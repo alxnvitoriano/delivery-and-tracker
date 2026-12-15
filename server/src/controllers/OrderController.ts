@@ -11,6 +11,7 @@ import {
     validateCreateOrder,
     validateDeliver,
     validateDeliveryListQuery,
+    validateLocation,
     validateOrderId,
     validateOrderListQuery,
     validateQuote,
@@ -50,6 +51,13 @@ export class OrderController {
         const viewer = getAuthUser(req)
         const page = await this.orderService.listDeliveries(viewer.id, validateDeliveryListQuery(req.query))
         sendSuccess(res, 200, toPublicPage(page, viewer))
+    }
+
+    // PUT /api/orders/deliveries/location { lat, lng } (ENTREGADOR): a posição
+    // vai para os pedidos que estão saindo para entrega com ele
+    updateLocation = async (req: Request, res: Response): Promise<void> => {
+        const updated = await this.orderService.updateLocation(getAuthUser(req), validateLocation(req.body))
+        sendSuccess(res, 200, { updated })
     }
 
     // GET /api/orders?status=&page=&limit= (ADMIN)

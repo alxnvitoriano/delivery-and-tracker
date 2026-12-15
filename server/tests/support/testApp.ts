@@ -130,6 +130,7 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
         registerMax: 1000,
         passwordResetMax: 1000,
         sessionMax: 1000,
+        locationPerMinute: 1000,
         ...overrides.rateLimit,
     },
     orders: {
