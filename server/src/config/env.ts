@@ -28,6 +28,16 @@ export interface CookieConfig {
     sameSite: SameSiteOption
 }
 
+// Regras dos pedidos. Valores em centavos.
+export interface OrdersConfig {
+    deliveryFeeCents: number
+    // frete grátis quando o subtotal passa deste valor
+    freeDeliveryAboveCents: number
+    // código de entrega: tentativas erradas seguidas até o bloqueio, e quanto ele dura
+    deliveryCodeMaxAttempts: number
+    deliveryCodeLockMs: number
+}
+
 export interface AppConfig {
     nodeEnv: NodeEnv
     port: number
@@ -37,6 +47,7 @@ export interface AppConfig {
     cookie: CookieConfig
     auth: AuthConfig
     rateLimit: RateLimitConfig
+    orders: OrdersConfig
 }
 
 const MINUTE_MS = 60_000
@@ -96,6 +107,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             passwordResetMax: 5,
             sessionMax: 60,
         },
+        orders: {
+            deliveryFeeCents: parseMoney(env.DELIVERY_FEE, 499, 'DELIVERY_FEE', errors),
+            freeDeliveryAboveCents: parseMoney(env.FREE_DELIVERY_ABOVE, 6000, 'FREE_DELIVERY_ABOVE', errors),
+            deliveryCodeMaxAttempts: 5,
+            deliveryCodeLockMs: 15 * MINUTE_MS,
+        },
     }
 
     if (errors.length > 0) {
@@ -140,6 +157,16 @@ function parseInteger(
         return fallback
     }
     return parsed
+}
+
+// Valor em reais ("4.99"); devolve centavos
+function parseMoney(value: string | undefined, fallbackCents: number, name: string, errors: string[]): number {
+    if (value === undefined || value === '') return fallbackCents
+    if (!/^\d{1,6}(\.\d{1,2})?$/.test(value)) {
+        errors.push(`${name} deve ser um valor em reais, como 4.99`)
+        return fallbackCents
+    }
+    return Math.round(Number(value) * 100)
 }
 
 function parseList(value: string | undefined): string[] {

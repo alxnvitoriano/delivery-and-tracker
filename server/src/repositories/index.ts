@@ -1,4 +1,6 @@
 import type { PrismaClient } from '../generated/prisma/client.js'
+import { PrismaAddressRepository, type AddressRepository } from './AddressRepository.js'
+import { PrismaOrderRepository, type OrderRepository } from './OrderRepository.js'
 import { PrismaPasswordResetTokenRepository, type PasswordResetTokenRepository } from './PasswordResetTokenRepository.js'
 import { PrismaProductRepository, type ProductRepository } from './ProductRepository.js'
 import { PrismaRefreshTokenRepository, type RefreshTokenRepository } from './RefreshTokenRepository.js'
@@ -9,6 +11,8 @@ export interface Repositories {
     refreshTokens: RefreshTokenRepository
     passwordResetTokens: PasswordResetTokenRepository
     products: ProductRepository
+    addresses: AddressRepository
+    orders: OrderRepository
 }
 
 export const createPrismaRepositories = (prisma: PrismaClient): Repositories => ({
@@ -16,4 +20,6 @@ export const createPrismaRepositories = (prisma: PrismaClient): Repositories => 
     refreshTokens: new PrismaRefreshTokenRepository(prisma),
     passwordResetTokens: new PrismaPasswordResetTokenRepository(prisma),
     products: new PrismaProductRepository(prisma),
+    addresses: new PrismaAddressRepository(prisma),
+    orders: new PrismaOrderRepository(prisma),
 })

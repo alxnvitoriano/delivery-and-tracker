@@ -2,18 +2,24 @@ import cookieParser from 'cookie-parser'
 import cors from 'cors'
 import express, { type Express } from 'express'
 import type { AppConfig } from './config/env.js'
+import { AddressController } from './controllers/AddressController.js'
 import { AuthController } from './controllers/AuthController.js'
+import { OrderController } from './controllers/OrderController.js'
 import { ProductController } from './controllers/ProductController.js'
 import { UserController } from './controllers/UserController.js'
 import { createAuthenticate } from './middlewares/authenticate.js'
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
 import { createAuthRateLimiters } from './middlewares/rateLimiter.js'
 import type { Repositories } from './repositories/index.js'
+import { createAddressRouter } from './routes/address.routes.js'
 import { createAuthRouter } from './routes/auth.routes.js'
+import { createOrderRouter } from './routes/order.routes.js'
 import { createProductRouter } from './routes/product.routes.js'
 import { createUserRouter } from './routes/user.routes.js'
+import { AddressService } from './services/AddressService.js'
 import { AuthService } from './services/AuthService.js'
 import type { MailService } from './services/MailService.js'
+import { OrderService } from './services/OrderService.js'
 import { ProductService } from './services/ProductService.js'
 import { TokenService } from './services/TokenService.js'
 import { UserService } from './services/UserService.js'
@@ -74,6 +80,19 @@ export function createApp({ config, repositories, mailService, clock = systemClo
         '/api/products',
         createProductRouter({ controller: new ProductController(new ProductService(repositories.products)), authenticate })
     )
+    app.use(
+        '/api/addresses',
+        createAddressRouter({ controller: new AddressController(new AddressService(repositories.addresses)), authenticate })
+    )
+    const orderService = new OrderService({
+        orders: repositories.orders,
+        products: repositories.products,
+        addresses: repositories.addresses,
+        users: repositories.users,
+        config: config.orders,
+        clock,
+    })
+    app.use('/api/orders', createOrderRouter({ controller: new OrderController(orderService), authenticate }))
 
     app.use(notFoundHandler)
     app.use(errorHandler)

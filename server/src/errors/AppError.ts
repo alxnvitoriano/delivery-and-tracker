@@ -14,6 +14,11 @@ export const ErrorCode = {
     RESET_TOKEN_EXPIRED: 'RESET_TOKEN_EXPIRED',
     RESET_TOKEN_USED: 'RESET_TOKEN_USED',
     NOT_FOUND: 'NOT_FOUND',
+    ITEMS_UNAVAILABLE: 'ITEMS_UNAVAILABLE',
+    PRICE_CHANGED: 'PRICE_CHANGED',
+    ORDER_STATUS_CONFLICT: 'ORDER_STATUS_CONFLICT',
+    DELIVERY_CODE_INVALID: 'DELIVERY_CODE_INVALID',
+    DELIVERY_CODE_LOCKED: 'DELIVERY_CODE_LOCKED',
     PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
     RATE_LIMITED: 'RATE_LIMITED',
     INTERNAL_ERROR: 'INTERNAL_ERROR',
@@ -69,10 +74,33 @@ export const Errors = {
     resetTokenUsed: () =>
         new AppError(400, ErrorCode.RESET_TOKEN_USED, 'Este link de redefinição de senha já foi utilizado.'),
     notFound: (message: string) => new AppError(404, ErrorCode.NOT_FOUND, message),
+    // details: id do produto -> o que mudou ("Produto esgotado.")
+    itemsUnavailable: (details: ErrorDetails) =>
+        new AppError(409, ErrorCode.ITEMS_UNAVAILABLE, 'Alguns itens do carrinho mudaram. Revise o pedido.', details),
+    priceChanged: () =>
+        new AppError(409, ErrorCode.PRICE_CHANGED, 'Os preços mudaram desde a revisão. Confira o novo total.'),
+    orderStatusConflict: (message = 'O pedido mudou de etapa. Atualize a página.') =>
+        new AppError(409, ErrorCode.ORDER_STATUS_CONFLICT, message),
+    deliveryCodeInvalid: () => new AppError(400, ErrorCode.DELIVERY_CODE_INVALID, 'Código de entrega incorreto.'),
+    deliveryCodeLocked: () =>
+        new AppError(
+            429,
+            ErrorCode.DELIVERY_CODE_LOCKED,
+            'Muitas tentativas com o código errado. Tente de novo em alguns minutos.'
+        ),
     payloadTooLarge: () => new AppError(413, ErrorCode.PAYLOAD_TOO_LARGE, 'Requisição muito grande.'),
     rateLimited: () =>
         new AppError(429, ErrorCode.RATE_LIMITED, 'Muitas requisições. Tente novamente mais tarde.'),
     internal: () => new AppError(500, ErrorCode.INTERNAL_ERROR, 'Erro interno do servidor.'),
+}
+
+// Lançado pelo repositório de pedidos quando um produto mudou entre a cotação
+// e a gravação (preço, estoque ou visibilidade): nada é gravado.
+export class OrderItemChangedError extends Error {
+    constructor(readonly productId: string) {
+        super(`O produto ${productId} mudou durante a criação do pedido`)
+        this.name = 'OrderItemChangedError'
+    }
 }
 
 // Lançado pelos repositórios quando o banco recusa um e-mail repetido

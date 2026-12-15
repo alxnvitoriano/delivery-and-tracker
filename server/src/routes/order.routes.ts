@@ -1,0 +1,44 @@
+import { Router, type RequestHandler } from 'express'
+import type { OrderController } from '../controllers/OrderController.js'
+import { UserRole } from '../enums/UserRole.js'
+import { authorize } from '../middlewares/authorize.js'
+
+interface OrderRouterDeps {
+    controller: OrderController
+    authenticate: RequestHandler
+}
+
+// Montado em /api/orders. Todas as rotas exigem login. O papel de cada uma
+// fica declarado aqui; se o pedido é da pessoa (dono ou entregador dele) é
+// conferido no OrderService.
+export const createOrderRouter = ({ controller, authenticate }: OrderRouterDeps): Router => {
+    const router = Router()
+    router.use(authenticate)
+
+    const customer = authorize(UserRole.CLIENTE)
+    const admin = authorize(UserRole.ADMIN)
+    const partner = authorize(UserRole.ENTREGADOR)
+
+    // cliente
+    router.post('/quote', customer, controller.quote)
+    router.post('/', customer, controller.create)
+    router.get('/mine', customer, controller.listMine)
+
+    // listas da loja e do entregador
+    router.get('/deliveries', partner, controller.listDeliveries)
+    router.get('/', admin, controller.list)
+
+    // um pedido: dono, ADMIN ou o entregador do pedido
+    router.get('/:id', controller.getById)
+
+    // etapas
+    router.post('/:id/confirm', admin, controller.confirm)
+    router.post('/:id/assign', admin, controller.assign)
+    router.post('/:id/cancel', authorize(UserRole.CLIENTE, UserRole.ADMIN), controller.cancel)
+    router.post('/:id/pack', partner, controller.pack)
+    router.post('/:id/dispatch', partner, controller.dispatch)
+    router.post('/:id/deliver', partner, controller.deliver)
+    router.post('/:id/release', partner, controller.release)
+
+    return router
+}

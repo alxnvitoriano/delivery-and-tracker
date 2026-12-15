@@ -1,8 +1,28 @@
 import { randomUUID } from 'node:crypto'
-import type { UserRole } from '../../src/enums/UserRole.js'
-import { DuplicateEmailError } from '../../src/errors/AppError.js'
-import type { DeliveryPartner, PasswordResetToken, Product, RefreshToken, User } from '../../src/generated/prisma/client.js'
+import { OrderStatus, PaymentMethod } from '../../src/enums/OrderStatus.js'
+import { UserRole } from '../../src/enums/UserRole.js'
+import { DuplicateEmailError, OrderItemChangedError } from '../../src/errors/AppError.js'
+import type {
+    Address,
+    DeliveryPartner,
+    Order,
+    OrderItem,
+    OrderStatusEvent,
+    PasswordResetToken,
+    Product,
+    RefreshToken,
+    User,
+} from '../../src/generated/prisma/client.js'
+import type { AddressData, AddressRepository, AddressUpdate } from '../../src/repositories/AddressRepository.js'
 import type { Repositories } from '../../src/repositories/index.js'
+import type {
+    NewOrderData,
+    NewOrderItem,
+    OrderDetails,
+    OrderListFilter,
+    OrderRepository,
+    StatusChange,
+} from '../../src/repositories/OrderRepository.js'
 import type {
     NewPasswordResetToken,
     PasswordResetTokenRepository,
@@ -131,6 +151,17 @@ export class InMemoryUserRepository implements UserRepository {
         this.update(id, { role })
     }
 
+    // Para o repositório de pedidos em memória, que junta cliente e entregador
+    // ao pedido (no banco, um join)
+    snapshot(id: string): User {
+        return { ...this.get(id) }
+    }
+
+    partnerByProfileId(profileId: string): { profile: DeliveryPartner; user: User } | null {
+        const profile = [...this.profiles.values()].find((candidate) => candidate.id === profileId)
+        return profile ? { profile: { ...profile }, user: { ...this.get(profile.userId) } } : null
+    }
+
     private get(id: string): User {
         const user = this.users.get(id)
         if (!user) throw new Error(`Usuário ${id} não existe`)
@@ -243,6 +274,13 @@ export class InMemoryProductRepository implements ProductRepository {
         return product ? { ...product } : null
     }
 
+    async findManyByIds(ids: string[]) {
+        return ids.flatMap((id) => {
+            const product = this.products.get(id)
+            return product ? [{ ...product }] : []
+        })
+    }
+
     async list({ sort, skip, take, ...filter }: ProductListFilter) {
         const matches = [...this.products.values()]
             .filter((product) => matchesFilter(product, filter))
@@ -269,6 +307,255 @@ export class InMemoryProductRepository implements ProductRepository {
         if (!current) throw new Error(`Produto ${id} não existe`)
         this.products.set(id, { ...current, ...changes })
     }
+
+    // para o repositório de pedidos: baixa (negativo) ou devolve estoque
+    adjustStock(id: string, delta: number): void {
+        const current = this.products.get(id)
+        if (!current) throw new Error(`Produto ${id} não existe`)
+        const product: Product = { ...current, stock: current.stock + delta, updatedAt: new Date() }
+        assertProductChecks(product)
+        this.products.set(id, product)
+    }
+}
+
+export class InMemoryAddressRepository implements AddressRepository {
+    private readonly addresses = new Map<string, Address>()
+    private lastCreatedAt = 0
+
+    async listByUser(userId: string) {
+        return this.ofUser(userId).sort(byAddressListOrder)
+    }
+
+    async findOwned(id: string, userId: string) {
+        const address = this.addresses.get(id)
+        return address && address.userId === userId ? { ...address } : null
+    }
+
+    async create(userId: string, data: AddressData, { isDefault, limit }: { isDefault: boolean; limit: number }) {
+        const owned = this.ofUser(userId)
+        if (owned.length >= limit) return null
+
+        const makeDefault = isDefault || owned.length === 0
+        if (makeDefault) this.clearDefault(userId)
+        // datas sempre crescentes: "o mais recente" fica previsível nos testes
+        this.lastCreatedAt = Math.max(Date.now(), this.lastCreatedAt + 1)
+        const now = new Date(this.lastCreatedAt)
+        const address: Address = { id: randomUUID(), userId, ...data, isDefault: makeDefault, createdAt: now, updatedAt: now }
+        assertAddressChecks(address)
+        this.addresses.set(address.id, address)
+        return { ...address }
+    }
+
+    async update(id: string, userId: string, data: AddressUpdate, makeDefault: boolean) {
+        const current = this.addresses.get(id)
+        if (!current || current.userId !== userId) return null
+
+        if (makeDefault && !current.isDefault) this.clearDefault(userId)
+        const address: Address = {
+            ...current,
+            ...definedOnly(data),
+            isDefault: makeDefault || current.isDefault,
+            updatedAt: new Date(),
+        }
+        assertAddressChecks(address)
+        this.addresses.set(id, address)
+        return { ...address }
+    }
+
+    async delete(id: string, userId: string) {
+        const current = this.addresses.get(id)
+        if (!current || current.userId !== userId) return false
+
+        this.addresses.delete(id)
+        if (current.isDefault) {
+            const [next] = this.ofUser(userId).sort(byAddressListOrder)
+            if (next) this.addresses.set(next.id, { ...next, isDefault: true })
+        }
+        return true
+    }
+
+    private ofUser(userId: string): Address[] {
+        return [...this.addresses.values()].filter((address) => address.userId === userId).map((address) => ({ ...address }))
+    }
+
+    private clearDefault(userId: string): void {
+        for (const address of this.addresses.values()) {
+            if (address.userId === userId && address.isDefault) this.addresses.set(address.id, { ...address, isDefault: false })
+        }
+    }
+}
+
+const byAddressListOrder = (a: Address, b: Address): number =>
+    Number(b.isDefault) - Number(a.isDefault) || b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : 1)
+
+// mesmos CHECKs da migration 20261214160000_addresses_orders
+function assertAddressChecks(address: Address): void {
+    if (!/^[A-Z]{2}$/.test(address.state)) throw new Error('CHECK Address_state_uf')
+    if (!/^\d{8}$/.test(address.zip)) throw new Error('CHECK Address_zip_digits')
+    if ((address.lat === null) !== (address.lng === null)) throw new Error('CHECK Address_coordinates_valid')
+}
+
+export class InMemoryOrderRepository implements OrderRepository {
+    private readonly orders = new Map<string, Order>()
+    private readonly items: OrderItem[] = []
+    private readonly events: OrderStatusEvent[] = []
+    private lastItemId = 0
+    private lastEventId = 0
+    private lastCreatedAt = 0
+    private beforeCreate: (() => Promise<void>) | undefined
+
+    constructor(
+        private readonly users: InMemoryUserRepository,
+        private readonly products: InMemoryProductRepository
+    ) {}
+
+    // Para testes: roda uma vez, entre a cotação e a gravação do próximo pedido.
+    // Simula outra requisição mexendo num produto nesse intervalo.
+    beforeNextCreate(hook: () => Promise<void>): void {
+        this.beforeCreate = hook
+    }
+
+    async create({ userId, shipping, items, ...data }: NewOrderData) {
+        const hook = this.beforeCreate
+        this.beforeCreate = undefined
+        if (hook) await hook()
+
+        // como na transação: confere todos os itens antes de baixar qualquer estoque
+        for (const item of items) {
+            const product = await this.products.findById(item.productId)
+            if (!product || !product.isActive || product.priceCents !== item.priceCents || product.stock < item.quantity) {
+                throw new OrderItemChangedError(item.productId)
+            }
+        }
+        for (const item of items) this.products.adjustStock(item.productId, -item.quantity)
+
+        this.lastCreatedAt = Math.max(Date.now(), this.lastCreatedAt + 1)
+        const now = new Date(this.lastCreatedAt)
+        const order: Order = {
+            id: randomUUID(),
+            userId,
+            status: OrderStatus.PENDING,
+            ...data,
+            paidAt: null,
+            shippingLabel: shipping.label,
+            shippingAddress: shipping.address,
+            shippingCity: shipping.city,
+            shippingState: shipping.state,
+            shippingZip: shipping.zip,
+            shippingLat: shipping.lat,
+            shippingLng: shipping.lng,
+            deliveryPartnerId: null,
+            deliveryCodeAttempts: 0,
+            deliveryCodeLockedUntil: null,
+            createdAt: now,
+            updatedAt: now,
+        }
+        assertOrderChecks(order)
+        this.orders.set(order.id, order)
+        for (const item of items) {
+            assertOrderItemChecks(item)
+            this.items.push({ id: ++this.lastItemId, orderId: order.id, ...item })
+        }
+        this.addEvent(order.id, OrderStatus.PENDING, UserRole.CLIENTE, '')
+        return this.details(order)
+    }
+
+    async findById(id: string) {
+        const order = this.orders.get(id)
+        return order ? this.details(order) : null
+    }
+
+    async list({ userId, partnerUserId, statuses, skip, take }: OrderListFilter) {
+        const matches = [...this.orders.values()]
+            .filter((order) => userId === undefined || order.userId === userId)
+            .filter((order) => statuses === undefined || statuses.includes(order.status))
+            .filter((order) => partnerUserId === undefined || this.partnerUserIdOf(order) === partnerUserId)
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : 1))
+        return { items: matches.slice(skip, skip + take).map((order) => this.details(order)), total: matches.length }
+    }
+
+    async changeStatus(change: StatusChange) {
+        const current = this.orders.get(change.orderId)
+        if (!current || !change.from.includes(current.status) || current.deliveryPartnerId !== change.expectedPartnerId) {
+            return null
+        }
+
+        const order: Order = {
+            ...current,
+            status: change.to,
+            deliveryPartnerId: change.deliveryPartnerId === undefined ? current.deliveryPartnerId : change.deliveryPartnerId,
+            paidAt: change.paidAt ?? current.paidAt,
+            updatedAt: new Date(),
+        }
+        assertOrderChecks(order)
+        this.orders.set(order.id, order)
+        if (change.restoreStock) {
+            for (const item of this.items) {
+                if (item.orderId === order.id && item.productId) this.products.adjustStock(item.productId, item.quantity)
+            }
+        }
+        this.addEvent(order.id, change.to, change.actorRole, change.note)
+        return this.details(order)
+    }
+
+    async registerFailedCodeAttempt(id: string, maxAttempts: number, lockedUntil: Date) {
+        const order = this.orders.get(id)
+        if (!order) throw new Error(`Pedido ${id} não existe`)
+        const attempts = order.deliveryCodeAttempts + 1
+        const locked = attempts >= maxAttempts
+        this.orders.set(id, {
+            ...order,
+            deliveryCodeAttempts: locked ? 0 : attempts,
+            deliveryCodeLockedUntil: locked ? lockedUntil : order.deliveryCodeLockedUntil,
+        })
+        return locked
+    }
+
+    private addEvent(orderId: string, status: OrderStatus, actorRole: UserRole, note: string): void {
+        this.events.push({ id: ++this.lastEventId, orderId, status, actorRole, note, createdAt: new Date() })
+    }
+
+    private partnerUserIdOf(order: Order): string | undefined {
+        if (!order.deliveryPartnerId) return undefined
+        return this.users.partnerByProfileId(order.deliveryPartnerId)?.user.id
+    }
+
+    private details(order: Order): OrderDetails {
+        const customer = this.users.snapshot(order.userId)
+        const partner = order.deliveryPartnerId ? this.users.partnerByProfileId(order.deliveryPartnerId) : null
+        return {
+            ...order,
+            items: this.items.filter((item) => item.orderId === order.id).map((item) => ({ ...item })),
+            statusHistory: this.events.filter((event) => event.orderId === order.id).map((event) => ({ ...event })),
+            user: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone },
+            deliveryPartner: partner
+                ? {
+                      vehicleType: partner.profile.vehicleType,
+                      user: { id: partner.user.id, name: partner.user.name, phone: partner.user.phone },
+                  }
+                : null,
+        }
+    }
+}
+
+// mesmos CHECKs da migration 20261214160000_addresses_orders
+function assertOrderChecks(order: Order): void {
+    if (order.subtotalCents <= 0) throw new Error('CHECK Order_subtotalCents_positive')
+    if (order.deliveryFeeCents < 0) throw new Error('CHECK Order_deliveryFeeCents_not_negative')
+    if (order.totalCents !== order.subtotalCents + order.deliveryFeeCents) throw new Error('CHECK Order_total_matches')
+    if (
+        order.changeForCents !== null &&
+        (order.paymentMethod !== PaymentMethod.CASH || order.changeForCents <= order.totalCents)
+    ) {
+        throw new Error('CHECK Order_changeFor_cash_above_total')
+    }
+    if (!/^\d{6}$/.test(order.deliveryCode)) throw new Error('CHECK Order_deliveryCode_digits')
+    if ((order.status === OrderStatus.DELIVERED) !== (order.paidAt !== null)) throw new Error('CHECK Order_paid_when_delivered')
+}
+
+function assertOrderItemChecks(item: NewOrderItem): void {
+    if (item.priceCents <= 0) throw new Error('CHECK OrderItem_priceCents_positive')
+    if (item.quantity <= 0) throw new Error('CHECK OrderItem_quantity_positive')
 }
 
 // mesmos CHECKs da migration 20261214130000_product_catalog
@@ -309,14 +596,22 @@ export interface InMemoryRepositories extends Repositories {
     refreshTokens: InMemoryRefreshTokenRepository
     passwordResetTokens: InMemoryPasswordResetTokenRepository
     products: InMemoryProductRepository
+    addresses: InMemoryAddressRepository
+    orders: InMemoryOrderRepository
 }
 
-export const createInMemoryRepositories = (): InMemoryRepositories => ({
-    users: new InMemoryUserRepository(),
-    refreshTokens: new InMemoryRefreshTokenRepository(),
-    passwordResetTokens: new InMemoryPasswordResetTokenRepository(),
-    products: new InMemoryProductRepository(),
-})
+export const createInMemoryRepositories = (): InMemoryRepositories => {
+    const users = new InMemoryUserRepository()
+    const products = new InMemoryProductRepository()
+    return {
+        users,
+        refreshTokens: new InMemoryRefreshTokenRepository(),
+        passwordResetTokens: new InMemoryPasswordResetTokenRepository(),
+        products,
+        addresses: new InMemoryAddressRepository(),
+        orders: new InMemoryOrderRepository(users, products),
+    }
+}
 
 function definedOnly<T extends object>(value: T): Partial<T> {
     return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as Partial<T>

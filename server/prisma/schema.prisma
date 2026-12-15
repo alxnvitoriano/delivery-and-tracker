@@ -72,20 +72,28 @@ model PasswordResetToken {
   @@index([userId])
 }
 
+// Endereços salvos do cliente. Quem tem endereço tem sempre um, e só um,
+// marcado como padrão (mantido pela API). O pedido copia o endereço, então
+// editar ou apagar um endereço não muda pedidos antigos.
+// A migration também cria CHECKs: UF com 2 letras, CEP com 8 dígitos e
+// coordenadas válidas, informadas juntas ou nenhuma.
 model Address {
   id        String   @id @default(uuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  label     String
-  address   String
+  label     String // "Casa", "Trabalho"
+  address   String // rua, número, complemento e bairro
   city      String
-  state     String
-  zip       String
+  state     String // UF em maiúsculas
+  zip       String // CEP só com os dígitos
   isDefault Boolean  @default(false)
-  lat       Float
-  lng       Float
+  // opcionais: o front ainda não tem geolocalização
+  lat       Float?
+  lng       Float?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 // Catálogo da loja. Valores em centavos (Int), porque Float acumula erro de
@@ -110,34 +118,111 @@ model Product {
   reviewCount        Int      @default(0)
   // nome e descrição em minúsculas e sem acentos, mantido pela API para a busca
   searchText         String   @default("")
+  orderItems         OrderItem[]
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   @@index([isActive, category])
 }
 
-model Order {
-  id              String @id @default(uuid())
-  userId          String
-  user            User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items           Json
-  shippingAddress Json
-  paymentMethod   String @default("card")
-  subtotal        Float
-  deliveryFee     Float? @default(0)
-  tax             Float? @default(0)
-  total           Float
-  status          String @default("Placed")
-  statusHistory   Json
+// Etapas do pedido, na ordem. Cancelado pode vir de qualquer etapa antes de
+// Entregue; as transições permitidas a cada papel ficam no OrderService.
+enum OrderStatus {
+  PENDING // aguardando a loja confirmar
+  CONFIRMED
+  ASSIGNED // com um entregador
+  PACKED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
 
-  deliveryPartnerId String?
-  deliveryPartner   DeliveryPartner? @relation(fields: [deliveryPartnerId], references: [id], onDelete: SetNull)
-  deliveryOtp       String?          @default("")
-  liveLocation      Json?
-  isPaid            Boolean?         @default(false)
+// Só pagamento na entrega, por enquanto: Pix e cartão online esperam um gateway.
+enum PaymentMethod {
+  CASH
+  CARD_ON_DELIVERY
+}
+
+// Pedido. Preços, itens e endereço são copiados na compra: mudar o produto ou
+// apagar o endereço depois não altera o pedido. Valores em centavos.
+// A migration também cria CHECKs: total = subtotal + entrega, troco só em
+// dinheiro e acima do total, e código de entrega com 6 dígitos.
+model Order {
+  id     String @id @default(uuid())
+  userId String
+  // pedidos são registro de venda: um usuário com pedidos não pode ser apagado
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  status           OrderStatus   @default(PENDING)
+  paymentMethod    PaymentMethod
+  // "troco para": quanto o cliente vai entregar em dinheiro
+  changeForCents   Int?
+  subtotalCents    Int
+  deliveryFeeCents Int
+  totalCents       Int
+  // pagamento na entrega: preenchido quando o pedido é entregue
+  paidAt           DateTime?
+
+  // endereço de entrega, copiado do cadastro do cliente
+  shippingLabel   String
+  shippingAddress String
+  shippingCity    String
+  shippingState   String
+  shippingZip     String
+  shippingLat     Float?
+  shippingLng     Float?
+
+  deliveryPartnerId       String?
+  deliveryPartner         DeliveryPartner? @relation(fields: [deliveryPartnerId], references: [id], onDelete: SetNull)
+  // o cliente informa ao entregador, que digita para concluir a entrega
+  deliveryCode            String
+  // tentativas erradas seguidas; ao chegar no limite, o código fica bloqueado
+  deliveryCodeAttempts    Int              @default(0)
+  deliveryCodeLockedUntil DateTime?
+
+  items         OrderItem[]
+  statusHistory OrderStatusEvent[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([deliveryPartnerId, status])
+}
+
+// Item do pedido, com nome, foto e preço do momento da compra.
+// O id sequencial guarda a ordem do carrinho.
+model OrderItem {
+  id         Int      @id @default(autoincrement())
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // nulo se o produto deixar de existir; o item continua no pedido
+  productId  String?
+  product    Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  name       String
+  image      String
+  unit       String
+  priceCents Int
+  quantity   Int
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+// Linha do tempo do pedido: uma linha por mudança de etapa.
+model OrderStatusEvent {
+  id        Int         @id @default(autoincrement())
+  orderId   String
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    OrderStatus
+  // papel de quem fez a mudança: cliente, loja (ADMIN) ou entregador
+  actorRole UserRole
+  // motivo do cancelamento ou da devolução, entregador atribuído etc.
+  note      String      @default("")
+  createdAt DateTime    @default(now())
+
+  @@index([orderId])
 }
 
 // Perfil operacional do entregador. Login, contato e status ficam no User.

@@ -132,6 +132,12 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
         sessionMax: 1000,
         ...overrides.rateLimit,
     },
+    orders: {
+        deliveryFeeCents: 499,
+        freeDeliveryAboveCents: 6000,
+        deliveryCodeMaxAttempts: 5,
+        deliveryCodeLockMs: 15 * MINUTE_MS,
+    },
 })
 
 export interface SeedOptions {

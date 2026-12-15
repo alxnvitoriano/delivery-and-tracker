@@ -20,3 +20,6 @@ export const AVATAR_RULE = IMAGE_URL_RULE
 
 // uuid gerado pelo Prisma (@default(uuid()))
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// id de outro registro enviado no corpo (endereço, produto, entregador)
+export const ID_RULE: StringRule = { max: 36, pattern: UUID_PATTERN, patternMessage: 'Identificador inválido.' }
