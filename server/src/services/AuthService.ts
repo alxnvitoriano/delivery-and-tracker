@@ -8,7 +8,12 @@ import type { UserWithProfile } from '../types/auth.js'
 import type { Clock } from '../utils/clock.js'
 import { hashPassword, verifyPassword } from '../utils/password.js'
 import { generateOpaqueToken, hashToken } from '../utils/token.js'
-import type { LoginInput, NewAccountInput, ResetPasswordInput } from '../validators/auth.validator.js'
+import type {
+    ChangePasswordInput,
+    LoginInput,
+    NewAccountInput,
+    ResetPasswordInput,
+} from '../validators/auth.validator.js'
 import type { MailService } from './MailService.js'
 import type { TokenService } from './TokenService.js'
 import type { UserService } from './UserService.js'
@@ -165,6 +170,28 @@ export class AuthService {
         // a senha mudou: nenhuma sessão ou link antigo continua valendo
         await passwordResetTokens.invalidateAllForUser(user.id, now)
         await refreshTokens.revokeAllForUser(user.id, now)
+    }
+
+    // Troca de senha com a sessão aberta. Todas as sessões são encerradas
+    // (inclusive as de outros aparelhos) e este aparelho recebe uma nova.
+    // Senha atual errada é 400, não 401: um 401 faria o front renovar a sessão.
+    // Ela não conta para o bloqueio da conta (quem tem a sessão poderia bloquear
+    // o dono); o limite por usuário da rota segura as tentativas.
+    async changePassword(userId: string, { currentPassword, newPassword }: ChangePasswordInput): Promise<AuthSession> {
+        const { users, passwordResetTokens, refreshTokens, auth } = this.deps
+        const user = await users.findById(userId)
+        if (!user) throw Errors.unauthenticated()
+        if (!user.isActive) throw Errors.userInactive()
+
+        if (!(await verifyPassword(currentPassword, user.password))) {
+            throw Errors.validation({ currentPassword: 'Senha atual incorreta.' })
+        }
+
+        const now = this.deps.clock()
+        await users.updatePassword(user.id, await hashPassword(newPassword, auth.bcryptRounds))
+        await passwordResetTokens.invalidateAllForUser(user.id, now)
+        await refreshTokens.revokeAllForUser(user.id, now)
+        return this.startSession(await this.deps.userService.getById(user.id))
     }
 
     private async registerFailedLogin(userId: string, now: Date): Promise<void> {

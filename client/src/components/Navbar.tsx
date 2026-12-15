@@ -10,6 +10,7 @@ import {
   ShieldIcon,
   ShoppingCartIcon,
   UserIcon,
+  UserRoundCogIcon,
   XIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -154,6 +155,12 @@ const Navbar = () => {
                         <Link to="/login" className="dropdown-link">
                           <UserIcon size={16} />
                           Entrar
+                        </Link>
+                      )}
+                      {user && (
+                        <Link to="/account" className="dropdown-link">
+                          <UserRoundCogIcon size={16} />
+                          Minha conta
                         </Link>
                       )}
                       {user?.role === "CLIENTE" && (

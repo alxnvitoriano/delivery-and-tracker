@@ -22,6 +22,8 @@ export interface AuthRateLimiters {
     register: RateLimitRequestHandler
     passwordReset: RateLimitRequestHandler
     session: RateLimitRequestHandler
+    // por usuário: a rota exige login; só as tentativas que falharam contam
+    passwordChange: RateLimitRequestHandler
 }
 
 // Limites por IP nas rotas de autenticação. O armazenamento é em memória:
@@ -43,5 +45,15 @@ export const createAuthRateLimiters = (config: RateLimitConfig): AuthRateLimiter
         register: build(config.registerMax),
         passwordReset: build(config.passwordResetMax),
         session: build(config.sessionMax),
+        // usa o mesmo teto da recuperação de senha, mas contado por usuário
+        passwordChange: rateLimit({
+            windowMs: config.windowMs,
+            limit: config.passwordResetMax,
+            skipSuccessfulRequests: true,
+            keyGenerator: (req) => getAuthUser(req).id,
+            standardHeaders: 'draft-8',
+            legacyHeaders: false,
+            handler: (_req, _res, next) => next(Errors.rateLimited()),
+        }),
     }
 }

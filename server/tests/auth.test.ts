@@ -410,3 +410,113 @@ describe('recuperação de senha: /api/auth/forgot-password e /reset-password', 
         expectSuccess(await login('cliente@teste.com', 'NovaSenha456'), 200)
     })
 })
+
+describe('troca de senha logado: POST /api/auth/change-password', () => {
+    const change = (token: string | undefined, body: unknown, target: TestContext = ctx) =>
+        target.request('POST', '/api/auth/change-password', { token, body })
+
+    it('troca a senha, abre uma sessão nova neste aparelho e encerra as outras', async () => {
+        const here = await ctx.loginAs(UserRole.CLIENTE, { email: 'cliente@teste.com' })
+        const elsewhere = await ctx.login('cliente@teste.com')
+
+        const res = await change(here.accessToken, { currentPassword: TEST_PASSWORD, newPassword: 'NovaSenha456' })
+        const session = expectSuccess<SessionBody>(res, 200)
+        assert.equal(session.user.email, 'cliente@teste.com')
+        assert.equal('password' in session.user, false)
+        assert.ok(res.refreshCookie, 'deveria definir o cookie da sessão nova')
+
+        // a sessão nova vale; as anteriores, deste e de outros aparelhos, não
+        expectSuccess(await me(session.accessToken), 200)
+        expectSuccess(await refresh(res.refreshCookie), 200)
+        expectError(await me(here.accessToken), 401, ErrorCode.TOKEN_REVOKED)
+        expectError(await me(elsewhere.accessToken), 401, ErrorCode.TOKEN_REVOKED)
+        expectError(await refresh(elsewhere.refreshToken), 401, ErrorCode.TOKEN_REVOKED)
+
+        expectError(await login('cliente@teste.com', TEST_PASSWORD), 401, ErrorCode.INVALID_CREDENTIALS)
+        expectSuccess(await login('cliente@teste.com', 'NovaSenha456'), 200)
+    })
+
+    it('invalida o link de recuperação de senha pedido antes', async () => {
+        const session = await ctx.loginAs(UserRole.ENTREGADOR, { email: 'entregador@teste.com' })
+        await ctx.request('POST', '/api/auth/forgot-password', { body: { email: 'entregador@teste.com' } })
+        const token = ctx.mail.lastResetToken()
+
+        const body = { currentPassword: TEST_PASSWORD, newPassword: 'NovaSenha456' }
+        expectSuccess(await change(session.accessToken, body), 200)
+
+        const reset = await ctx.request('POST', '/api/auth/reset-password', { body: { token, password: 'Outra789' } })
+        expectError(reset, 400, ErrorCode.RESET_TOKEN_USED)
+    })
+
+    it('senha atual errada responde 400 no campo, sem mexer na sessão nem bloquear a conta', async () => {
+        const session = await ctx.loginAs(UserRole.ADMIN, { email: 'admin@teste.com' })
+
+        for (let attempt = 1; attempt <= 6; attempt++) {
+            const error = expectError(
+                await change(session.accessToken, { currentPassword: 'Errada123', newPassword: 'NovaSenha456' }),
+                400,
+                ErrorCode.VALIDATION_ERROR
+            )
+            assert.equal(error.details?.currentPassword, 'Senha atual incorreta.')
+        }
+
+        expectSuccess(await me(session.accessToken), 200)
+        expectSuccess(await login('admin@teste.com', TEST_PASSWORD), 200)
+    })
+
+    it('valida os campos: obrigatórios, política da nova senha e senha repetida', async () => {
+        const { accessToken, record } = await ctx.loginAs(UserRole.CLIENTE)
+
+        const missing = expectError(await change(accessToken, {}), 400, ErrorCode.VALIDATION_ERROR)
+        assert.ok(missing.details?.currentPassword)
+        assert.ok(missing.details?.newPassword)
+
+        const weak = expectError(
+            await change(accessToken, { currentPassword: TEST_PASSWORD, newPassword: 'semnumeros' }),
+            400,
+            ErrorCode.VALIDATION_ERROR
+        )
+        assert.equal(weak.details?.newPassword, 'A senha deve conter letras e números.')
+
+        const same = expectError(
+            await change(accessToken, { currentPassword: TEST_PASSWORD, newPassword: TEST_PASSWORD }),
+            400,
+            ErrorCode.VALIDATION_ERROR
+        )
+        assert.equal(same.details?.newPassword, 'A nova senha deve ser diferente da atual.')
+
+        // campos fora da lista (como trocar o e-mail junto) são recusados
+        const extra = await change(accessToken, {
+            currentPassword: TEST_PASSWORD,
+            newPassword: 'NovaSenha456',
+            email: 'outro@teste.com',
+        })
+        expectError(extra, 400, ErrorCode.VALIDATION_ERROR)
+        // nada mudou: nem o e-mail nem a senha
+        expectError(await login('outro@teste.com', 'NovaSenha456'), 401, ErrorCode.INVALID_CREDENTIALS)
+        expectSuccess(await login(record.email, TEST_PASSWORD), 200)
+    })
+
+    it('exige login', async () => {
+        const res = await change(undefined, { currentPassword: TEST_PASSWORD, newPassword: 'NovaSenha456' })
+        expectError(res, 401, ErrorCode.UNAUTHENTICATED)
+    })
+
+    it('limita as tentativas erradas por usuário (429), sem afetar outra conta', async () => {
+        const limited = await startTestApp({ rateLimit: { passwordResetMax: 2 } })
+        try {
+            const first = await limited.loginAs(UserRole.CLIENTE)
+            const second = await limited.loginAs(UserRole.CLIENTE)
+            const wrong = { currentPassword: 'Errada123', newPassword: 'NovaSenha456' }
+
+            for (let attempt = 1; attempt <= 2; attempt++) {
+                expectError(await change(first.accessToken, wrong, limited), 400, ErrorCode.VALIDATION_ERROR)
+            }
+            const right = { currentPassword: TEST_PASSWORD, newPassword: 'NovaSenha456' }
+            expectError(await change(first.accessToken, right, limited), 429, ErrorCode.RATE_LIMITED)
+            expectSuccess(await change(second.accessToken, right, limited), 200)
+        } finally {
+            await limited.close()
+        }
+    })
+})

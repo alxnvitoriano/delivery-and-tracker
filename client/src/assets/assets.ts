@@ -110,9 +110,9 @@ export const footerData = {
     {
       title: "Customer Service",
       links: [
-        { label: "Minha conta", to: "#" },
-        { label: "Historico de pedidos", to: "#" },
-        { label: "Endereços", to: "#" },
+        { label: "Minha conta", to: "/account" },
+        { label: "Histórico de pedidos", to: "/orders" },
+        { label: "Endereços", to: "/addresses" },
         { label: "Central de ajuda", href: "#" },
       ],
     },

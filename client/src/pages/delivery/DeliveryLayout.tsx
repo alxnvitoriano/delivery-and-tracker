@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { Link, Outlet, useNavigate } from 'react-router-dom'
-import { BikeIcon, LogOutIcon } from 'lucide-react'
+import { BikeIcon, LogOutIcon, UserRoundCogIcon } from 'lucide-react'
 import Loading from '../../components/Loading'
 import { useAuth } from '../../context/useAuth'
 
@@ -29,9 +29,17 @@ export default function DeliveryLayout() {
                         </span>
                     </Link>
                     <div className="flex items-center gap-3">
-                        <span className="text-sm font-medium text-zinc-600">
-                            {user?.name}
-                        </span>
+                        <Link
+                            to="/account"
+                            title="Minha conta"
+                            className="hover:text-app-green flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-zinc-600 transition-colors hover:bg-zinc-50"
+                        >
+                            <UserRoundCogIcon className="size-4 shrink-0" />
+                            <span className="max-w-40 truncate">
+                                {user?.name}
+                            </span>
+                            <span className="sr-only">: minha conta</span>
+                        </Link>
                         <button
                             onClick={handleLogout}
                             aria-label="Sair"

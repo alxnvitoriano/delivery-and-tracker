@@ -5,6 +5,7 @@ import type { RefreshCookie } from '../utils/refreshCookie.js'
 import { sendSuccess } from '../utils/response.js'
 import { toPublicUser } from '../utils/userMapper.js'
 import {
+    validateChangePassword,
     validateForgotPassword,
     validateLogin,
     validateRegister,
@@ -69,6 +70,12 @@ export class AuthController {
         await this.authService.resetPassword(validateResetPassword(req.body))
         this.refreshCookie.clear(res)
         sendSuccess(res, 200, { message: 'Senha redefinida. Faça login com a nova senha.' })
+    }
+
+    // POST /api/auth/change-password (logado): devolve a sessão nova deste aparelho
+    changePassword = async (req: Request, res: Response): Promise<void> => {
+        const session = await this.authService.changePassword(getAuthUser(req).id, validateChangePassword(req.body))
+        this.sendSession(res, 200, session)
     }
 
     private sendSession(res: Response, status: number, session: AuthSession): void {

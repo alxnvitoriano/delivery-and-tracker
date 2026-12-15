@@ -1,13 +1,8 @@
-import {
-    useId,
-    useState,
-    type ReactNode,
-    type SubmitEvent,
-} from 'react'
+import { useState, type SubmitEvent } from 'react'
 import toast from 'react-hot-toast'
 import { CrosshairIcon, Loader2Icon, MapPinCheckIcon } from 'lucide-react'
 import type { Address, AddressInput } from '../types'
-import { ApiError, errorMessage } from '../services/api'
+import { errorMessage } from '../services/api'
 import {
     createAddress,
     updateAddress,
@@ -20,6 +15,8 @@ import {
     getCurrentPosition,
     toGeoPoint,
 } from '../utils/geolocation'
+import { fieldErrorsFrom, inputClass } from '../utils/form'
+import { Field } from './FormField'
 import Modal from './Modal'
 
 type FieldErrors = Partial<Record<keyof AddressInput, string>>
@@ -56,61 +53,6 @@ const validate = (form: AddressInput): FieldErrors => {
     if (form.zip.replace(/\D/g, '').length !== 8)
         errors.zip = 'O CEP tem 8 dígitos.'
     return errors
-}
-
-// erros da API que pertencem a um campo do formulário
-const fieldErrorsFrom = (error: unknown): FieldErrors => {
-    if (!(error instanceof ApiError) || error.code !== 'VALIDATION_ERROR')
-        return {}
-    const errors: FieldErrors = {}
-    for (const field of FIELDS) {
-        const message = error.details?.[field]
-        if (message) errors[field] = message
-    }
-    return errors
-}
-
-const inputClass = (error?: string) =>
-    `w-full rounded-xl border bg-white px-4 py-2.5 text-sm outline-none ${
-        error ? 'border-app-error' : 'border-app-border focus:border-app-green'
-    }`
-
-interface FieldProps {
-    label: string
-    error?: string
-    className?: string
-    children: (props: {
-        id: string
-        'aria-invalid': boolean
-        'aria-describedby'?: string
-    }) => ReactNode
-}
-
-const Field = ({ label, error, className, children }: FieldProps) => {
-    const id = useId()
-    return (
-        <div className={className}>
-            <label
-                htmlFor={id}
-                className="text-app-green mb-1.5 block text-sm font-medium"
-            >
-                {label}
-            </label>
-            {children({
-                id,
-                'aria-invalid': Boolean(error),
-                'aria-describedby': error ? `${id}-error` : undefined,
-            })}
-            {error && (
-                <p
-                    id={`${id}-error`}
-                    className="text-app-error mt-1 text-xs"
-                >
-                    {error}
-                </p>
-            )}
-        </div>
-    )
 }
 
 interface AddressFormProps {
@@ -201,7 +143,7 @@ const AddressForm = ({
             toast.success(address ? 'Endereço atualizado!' : 'Endereço salvo!')
             onSaved(change)
         } catch (error) {
-            const fieldErrors = fieldErrorsFrom(error)
+            const fieldErrors = fieldErrorsFrom(error, FIELDS)
             if (Object.keys(fieldErrors).length > 0) setErrors(fieldErrors)
             else toast.error(errorMessage(error))
         } finally {
