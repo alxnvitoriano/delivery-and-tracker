@@ -1,0 +1,38 @@
+# Blueprint do Render: um serviço web com a API e o front juntos. O Express entrega
+# o build do Vite (CLIENT_DIST_DIR), então front e API ficam na mesma origem, sem
+# CORS e com o cookie de sessão SameSite=strict. Passo a passo em DEPLOY.md.
+services:
+  - type: web
+    name: mucurifood
+    runtime: node
+    plan: free
+    # o Render não tem região na América do Sul; o banco (Neon) fica em São Paulo
+    region: virginia
+    branch: main
+    # --include=dev: NODE_ENV=production faria o npm pular o TypeScript e o Vite
+    buildCommand: >-
+      npm ci --include=dev --prefix client &&
+      npm run build --prefix client &&
+      npm ci --include=dev --prefix server &&
+      cd server && npx prisma generate && npm run build
+    startCommand: cd server && npm run start:prod
+    # responde sem tocar no banco
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      # o Render fica na frente do app: necessário para o limite por IP ver o cliente
+      - key: TRUST_PROXY
+        value: "1"
+      - key: CLIENT_DIST_DIR
+        value: ../client/dist
+      # gerado pelo Render na criação; trocar invalida as sessões abertas
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      # conexões da branch production da Neon, coladas no painel (nunca no git)
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false

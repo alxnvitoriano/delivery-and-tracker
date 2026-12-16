@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { config as loadDotenv } from 'dotenv'
 
 export type NodeEnv = 'development' | 'production' | 'test'
@@ -50,6 +52,8 @@ export interface AppConfig {
     auth: AuthConfig
     rateLimit: RateLimitConfig
     orders: OrdersConfig
+    // pasta do build do front (client/dist); com ela, o mesmo serviço entrega o site
+    clientDistDir?: string
 }
 
 const MINUTE_MS = 60_000
@@ -71,6 +75,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
 
     const corsOrigins = parseList(env.CORS_ORIGINS)
+    // no Render, a URL pública do serviço (front e API na mesma origem)
+    if (corsOrigins.length === 0 && env.RENDER_EXTERNAL_URL) corsOrigins.push(env.RENDER_EXTERNAL_URL)
     if (corsOrigins.length === 0) {
         if (isProduction) errors.push('CORS_ORIGINS é obrigatório em produção')
         else corsOrigins.push(DEV_FRONTEND_URL)
@@ -80,6 +86,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     const secure = parseBoolean(env.COOKIE_SECURE, isProduction, 'COOKIE_SECURE', errors)
     if (sameSite === 'none' && !secure) {
         errors.push('COOKIE_SAMESITE=none exige COOKIE_SECURE=true')
+    }
+
+    const clientDistDir = env.CLIENT_DIST_DIR ? path.resolve(env.CLIENT_DIST_DIR) : undefined
+    if (clientDistDir && !existsSync(path.join(clientDistDir, 'index.html'))) {
+        errors.push(`CLIENT_DIST_DIR não tem index.html (rode o build do client): ${clientDistDir}`)
     }
 
     const config: AppConfig = {
@@ -116,6 +127,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             deliveryCodeMaxAttempts: 5,
             deliveryCodeLockMs: 15 * MINUTE_MS,
         },
+        clientDistDir,
     }
 
     if (errors.length > 0) {

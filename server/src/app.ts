@@ -8,6 +8,7 @@ import { OrderController } from './controllers/OrderController.js'
 import { ProductController } from './controllers/ProductController.js'
 import { UserController } from './controllers/UserController.js'
 import { createAuthenticate } from './middlewares/authenticate.js'
+import { createClientApp } from './middlewares/clientApp.js'
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
 import { createAuthRateLimiters, createLocationRateLimiter } from './middlewares/rateLimiter.js'
 import type { Repositories } from './repositories/index.js'
@@ -56,6 +57,16 @@ export function createApp({ config, repositories, mailService, clock = systemClo
 
     const app = express()
     app.disable('x-powered-by')
+    // cabeçalhos básicos de segurança, para a API e para o site
+    app.use((_req, res, next) => {
+        res.set({
+            'X-Content-Type-Options': 'nosniff',
+            'X-Frame-Options': 'DENY',
+            'Referrer-Policy': 'strict-origin-when-cross-origin',
+        })
+        if (config.nodeEnv === 'production') res.set('Strict-Transport-Security', 'max-age=15552000')
+        next()
+    })
     // necessário atrás de proxy (Render, Railway, Nginx) para o rate limit ver o IP real
     app.set('trust proxy', config.trustProxy)
 
@@ -64,9 +75,15 @@ export function createApp({ config, repositories, mailService, clock = systemClo
     app.use(express.json({ limit: '100kb' }))
     app.use(cookieParser())
 
-    app.get('/', (_req, res) => {
-        res.send('Server is Live!')
+    // usado pelo health check da hospedagem: responde sem tocar no banco
+    app.get('/api/health', (_req, res) => {
+        res.json({ success: true, data: { status: 'ok' } })
     })
+    if (!config.clientDistDir) {
+        app.get('/', (_req, res) => {
+            res.send('Server is Live!')
+        })
+    }
     app.use(
         '/api/auth',
         createAuthRouter({
@@ -100,6 +117,8 @@ export function createApp({ config, repositories, mailService, clock = systemClo
             locationLimiter: createLocationRateLimiter(config.rateLimit.locationPerMinute),
         })
     )
+
+    if (config.clientDistDir) app.use(createClientApp(config.clientDistDir))
 
     app.use(notFoundHandler)
     app.use(errorHandler)
