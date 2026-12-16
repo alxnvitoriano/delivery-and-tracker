@@ -59,3 +59,17 @@ export const resetPassword = async (token: string, password: string) => {
     endSession()
     return data.message
 }
+
+// Com a sessão aberta. O server encerra todas as sessões (as de outros
+// aparelhos também) e devolve uma nova para este navegador.
+export const changePassword = async (
+    currentPassword: string,
+    newPassword: string
+): Promise<User> => {
+    const session = await request<AuthSession>('/auth/change-password', {
+        method: 'POST',
+        body: { currentPassword, newPassword },
+    })
+    startSession(session)
+    return session.user
+}

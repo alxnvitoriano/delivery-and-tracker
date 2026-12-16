@@ -54,3 +54,17 @@ export const setUserActive = async (id: string, isActive: boolean) => {
     })
     return data.user
 }
+
+// qualquer usuário logado edita o próprio nome e telefone
+export interface ProfileChange {
+    name?: string
+    phone?: string
+}
+
+export const updateMyProfile = async (change: ProfileChange) => {
+    const data = await request<{ user: User }>('/users/me', {
+        method: 'PATCH',
+        body: change,
+    })
+    return data.user
+}

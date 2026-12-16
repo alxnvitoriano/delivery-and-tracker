@@ -20,6 +20,7 @@ const Checkout = lazy(() => import("./pages/Checkout"));
 const MyOrders = lazy(() => import("./pages/MyOrders"));
 const OrdersTracking = lazy(() => import("./pages/OrdersTracking"));
 const Addresses = lazy(() => import("./pages/Addresses"));
+const Account = lazy(() => import("./pages/Account"));
 const DeliveryLogin = lazy(() => import("./pages/delivery/DeliveryLogin"));
 const DeliveryLayout = lazy(() => import("./pages/delivery/DeliveryLayout"));
 const DeliveryDashboard = lazy(
@@ -70,6 +71,10 @@ const App = () => {
               <Route path="/orders" element={<MyOrders />} />
               <Route path="/orders/:id" element={<OrdersTracking />} />
               <Route path="/addresses" element={<Addresses />} />
+            </Route>
+            {/* minha conta: qualquer papel logado */}
+            <Route element={<ProtectedRoute />}>
+              <Route path="/account" element={<Account />} />
             </Route>
           </Route>
           {/* Admin Pages - own layout (Navbar + sidebar, no Footer) */}

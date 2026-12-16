@@ -51,6 +51,26 @@ export const validateForgotPassword = (body: unknown): { email: string } => {
     return input
 }
 
+export interface ChangePasswordInput {
+    currentPassword: string
+    newPassword: string
+}
+
+// Troca de senha com a sessão aberta. A atual não passa pela política
+// (senhas antigas continuam válidas); a nova, sim, e precisa ser outra.
+export const validateChangePassword = (body: unknown): ChangePasswordInput => {
+    const reader = new InputReader(body, ['currentPassword', 'newPassword'])
+    const input: ChangePasswordInput = {
+        currentPassword: reader.requiredPassword('currentPassword', { enforcePolicy: false }),
+        newPassword: reader.requiredPassword('newPassword', { enforcePolicy: true }),
+    }
+    if (input.currentPassword && input.currentPassword === input.newPassword) {
+        reader.invalid('newPassword', 'A nova senha deve ser diferente da atual.')
+    }
+    reader.finish()
+    return input
+}
+
 export const validateResetPassword = (body: unknown): ResetPasswordInput => {
     const reader = new InputReader(body, ['token', 'password'])
     const input: ResetPasswordInput = {

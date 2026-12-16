@@ -19,6 +19,8 @@ export const createAuthRouter = ({ controller, authenticate, limiters }: AuthRou
     router.post('/forgot-password', limiters.passwordReset, controller.forgotPassword)
     router.post('/reset-password', limiters.passwordReset, controller.resetPassword)
     router.get('/me', authenticate, controller.me)
+    // authenticate antes do limite, que conta por usuário
+    router.post('/change-password', authenticate, limiters.passwordChange, controller.changePassword)
 
     return router
 }
