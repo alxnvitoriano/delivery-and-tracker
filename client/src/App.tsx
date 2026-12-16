@@ -1,28 +1,38 @@
+import { lazy, Suspense } from "react";
 import { Toaster } from "react-hot-toast";
 import { Routes, Route } from "react-router-dom";
-import Login from "./pages/Login";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
 import Home from "./pages/Home";
 import AppLayout from "./pages/AppLayout";
-import Products from "./pages/Products";
-import ProductsPage from "./pages/ProductsPage";
-import SearchResults from "./pages/SearchResults";
-import FlashDeals from "./pages/FlashDeals";
-import Checkout from "./pages/Checkout";
-import MyOrders from "./pages/MyOrders";
-import OrdersTracking from "./pages/OrdersTracking";
-import Addresses from "./pages/Addresses";
+import Loading from "./components/Loading";
 import ProtectedRoute from "./components/ProtectedRoute";
-import DeliveryLogin from "./pages/delivery/DeliveryLogin";
-import DeliveryLayout from "./pages/delivery/DeliveryLayout";
-import DeliveryDashboard from "./pages/delivery/DeliveryDashboard";
-import AdminLayout from "./pages/admin/AdminLayout";
-import AdminDashboard from "./pages/admin/AdminDashboard";
-import AdminProducts from "./pages/admin/AdminProducts";
-import AdminProductForm from "./pages/admin/AdminProductForm";
-import AdminOrders from "./pages/admin/AdminOrders";
-import AdminDeliveryPartners from "./pages/admin/AdminDeliveryPartners";
+
+// Só a Home e o layout da loja vão no pacote inicial. O resto baixa ao abrir
+// a página: quem compra não baixa o admin, e o mapa (Leaflet) só vem no
+// acompanhamento do pedido.
+const Login = lazy(() => import("./pages/Login"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Products = lazy(() => import("./pages/Products"));
+const ProductsPage = lazy(() => import("./pages/ProductsPage"));
+const SearchResults = lazy(() => import("./pages/SearchResults"));
+const FlashDeals = lazy(() => import("./pages/FlashDeals"));
+const Checkout = lazy(() => import("./pages/Checkout"));
+const MyOrders = lazy(() => import("./pages/MyOrders"));
+const OrdersTracking = lazy(() => import("./pages/OrdersTracking"));
+const Addresses = lazy(() => import("./pages/Addresses"));
+const DeliveryLogin = lazy(() => import("./pages/delivery/DeliveryLogin"));
+const DeliveryLayout = lazy(() => import("./pages/delivery/DeliveryLayout"));
+const DeliveryDashboard = lazy(
+  () => import("./pages/delivery/DeliveryDashboard"),
+);
+const AdminLayout = lazy(() => import("./pages/admin/AdminLayout"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminProducts = lazy(() => import("./pages/admin/AdminProducts"));
+const AdminProductForm = lazy(() => import("./pages/admin/AdminProductForm"));
+const AdminOrders = lazy(() => import("./pages/admin/AdminOrders"));
+const AdminDeliveryPartners = lazy(
+  () => import("./pages/admin/AdminDeliveryPartners"),
+);
 
 const App = () => {
   return (
@@ -39,49 +49,53 @@ const App = () => {
           },
         }}
       />
-      <Routes>
-        {/* Auth Pages - No Navbar and Footer */}
-        <Route path="/login" element={<Login />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
-        {/* Main Pages - Navbar and Footer */}
-        <Route path="/" element={<AppLayout />}>
-          <Route index element={<Home />} />
-          <Route path="/products" element={<Products />} />
-          <Route path="/products/:id" element={<ProductsPage />} />
-          <Route path="/search" element={<SearchResults />} />
-          <Route path="/deals" element={<FlashDeals />} />
-          {/* pedidos e endereços são só do cliente (a API recusa os outros papéis) */}
-          <Route element={<ProtectedRoute roles={["CLIENTE"]} />}>
-            <Route path="/checkout" element={<Checkout />} />
-            <Route path="/orders" element={<MyOrders />} />
-            <Route path="/orders/:id" element={<OrdersTracking />} />
-            <Route path="/addresses" element={<Addresses />} />
+      {/* páginas sem layout; as dos layouts carregam dentro deles, sem
+          esconder o menu */}
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          {/* Auth Pages - No Navbar and Footer */}
+          <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          {/* Main Pages - Navbar and Footer */}
+          <Route path="/" element={<AppLayout />}>
+            <Route index element={<Home />} />
+            <Route path="/products" element={<Products />} />
+            <Route path="/products/:id" element={<ProductsPage />} />
+            <Route path="/search" element={<SearchResults />} />
+            <Route path="/deals" element={<FlashDeals />} />
+            {/* pedidos e endereços são só do cliente (a API recusa os outros papéis) */}
+            <Route element={<ProtectedRoute roles={["CLIENTE"]} />}>
+              <Route path="/checkout" element={<Checkout />} />
+              <Route path="/orders" element={<MyOrders />} />
+              <Route path="/orders/:id" element={<OrdersTracking />} />
+              <Route path="/addresses" element={<Addresses />} />
+            </Route>
           </Route>
-        </Route>
-        {/* Admin Pages - own layout (Navbar + sidebar, no Footer) */}
-        <Route element={<ProtectedRoute roles={["ADMIN"]} />}>
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route index element={<AdminDashboard />} />
-            <Route path="products" element={<AdminProducts />} />
-            <Route path="products/new" element={<AdminProductForm />} />
-            <Route path="products/:id/edit" element={<AdminProductForm />} />
-            <Route path="orders" element={<AdminOrders />} />
-            <Route path="delivery-partners" element={<AdminDeliveryPartners />} />
+          {/* Admin Pages - own layout (Navbar + sidebar, no Footer) */}
+          <Route element={<ProtectedRoute roles={["ADMIN"]} />}>
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<AdminDashboard />} />
+              <Route path="products" element={<AdminProducts />} />
+              <Route path="products/new" element={<AdminProductForm />} />
+              <Route path="products/:id/edit" element={<AdminProductForm />} />
+              <Route path="orders" element={<AdminOrders />} />
+              <Route path="delivery-partners" element={<AdminDeliveryPartners />} />
+            </Route>
           </Route>
-        </Route>
-        {/* Delivery Partner Pages - own layout, no Navbar and Footer */}
-        <Route path="/delivery/login" element={<DeliveryLogin />} />
-        <Route
-          element={
-            <ProtectedRoute roles={["ENTREGADOR"]} loginPath="/delivery/login" />
-          }
-        >
-          <Route path="/delivery" element={<DeliveryLayout />}>
-            <Route index element={<DeliveryDashboard />} />
+          {/* Delivery Partner Pages - own layout, no Navbar and Footer */}
+          <Route path="/delivery/login" element={<DeliveryLogin />} />
+          <Route
+            element={
+              <ProtectedRoute roles={["ENTREGADOR"]} loginPath="/delivery/login" />
+            }
+          >
+            <Route path="/delivery" element={<DeliveryLayout />}>
+              <Route index element={<DeliveryDashboard />} />
+            </Route>
           </Route>
-        </Route>
-      </Routes>
+        </Routes>
+      </Suspense>
     </>
   );
 };

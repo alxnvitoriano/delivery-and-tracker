@@ -1,5 +1,6 @@
 import { TruckIcon, XIcon, ZapIcon } from "lucide-react";
 import { useState } from "react";
+import { FREE_DELIVERY_THRESHOLD, formatPrice } from "../utils/pricing";
 
 const Banner = () => {
   const [bannerVisible, setBannerVisible] = useState(() => {
@@ -19,7 +20,8 @@ const Banner = () => {
             <div className="flex-center gap-2">
               <TruckIcon className="size-4 shrink-0" />
               <span className="font-medium">
-                Entrega grátis em pedidos acima de R$ 60,00
+                Entrega grátis em pedidos acima de{" "}
+                {formatPrice(FREE_DELIVERY_THRESHOLD)}
               </span>
             </div>
             <span className="hidden sm:inline text-white/40"></span>

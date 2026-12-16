@@ -23,6 +23,8 @@ import { useRemoteData } from '../hooks/useRemoteData'
 import { ApiError, errorMessage } from '../services/api'
 import { getProduct, listProducts } from '../services/products'
 import { getCategoryName } from '../utils/categories'
+import { formatPrice } from '../utils/pricing'
+import { formatRating } from '../utils/rating'
 
 const RELATED_COUNT = 5
 
@@ -88,7 +90,6 @@ const ProductsPage = () => {
 }
 
 function ProductDetails({ product }: { product: Product }) {
-    const currency = import.meta.env.VITE_CURRENCY_SYMBOL || 'R$'
     const navigate = useNavigate()
     const { items, addToCart, updateQuantity, removeFromCart } = useCart()
     // quantidade escolhida antes de ir ao carrinho
@@ -234,7 +235,7 @@ function ProductDetails({ product }: { product: Product }) {
                                     </div>
 
                                     <span className="text-sm font-medium">
-                                        {product.rating}
+                                        {formatRating(product.rating)}
                                     </span>
 
                                     <span className="text-app-text-light text-sm">
@@ -245,13 +246,11 @@ function ProductDetails({ product }: { product: Product }) {
                             {/* PRICE */}
                             <div className="mb-5 flex items-baseline gap-3">
                                 <span className="text-app-green text-3xl font-semibold md:text-4xl">
-                                    {currency}
-                                    {product.price.toFixed(2)}
+                                    {formatPrice(product.price)}
                                 </span>
                                 {product.originalPrice !== null && (
                                     <span className="text-app-text-light text-lg line-through">
-                                        {currency}
-                                        {product.originalPrice.toFixed(2)}
+                                        {formatPrice(product.originalPrice)}
                                     </span>
                                 )}
                                 <span className="text-app-text-light text-sm">

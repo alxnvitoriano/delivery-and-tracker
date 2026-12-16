@@ -2,14 +2,14 @@ import { useNavigate } from 'react-router-dom'
 import type { Product } from '../types'
 import { Plus, StarIcon } from 'lucide-react'
 import { useCart } from '../context/useCart'
+import { formatPrice } from '../utils/pricing'
+import { formatRating } from '../utils/rating'
 
 interface Props {
     product: Product
 }
 
 const ProductCard = ({ product }: Props) => {
-    const currency = import.meta.env.VITE_CURRENCY_SYMBOL || 'R$'
-
     const { addToCart } = useCart()
     const navigate = useNavigate()
 
@@ -45,7 +45,7 @@ const ProductCard = ({ product }: Props) => {
                     <div className="mb-2 flex items-center gap-1">
                         <StarIcon className="text-app-warning fill-app-warning size-3" />
                         <span className="text-app-text text-xs font-medium">
-                            {product.rating}
+                            {formatRating(product.rating)}
                         </span>
                         <span className="text-app-text-light text-xs">
                             ({product.reviewCount})
@@ -57,16 +57,14 @@ const ProductCard = ({ product }: Props) => {
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1 truncate">
                         <span className="text-base font-medium">
-                            {currency}
-                            {product.price.toFixed(2)}
+                            {formatPrice(product.price)}
                         </span>
                         <span className="text-app-text-light block text-xs">
                             /{product.unit}
                         </span>
                         {product.originalPrice !== null && (
                             <span className="text-app-text-light ml-1.5 text-xs line-through">
-                                {currency}
-                                {product.originalPrice.toFixed(2)}
+                                {formatPrice(product.originalPrice)}
                             </span>
                         )}
                     </div>

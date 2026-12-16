@@ -8,5 +8,7 @@ export const deliveryFeeFor = (subtotalCents: number, pricing: DeliveryPricing):
 
 export const toReais = (cents: number): number => cents / 100
 
-// 1234 -> "12,34", para mensagens
-export const formatReais = (cents: number): string => (cents / 100).toFixed(2).replace('.', ',')
+const reais = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+// 123456 -> "1.234,56", para mensagens (o mesmo formato do front)
+export const formatReais = (cents: number): string => reais.format(cents / 100)

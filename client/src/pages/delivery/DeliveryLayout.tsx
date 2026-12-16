@@ -1,5 +1,7 @@
+import { Suspense } from 'react'
 import { Link, Outlet, useNavigate } from 'react-router-dom'
 import { BikeIcon, LogOutIcon } from 'lucide-react'
+import Loading from '../../components/Loading'
 import { useAuth } from '../../context/useAuth'
 
 // Só um entregador logado chega aqui: a rota fica dentro de um ProtectedRoute (App.tsx)
@@ -46,7 +48,9 @@ export default function DeliveryLayout() {
                 <h1 className="text-app-green mb-6 text-xl font-semibold">
                     Minhas entregas
                 </h1>
-                <Outlet />
+                <Suspense fallback={<Loading />}>
+                    <Outlet />
+                </Suspense>
             </main>
         </div>
     )

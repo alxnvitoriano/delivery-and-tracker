@@ -9,11 +9,13 @@ import {
   TrashIcon,
   XIcon,
 } from "lucide-react";
-import { FREE_DELIVERY_THRESHOLD, getDeliveryFee } from "../utils/pricing";
+import {
+  FREE_DELIVERY_THRESHOLD,
+  formatPrice,
+  getDeliveryFee,
+} from "../utils/pricing";
 
 const CartSidebar = () => {
-  const currency = import.meta.env.VITE_CURRENCY_SYMBOL || "R$";
-
   const {
     items,
     updateQuantity,
@@ -52,10 +54,12 @@ const CartSidebar = () => {
             <ShoppingBagIcon className="size-5" />
             <h2 className="text-lg font-medium">Seu carrinho</h2>
             <span className="px-2 py-0.5 text-xs font-semibold bg-app-cream rounded-full">
-              {items.length} itens
+              {items.length} {items.length === 1 ? "item" : "itens"}
             </span>
             <button
+              type="button"
               onClick={() => setIsCartOpen(false)}
+              aria-label="Fechar carrinho"
               className="p-2 rounded-xl hover:bg-app-cream transition-colors"
             >
               <XIcon className="size-5" />
@@ -83,19 +87,20 @@ const CartSidebar = () => {
                   className="size-16 rounded-lg object-cover shrink-0"
                 />
                 <div className="flex-1 min-w-0">
-                  <h4 className="text-sm font-semibold truncade">
+                  <h4 className="text-sm font-semibold truncate">
                     {item.product.name}
                   </h4>
                   <p className="text-xs text-app-text-light">
-                    {currency}
-                    {item.product.price.toFixed(2)} / {item.product.unit}
+                    {formatPrice(item.product.price)} / {item.product.unit}
                   </p>
                   <div className="flex items-center justify-between mt-2">
                     <div className="flex items-center gap-1.5">
                       <button
+                        type="button"
                         onClick={() =>
                           updateQuantity(item.product.id, item.quantity - 1)
                         }
+                        aria-label={`Tirar uma unidade de ${item.product.name}`}
                         className="size-7 rounded-lg bg-white border border-app-border flex-center"
                       >
                         <MinusIcon className="size-3" />
@@ -106,21 +111,24 @@ const CartSidebar = () => {
                       </span>
 
                       <button
+                        type="button"
                         onClick={() =>
                           updateQuantity(item.product.id, item.quantity + 1)
                         }
+                        aria-label={`Pôr mais uma unidade de ${item.product.name}`}
                         className="size-7 rounded-lg bg-white border border-app-border flex-center"
                       >
                         <PlusIcon className="size-3" />
                       </button>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold">
-                        {currency}{" "}
-                        {(item.product.price * item.quantity).toFixed(2)}
+                      <span className="text-sm font-semibold whitespace-nowrap">
+                        {formatPrice(item.product.price * item.quantity)}
                       </span>
                       <button
+                        type="button"
                         onClick={() => removeFromCart(item.product.id)}
+                        aria-label={`Remover ${item.product.name} do carrinho`}
                         className="p-1 text-app-text-light hover:text-app-erro transition-colors"
                       >
                         <TrashIcon className="size-4" />
@@ -136,11 +144,8 @@ const CartSidebar = () => {
         {items.length > 0 && (
           <div className="p-5 border-t border-app-border space-y-3">
             <div className="flex justify-between text-sm">
-              <span className="text-app-text-light">Total</span>
-              <span className="font-medium">
-                {currency}
-                {cartTotal.toFixed(2)}
-              </span>
+              <span className="text-app-text-light">Subtotal</span>
+              <span className="font-medium">{formatPrice(cartTotal)}</span>
             </div>
 
             <div className="flex justify-between text-sm">
@@ -149,23 +154,21 @@ const CartSidebar = () => {
                 {deliveryFree === 0 ? (
                   <span className="text-app-success">Grátis</span>
                 ) : (
-                  `${currency}${deliveryFree.toFixed(2)}`
+                  formatPrice(deliveryFree)
                 )}
               </span>
             </div>
 
             {deliveryFree > 0 && (
               <p className="text-xs text-app-text-light text-center">
-                Entrega grátis para pedidos acima de {currency}
-                {FREE_DELIVERY_THRESHOLD}!
+                Entrega grátis para pedidos acima de{" "}
+                {formatPrice(FREE_DELIVERY_THRESHOLD)}!
               </p>
             )}
 
             <div className="flex justify-between text-base font-semibold border-t border-app-border pt-3">
               <span className="">Total</span>
-              <span>
-                {currency} {grandTotal.toFixed(2)}
-              </span>
+              <span>{formatPrice(grandTotal)}</span>
             </div>
             {!canCheckout && (
               <p className="text-xs text-app-text-light text-center">

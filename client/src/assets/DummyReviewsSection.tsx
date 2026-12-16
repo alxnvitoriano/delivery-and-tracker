@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { Product } from "../types";
 import { StarIcon, ThumbsUpIcon } from "lucide-react";
+import { formatRating } from "../utils/rating";
 
 /* ─── Dummy Reviews Section ─── */
 const REVIEWERS = [
@@ -90,7 +91,7 @@ export default function DummyReviewsSection({ product }: { product: Product }) {
           {/* Average */}
           <div className="flex-center flex-col md:min-w-[160px] lg:w-1/3">
             <span className="text-5xl font-semibold text-app-green">
-              {product.rating}
+              {formatRating(product.rating)}
             </span>
             <div className="flex items-center gap-0.5 mt-2 mb-1">
               {[1, 2, 3, 4, 5].map((s) => (

@@ -8,14 +8,14 @@ import {
 } from 'lucide-react'
 import LoadError from '../../components/LoadError'
 import Loading from '../../components/Loading'
+import { OrderCustomer, OrderTotal } from '../../components/Admin/OrderParts'
 import OrderStatusBadge from '../../components/OrderStatusBadge'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { errorMessage } from '../../services/api'
 import { listOrders } from '../../services/orders'
 import { listProducts } from '../../services/products'
 import { countUsers } from '../../services/users'
-import { countUnits, formatDate, formatOrderId } from '../../utils/orders'
-import { formatPrice } from '../../utils/pricing'
+import { formatDate, formatOrderId } from '../../utils/orders'
 
 const RECENT_ORDERS = 5
 
@@ -152,32 +152,56 @@ export default function AdminDashboard() {
                         Ver todos →
                     </Link>
                 </div>
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm whitespace-nowrap">
-                        <thead className="bg-app-cream/50 text-xs font-semibold text-zinc-500 uppercase">
-                            <tr>
-                                <th className="px-6 py-3">Pedido</th>
-                                <th className="px-6 py-3">Cliente</th>
-                                <th className="px-6 py-3">Itens</th>
-                                <th className="px-6 py-3">Total</th>
-                                <th className="px-6 py-3">Etapa</th>
-                                <th className="px-6 py-3">Data</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-app-border divide-y">
-                            {data.recentOrders.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan={6}
-                                        className="px-6 py-8 text-center text-zinc-500"
-                                    >
-                                        Nenhum pedido ainda.
-                                    </td>
-                                </tr>
-                            ) : (
-                                data.recentOrders.map((order) => {
-                                    const units = countUnits(order)
-                                    return (
+                {data.recentOrders.length === 0 ? (
+                    <p className="px-6 py-8 text-center text-sm text-zinc-500">
+                        Nenhum pedido ainda.
+                    </p>
+                ) : (
+                    <>
+                        {/* celular e tablet: um cartão por pedido */}
+                        <ul className="divide-app-border divide-y xl:hidden">
+                            {data.recentOrders.map((order) => (
+                                <li
+                                    key={order.id}
+                                    className="space-y-3 px-4 py-4 sm:px-6"
+                                >
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div>
+                                            <p className="font-mono text-xs text-zinc-500">
+                                                {formatOrderId(order.id)}
+                                            </p>
+                                            <p className="text-xs text-zinc-500">
+                                                {formatDate(order.createdAt)}
+                                            </p>
+                                        </div>
+                                        <OrderStatusBadge
+                                            status={order.status}
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3 text-sm">
+                                        <OrderCustomer order={order} />
+                                        <div className="text-right">
+                                            <OrderTotal order={order} />
+                                        </div>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+
+                        {/* telas largas: tabela */}
+                        <div className="overflow-x-auto max-xl:hidden">
+                            <table className="w-full text-left text-sm whitespace-nowrap">
+                                <thead className="bg-app-cream/50 text-xs font-semibold text-zinc-500 uppercase">
+                                    <tr>
+                                        <th className="px-6 py-3">Pedido</th>
+                                        <th className="px-6 py-3">Cliente</th>
+                                        <th className="px-6 py-3">Total</th>
+                                        <th className="px-6 py-3">Etapa</th>
+                                        <th className="px-6 py-3">Data</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-app-border divide-y">
+                                    {data.recentOrders.map((order) => (
                                         <tr
                                             key={order.id}
                                             className="transition-colors hover:bg-zinc-50/50"
@@ -186,20 +210,10 @@ export default function AdminDashboard() {
                                                 {formatOrderId(order.id)}
                                             </td>
                                             <td className="px-6 py-4">
-                                                <p className="font-medium text-zinc-900">
-                                                    {order.customer.name}
-                                                </p>
-                                                <p className="text-xs text-zinc-500">
-                                                    {order.customer.phone ||
-                                                        order.customer.email}
-                                                </p>
+                                                <OrderCustomer order={order} />
                                             </td>
-                                            <td className="px-6 py-4 text-zinc-600">
-                                                {units}{' '}
-                                                {units === 1 ? 'item' : 'itens'}
-                                            </td>
-                                            <td className="px-6 py-4 font-medium">
-                                                {formatPrice(order.total)}
+                                            <td className="px-6 py-4">
+                                                <OrderTotal order={order} />
                                             </td>
                                             <td className="px-6 py-4">
                                                 <OrderStatusBadge
@@ -210,12 +224,12 @@ export default function AdminDashboard() {
                                                 {formatDate(order.createdAt)}
                                             </td>
                                         </tr>
-                                    )
-                                })
-                            )}
-                        </tbody>
-                    </table>
-                </div>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
+                )}
             </div>
         </div>
     )
