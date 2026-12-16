@@ -27,6 +27,7 @@ import { OrderService } from './services/OrderService.js'
 import { PaymentService } from './services/PaymentService.js'
 import { ProductService } from './services/ProductService.js'
 import { TokenService } from './services/TokenService.js'
+import { OrderNotifier } from './services/OrderNotifier.js'
 import { UserService } from './services/UserService.js'
 import type { PaymentGateway } from './types/payment.js'
 import { systemClock, type Clock } from './utils/clock.js'
@@ -120,9 +121,12 @@ export function createApp({
         '/api/addresses',
         createAddressRouter({ controller: new AddressController(new AddressService(repositories.addresses)), authenticate })
     )
+    // e-mails ao cliente nos momentos principais do pedido
+    const orderNotifier = new OrderNotifier({ mail: mailService, appUrl: config.appUrl })
     const mercadoPago = config.payments.mercadoPago
     const paymentService = new PaymentService({
         orders: repositories.orders,
+        notifier: orderNotifier,
         gateway: paymentGateway !== undefined ? paymentGateway : mercadoPago ? new MercadoPagoGateway(mercadoPago) : null,
         config: config.payments,
         clock,
@@ -141,6 +145,7 @@ export function createApp({
         users: repositories.users,
         config: config.orders,
         payments: paymentService,
+        notifier: orderNotifier,
         clock,
     })
     app.use(

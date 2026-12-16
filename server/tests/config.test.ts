@@ -69,6 +69,27 @@ describe('configuração de produção', () => {
         assert.throws(() => loadConfig({ ...env, PIX_EXPIRATION_MINUTES: '10' }), /PIX_EXPIRATION_MINUTES/)
     })
 
+    it('Brevo: chave e remetente juntos, com e-mail válido; o nome tem padrão', () => {
+        const env = production({ CORS_ORIGINS: 'https://a.com' })
+        // sem provedor continua subindo (os e-mails só não saem)
+        assert.equal(loadConfig(env).mail.brevo, null)
+        assert.throws(() => loadConfig({ ...env, BREVO_API_KEY: 'xkeysib-123' }), /BREVO_API_KEY e MAIL_FROM_EMAIL vão juntos/)
+        assert.throws(() => loadConfig({ ...env, MAIL_FROM_EMAIL: 'loja@gmail.com' }), /vão juntos/)
+        assert.throws(
+            () => loadConfig({ ...env, BREVO_API_KEY: 'xkeysib-123', MAIL_FROM_EMAIL: 'loja' }),
+            /MAIL_FROM_EMAIL deve ser um e-mail válido/
+        )
+
+        const config = loadConfig({ ...env, BREVO_API_KEY: ' xkeysib-123 ', MAIL_FROM_EMAIL: 'loja@gmail.com' })
+        assert.deepEqual(config.mail.brevo, {
+            apiKey: 'xkeysib-123',
+            apiUrl: 'https://api.brevo.com',
+            sender: { name: 'MucuriFood', email: 'loja@gmail.com' },
+        })
+        const named = loadConfig({ ...env, BREVO_API_KEY: 'k', MAIL_FROM_EMAIL: 'loja@gmail.com', MAIL_FROM_NAME: 'Mucuri Foods' })
+        assert.equal(named.mail.brevo?.sender.name, 'Mucuri Foods')
+    })
+
     it('sem CLIENT_DIST_DIR, a API não entrega o front', () => {
         assert.equal(loadConfig(production({ CORS_ORIGINS: 'https://a.com' })).clientDistDir, undefined)
     })

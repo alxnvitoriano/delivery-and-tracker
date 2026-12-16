@@ -12,6 +12,7 @@ import {
 } from '../types/payment.js'
 import type { Clock } from '../utils/clock.js'
 import { rejectionMessage } from '../utils/paymentMessages.js'
+import type { OrderNotifier } from './OrderNotifier.js'
 import { isValidWebhookSignature } from '../utils/webhookSignature.js'
 import { UUID_PATTERN } from '../validators/rules.js'
 import type { CardPaymentInput } from '../validators/order.validator.js'
@@ -20,6 +21,8 @@ export interface PaymentServiceDeps {
     orders: OrderRepository
     // null: Mercado Pago não configurado (só pagamento na entrega)
     gateway: PaymentGateway | null
+    // avisa o cliente quando o pagamento aprovado leva o pedido para a loja
+    notifier: OrderNotifier
     config: PaymentsConfig
     clock: Clock
     log?: (message: string, error?: unknown) => void
@@ -286,7 +289,9 @@ export class PaymentService {
         switch (outcomeOf(remote)) {
             case 'approved': {
                 if (order.status === OrderStatus.AWAITING_PAYMENT) {
-                    return this.changeStatus(order, {
+                    const paid = await this.deps.orders.changeStatus({
+                        orderId: order.id,
+                        expectedPartnerId: order.deliveryPartnerId,
                         from: [OrderStatus.AWAITING_PAYMENT],
                         to: OrderStatus.PENDING,
                         paidAt: now,
@@ -295,6 +300,10 @@ export class PaymentService {
                         restoreStock: false,
                         payment: { ...seen, status: PaymentStatus.APPROVED },
                     })
+                    // null: webhook, varredura e página chegaram juntos e outro já aplicou (e avisou)
+                    if (!paid) return (await this.deps.orders.findById(order.id)) ?? order
+                    this.deps.notifier.received(paid)
+                    return paid
                 }
                 if (payment.status !== PaymentStatus.PENDING) return this.deps.orders.updatePayment(order.id, seen)
                 // pago depois de o pedido ser cancelado (Pix do último segundo): devolve

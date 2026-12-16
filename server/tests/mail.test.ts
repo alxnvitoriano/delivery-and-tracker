@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { after, before, beforeEach, describe, it } from 'node:test'
+import { PaymentMethod } from '../src/enums/OrderStatus.js'
+import { BrevoMailService, MailDeliveryError } from '../src/services/BrevoMailService.js'
+import type { OrderMail, OrderUpdateMail } from '../src/services/MailService.js'
+import { escapeHtml, renderOrderUpdate, renderPasswordReset } from '../src/utils/mailTemplates.js'
+
+const TO = { name: 'Ana Cliente', email: 'ana@teste.com' }
+
+const ORDER: OrderMail = {
+    number: '#4000C3',
+    url: 'http://localhost:5173/orders/abc',
+    items: [{ name: 'Banana Prata', unit: 'kg', quantity: 2, totalCents: 1380 }],
+    subtotalCents: 1380,
+    deliveryFeeCents: 499,
+    totalCents: 1879,
+    paymentMethod: PaymentMethod.CASH,
+    changeForCents: 5000,
+    address: 'Rua das Flores, 120 - Teófilo Otoni/MG',
+    deliveryCode: null,
+    partnerName: null,
+    cancelledBy: null,
+    cancelReason: null,
+    refund: null,
+}
+
+const orderMail = (kind: OrderUpdateMail['kind'], order: Partial<OrderMail> = {}): OrderUpdateMail => ({
+    kind,
+    to: TO,
+    order: { ...ORDER, ...order },
+})
+
+describe('BrevoMailService', () => {
+    let server: Server
+    let baseUrl: string
+    let received: { method?: string; url?: string; headers: IncomingHttpHeaders; body: string }[]
+    let reply: { status: number; body: unknown }
+
+    before(async () => {
+        server = createServer((req, res) => {
+            let body = ''
+            req.on('data', (chunk: Buffer) => (body += chunk.toString()))
+            req.on('end', () => {
+                received.push({ method: req.method, url: req.url, headers: req.headers, body })
+                res.writeHead(reply.status, { 'content-type': 'application/json' })
+                res.end(JSON.stringify(reply.body))
+            })
+        })
+        server.listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    })
+
+    after(() => server.close())
+
+    beforeEach(() => {
+        received = []
+        reply = { status: 201, body: { messageId: '<123@relay.brevo.com>' } }
+    })
+
+    const service = () =>
+        new BrevoMailService({ apiKey: 'chave-de-teste', apiUrl: baseUrl, sender: { name: 'MucuriFood', email: 'loja@teste.com' } })
+
+    it('envia pela API transacional com a chave, o remetente e as duas versões do texto', async () => {
+        await service().sendOrderUpdate(orderMail('received'))
+
+        assert.equal(received.length, 1)
+        const request = received[0]
+        assert.equal(request?.method, 'POST')
+        assert.equal(request?.url, '/v3/smtp/email')
+        assert.equal(request?.headers['api-key'], 'chave-de-teste')
+        assert.equal(request?.headers['content-type'], 'application/json')
+
+        const body = JSON.parse(request?.body ?? '{}')
+        assert.deepEqual(body.sender, { name: 'MucuriFood', email: 'loja@teste.com' })
+        assert.deepEqual(body.to, [{ email: 'ana@teste.com', name: 'Ana Cliente' }])
+        assert.equal(body.subject, 'Pedido #4000C3 recebido')
+        assert.match(body.htmlContent, /^<!DOCTYPE html>/)
+        assert.match(body.textContent, /Total: R\$\s?18,79/)
+        assert.deepEqual(body.tags, ['pedido-received'])
+    })
+
+    it('a redefinição de senha leva o link nas duas versões', async () => {
+        const resetUrl = 'http://localhost:5173/reset-password?token=abc'
+        await service().sendPasswordReset({ to: TO, resetUrl, expiresInMinutes: 30 })
+
+        const body = JSON.parse(received[0]?.body ?? '{}')
+        assert.equal(body.subject, 'Redefinir sua senha do MucuriFood')
+        assert.ok(body.textContent.includes(resetUrl))
+        assert.ok(body.htmlContent.includes(`href="${escapeHtml(resetUrl)}"`))
+        assert.deepEqual(body.tags, ['senha'])
+    })
+
+    it('resposta de erro vira MailDeliveryError com o código do Brevo', async () => {
+        reply = { status: 400, body: { code: 'invalid_parameter', message: 'sender is not valid' } }
+        await assert.rejects(service().sendOrderUpdate(orderMail('received')), (error: unknown) => {
+            assert.ok(error instanceof MailDeliveryError)
+            assert.equal(error.status, 400)
+            assert.equal(error.code, 'invalid_parameter')
+            return true
+        })
+    })
+})
+
+describe('modelos de e-mail', () => {
+    it('escapa o que vem do cliente e da loja', () => {
+        const html = renderOrderUpdate(
+            orderMail('cancelled', {
+                items: [{ name: '<script>alert(1)</script>', unit: 'un', quantity: 1, totalCents: 100 }],
+                cancelledBy: 'store',
+                cancelReason: 'Fechado "hoje" & amanhã',
+            })
+        ).html
+        assert.ok(!html.includes('<script>'))
+        assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'))
+        assert.ok(html.includes('Fechado &quot;hoje&quot; &amp; amanhã'))
+    })
+
+    it('pedido recebido na entrega mostra o troco; o pago online diz que está pago', () => {
+        assert.match(renderOrderUpdate(orderMail('received')).text, /Dinheiro na entrega, troco para R\$\s?50,00/)
+        const pix = renderOrderUpdate(orderMail('received', { paymentMethod: PaymentMethod.PIX, changeForCents: null }))
+        assert.match(pix.text, /pagamento com pix foi aprovado/)
+        assert.match(pix.text, /Pagamento: Pix \(pago\)/)
+    })
+
+    it('saiu para entrega leva o código e lembra se há algo a pagar', () => {
+        const mail = renderOrderUpdate(orderMail('out_for_delivery', { deliveryCode: '482913', partnerName: 'Carlos Souza' }))
+        assert.equal(mail.subject, 'Pedido #4000C3 saiu para entrega')
+        assert.match(mail.text, /Carlos está levando o seu pedido/)
+        assert.match(mail.text, /Código de entrega: 482913/)
+        assert.match(mail.text, /Pague em dinheiro na entrega: o entregador leva troco para R\$\s?50,00/)
+        const card = renderOrderUpdate(orderMail('out_for_delivery', { paymentMethod: PaymentMethod.CARD_ON_DELIVERY }))
+        assert.match(card.text, /maquininha/)
+        assert.ok(mail.html.includes('482913'))
+
+        const paid = renderOrderUpdate(orderMail('out_for_delivery', { paymentMethod: PaymentMethod.CARD_ONLINE }))
+        assert.match(paid.text, /já está pago/)
+    })
+
+    it('cancelamento: motivo só da loja e o estado do estorno', () => {
+        const byCustomer = renderOrderUpdate(orderMail('cancelled', { cancelledBy: 'customer', cancelReason: null }))
+        assert.match(byCustomer.text, /como você pediu/)
+        assert.doesNotMatch(byCustomer.text, /Motivo|devolv/i)
+
+        const refunded = renderOrderUpdate(
+            orderMail('cancelled', { cancelledBy: 'store', cancelReason: 'Sem estoque', paymentMethod: PaymentMethod.PIX, refund: 'done' })
+        )
+        assert.match(refunded.text, /A loja cancelou o seu pedido\.\nMotivo: Sem estoque/)
+        assert.match(refunded.text, /Devolvemos R\$\s?18,79 para a conta que pagou o Pix/)
+
+        const pending = renderOrderUpdate(
+            orderMail('cancelled', { cancelledBy: 'store', paymentMethod: PaymentMethod.CARD_ONLINE, refund: 'pending' })
+        )
+        assert.match(pending.text, /Vamos devolver R\$\s?18,79 no mesmo cartão/)
+    })
+
+    it('a redefinição de senha cumprimenta pelo primeiro nome', () => {
+        const mail = renderPasswordReset({ to: TO, resetUrl: 'http://x/reset?token=1', expiresInMinutes: 30 })
+        assert.match(mail.text, /^Olá, Ana!/)
+        assert.match(mail.text, /vale por 30 minutos/)
+    })
+})

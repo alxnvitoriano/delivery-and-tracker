@@ -62,6 +62,19 @@ export interface PaymentsConfig {
     cardMaxInstallments: number
 }
 
+// Conta do Brevo (e-mail transacional). O remetente precisa estar verificado
+// no painel do Brevo (Remetentes e domínios); a chave nunca vai para o git.
+export interface BrevoConfig {
+    apiKey: string
+    apiUrl: string
+    sender: { name: string; email: string }
+}
+
+export interface MailConfig {
+    // null: sem provedor (no desenvolvimento os e-mails vão para o terminal)
+    brevo: BrevoConfig | null
+}
+
 export interface AppConfig {
     nodeEnv: NodeEnv
     port: number
@@ -73,6 +86,7 @@ export interface AppConfig {
     rateLimit: RateLimitConfig
     orders: OrdersConfig
     payments: PaymentsConfig
+    mail: MailConfig
     // pasta do build do front (client/dist); com ela, o mesmo serviço entrega o site
     clientDistDir?: string
 }
@@ -154,6 +168,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             pixExpirationMinutes: parseInteger(env.PIX_EXPIRATION_MINUTES, 30, 'PIX_EXPIRATION_MINUTES', { min: 30, max: 1440 }, errors),
             cardMaxInstallments: parseInteger(env.CARD_MAX_INSTALLMENTS, 1, 'CARD_MAX_INSTALLMENTS', { min: 1, max: 12 }, errors),
         },
+        mail: { brevo: parseBrevo(env, errors) },
         clientDistDir,
     }
 
@@ -229,6 +244,27 @@ function parseMercadoPago(env: NodeJS.ProcessEnv, isProduction: boolean, errors:
     }
     const apiUrl = (env.MERCADO_PAGO_API_URL?.trim() || MERCADO_PAGO_API_URL).replace(/\/+$/, '')
     return { accessToken, publicKey, webhookSecret, apiUrl }
+}
+
+const BREVO_API_URL = 'https://api.brevo.com'
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// Ligado com a chave e o remetente; sem nenhum dos dois, desligado
+function parseBrevo(env: NodeJS.ProcessEnv, errors: string[]): BrevoConfig | null {
+    const apiKey = env.BREVO_API_KEY?.trim() ?? ''
+    const email = env.MAIL_FROM_EMAIL?.trim() ?? ''
+    if (apiKey === '' && email === '') return null
+    if (apiKey === '' || email === '') {
+        errors.push('BREVO_API_KEY e MAIL_FROM_EMAIL vão juntos: informe os dois ou nenhum')
+        return null
+    }
+    if (!EMAIL_PATTERN.test(email)) {
+        errors.push('MAIL_FROM_EMAIL deve ser um e-mail válido (o remetente verificado no Brevo)')
+        return null
+    }
+    const name = env.MAIL_FROM_NAME?.trim() || 'MucuriFood'
+    const apiUrl = (env.BREVO_API_URL?.trim() || BREVO_API_URL).replace(/\/+$/, '')
+    return { apiKey, apiUrl, sender: { name, email } }
 }
 
 function parseList(value: string | undefined): string[] {

@@ -72,6 +72,32 @@ usar o e-mail de uma **conta compradora de teste** (painel → Contas de teste);
 e-mail o pagamento é aprovado, mas o estorno falha e o pedido fica "Estorno pendente". O webhook não chega no
 `localhost`: a página do pedido consulta o Mercado Pago sozinha.
 
+### 2.2 E-mail (Brevo)
+
+Sem provedor, o site funciona, mas não envia o link de "Esqueci a senha" nem os avisos
+de pedido. Para ligar:
+
+1. Crie uma conta gratuita no [Brevo](https://www.brevo.com).
+2. Em **Remetentes e domínios → Remetentes**, adicione o e-mail da loja que vai enviar
+   (pode ser um Gmail) e confirme pelo link que chega nele.
+3. Em **SMTP & API → API Keys**, gere uma chave.
+4. No Render, preencha `BREVO_API_KEY` com a chave e `MAIL_FROM_EMAIL` com o remetente
+   confirmado (`MAIL_FROM_NAME` é opcional; o padrão é `MucuriFood`).
+5. Redeploy. O log de início mostra `E-mail (Brevo): ligado, enviando como ...`.
+
+O cliente recebe e-mail quando a loja recebe o pedido (o pago online, depois de pago),
+quando o pedido sai para entrega (com o código de entrega) e quando é cancelado (com o
+motivo da loja e o estorno, se houver). Pix vencido e cartão recusado não geram e-mail.
+Uma falha no envio só vai para o log: o pedido segue normalmente.
+
+Sem domínio próprio, parte dos e-mails pode cair no spam, porque o remetente é de um
+provedor gratuito (Gmail, Hotmail...). Com um domínio, autentique-o no Brevo
+(**Remetentes e domínios → Domínios**, registros DNS) e troque o `MAIL_FROM_EMAIL`
+para um endereço dele; o código não muda.
+
+**Testes locais:** com a chave no `server/.env`, os e-mails saem de verdade. Sem ela,
+o terminal do servidor mostra o link de redefinição e o assunto de cada aviso.
+
 ## 3. Primeiro administrador
 
 O site não deixa criar ADMIN pelo cadastro público. Rode o script na sua máquina,
@@ -114,7 +140,8 @@ cria o catálogo de exemplo e é só para desenvolvimento: não rode contra a `p
 - **Plano gratuito do Render:** o serviço hiberna sem uso, e o primeiro acesso depois disso demora.
 - **Região:** o Render não tem região na América do Sul. O serviço fica na Virgínia (EUA),
   e o banco em São Paulo, então cada consulta faz essa viagem.
-- **E-mail:** ainda não há provedor de e-mail. Em produção, o link de "Esqueci a senha"
-  não é enviado nem aparece no log; a troca de senha logado (`/account`) funciona.
+- **E-mail:** sem `BREVO_API_KEY`, o link de "Esqueci a senha" e os avisos de pedido
+  não são enviados nem aparecem no log de produção; a troca de senha logado (`/account`)
+  funciona. O plano gratuito do Brevo tem limite diário de envios.
 - **`TRUST_PROXY`:** depois do primeiro deploy, confira se o limite de login conta por
   cliente (e não por proxy). Se o Render tiver mais de um proxy na frente, ajuste o valor.
