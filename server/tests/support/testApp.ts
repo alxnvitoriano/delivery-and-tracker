@@ -6,7 +6,12 @@ import { createApp } from '../../src/app.js'
 import type { AppConfig, AuthConfig, PaymentsConfig, RateLimitConfig } from '../../src/config/env.js'
 import { UserRole } from '../../src/enums/UserRole.js'
 import type { ErrorCode } from '../../src/errors/AppError.js'
-import type { MailService, PasswordResetMail } from '../../src/services/MailService.js'
+import type {
+    MailService,
+    OrderMailKind,
+    OrderUpdateMail,
+    PasswordResetMail,
+} from '../../src/services/MailService.js'
 import type { UserWithProfile } from '../../src/types/auth.js'
 import { hashPassword } from '../../src/utils/password.js'
 import { REFRESH_COOKIE_NAME } from '../../src/utils/refreshCookie.js'
@@ -92,8 +97,30 @@ export class TestClock {
 export class FakeMailService implements MailService {
     readonly sent: PasswordResetMail[] = []
 
+    // avisos de pedido (o "sent" continua só com os de senha)
+    readonly orderMails: OrderUpdateMail[] = []
+    // com um erro aqui, o próximo envio falha (como um provedor fora do ar)
+    failNext: Error | null = null
+
     async sendPasswordReset(mail: PasswordResetMail): Promise<void> {
+        this.throwIfFailing()
         this.sent.push(mail)
+    }
+
+    async sendOrderUpdate(mail: OrderUpdateMail): Promise<void> {
+        this.throwIfFailing()
+        this.orderMails.push(mail)
+    }
+
+    ordersOf(kind: OrderMailKind): OrderUpdateMail[] {
+        return this.orderMails.filter((mail) => mail.kind === kind)
+    }
+
+    private throwIfFailing(): void {
+        const error = this.failNext
+        if (!error) return
+        this.failNext = null
+        throw error
     }
 
     lastResetToken(): string {
@@ -158,6 +185,8 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
         cardMaxInstallments: 1,
         ...overrides.payments,
     },
+    // os testes usam o FakeMailService, não o Brevo
+    mail: { brevo: null },
     clientDistDir: overrides.clientDistDir,
 })
 

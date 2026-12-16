@@ -1,0 +1,54 @@
+import type { BrevoConfig } from '../config/env.js'
+import { renderOrderUpdate, renderPasswordReset, type RenderedMail } from '../utils/mailTemplates.js'
+import type { MailRecipient, MailService, OrderUpdateMail, PasswordResetMail } from './MailService.js'
+
+const SEND_TIMEOUT_MS = 10_000
+
+// O Brevo respondeu com erro (chave errada, remetente não verificado, limite do plano...)
+export class MailDeliveryError extends Error {
+    constructor(
+        readonly status: number,
+        readonly code: string
+    ) {
+        super(`Brevo respondeu ${status} (${code})`)
+        this.name = 'MailDeliveryError'
+    }
+}
+
+// Envio pela API HTTP do Brevo (POST /v3/smtp/email), sem SDK
+export class BrevoMailService implements MailService {
+    constructor(private readonly config: BrevoConfig) {}
+
+    sendPasswordReset(mail: PasswordResetMail): Promise<void> {
+        return this.send(mail.to, renderPasswordReset(mail), 'senha')
+    }
+
+    sendOrderUpdate(mail: OrderUpdateMail): Promise<void> {
+        return this.send(mail.to, renderOrderUpdate(mail), `pedido-${mail.kind}`)
+    }
+
+    private async send(to: MailRecipient, mail: RenderedMail, tag: string): Promise<void> {
+        const res = await fetch(`${this.config.apiUrl}/v3/smtp/email`, {
+            method: 'POST',
+            headers: {
+                'api-key': this.config.apiKey,
+                'content-type': 'application/json',
+                accept: 'application/json',
+            },
+            body: JSON.stringify({
+                sender: this.config.sender,
+                to: [{ email: to.email, name: to.name }],
+                subject: mail.subject,
+                htmlContent: mail.html,
+                textContent: mail.text,
+                tags: [tag],
+            }),
+            signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+        })
+        if (res.ok) return
+        const body: unknown = await res.json().catch(() => null)
+        const code =
+            typeof body === 'object' && body !== null && 'code' in body && typeof body.code === 'string' ? body.code : 'unknown'
+        throw new MailDeliveryError(res.status, code)
+    }
+}

@@ -19,6 +19,7 @@ import type { OrderPage, PricedCart, PricedLine } from '../types/order.js'
 import type { Clock } from '../utils/clock.js'
 import { deliveryCodeMatches, generateDeliveryCode } from '../utils/deliveryCode.js'
 import { deliveryFeeFor, formatReais } from '../utils/pricing.js'
+import type { OrderNotifier } from './OrderNotifier.js'
 import type { PaymentService } from './PaymentService.js'
 import {
     ORDER_NOT_FOUND_MESSAGE,
@@ -36,6 +37,7 @@ export interface OrderServiceDeps {
     users: UserRepository
     config: OrdersConfig
     payments: PaymentService
+    notifier: OrderNotifier
     clock: Clock
 }
 
@@ -152,7 +154,9 @@ export class OrderService {
             await this.quote(input.items)
             throw Errors.priceChanged()
         }
-        return online ? payments.start(order, input.card) : order
+        if (online) return payments.start(order, input.card)
+        this.deps.notifier.received(order)
+        return order
     }
 
     async getById(id: string, viewer: AuthUser): Promise<OrderDetails> {
@@ -236,12 +240,14 @@ export class OrderService {
     // ENTREGADOR: saiu para a entrega
     async dispatch(id: string, partner: AuthUser): Promise<OrderDetails> {
         const order = await this.findForPartner(id, partner)
-        return this.move(order, [OrderStatus.PACKED], 'Embale o pedido antes de sair para a entrega.', {
+        const dispatched = await this.move(order, [OrderStatus.PACKED], 'Embale o pedido antes de sair para a entrega.', {
             to: OrderStatus.OUT_FOR_DELIVERY,
             actorRole: UserRole.ENTREGADOR,
             note: '',
             restoreStock: false,
         })
+        this.deps.notifier.outForDelivery(dispatched)
+        return dispatched
     }
 
     // ENTREGADOR: conclui com o código que o cliente informa. Pagamento na
@@ -303,6 +309,8 @@ export class OrderService {
 
         const { payments } = this.deps
         if (order.status === OrderStatus.AWAITING_PAYMENT) order = await payments.beforeCancel(order)
+        // pedido que a loja nunca viu (online ainda sem pagamento) não gera e-mail
+        const seenByStore = order.status !== OrderStatus.AWAITING_PAYMENT
         const paymentPending = order.payment?.status === PaymentStatus.PENDING
         const cancelled = await this.move(
             order,
@@ -316,7 +324,10 @@ export class OrderService {
                 payment: paymentPending ? { status: PaymentStatus.CANCELLED, checkedAt: this.deps.clock() } : undefined,
             }
         )
-        return payments.afterCancel(cancelled)
+        // depois do estorno, para o e-mail dizer se o dinheiro já voltou
+        const final = await payments.afterCancel(cancelled)
+        if (seenByStore) this.deps.notifier.cancelled(final, { by: byAdmin ? 'store' : 'customer', reason })
+        return final
     }
 
     private async page(filter: Omit<OrderListFilter, 'skip' | 'take'>, page: number, limit: number): Promise<OrderPage> {
