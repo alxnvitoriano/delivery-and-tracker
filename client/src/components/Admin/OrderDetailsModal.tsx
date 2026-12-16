@@ -1,12 +1,18 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import toast from 'react-hot-toast'
+import { Loader2Icon, RotateCcwIcon } from 'lucide-react'
 import type { Order } from '../../types'
+import { errorMessage } from '../../services/api'
+import { retryRefund } from '../../services/orders'
 import { formatZip } from '../../utils/address'
 import {
     formatDateTime,
     formatOrderId,
     getActorLabel,
     getPaymentLabel,
+    getPaymentStatusLabel,
     getStatusLabel,
+    isOnlinePayment,
 } from '../../utils/orders'
 import { formatPrice } from '../../utils/pricing'
 import Modal from '../Modal'
@@ -15,6 +21,8 @@ import OrderStatusBadge from '../OrderStatusBadge'
 interface Props {
     order: Order
     onClose: () => void
+    // o pedido mudou aqui dentro (estorno feito)
+    onUpdated: (order: Order) => void
 }
 
 const Section = ({
@@ -33,8 +41,41 @@ const Section = ({
 )
 
 // Tudo de um pedido para a loja: cliente, entrega, pagamento, itens e etapas
-export default function OrderDetailsModal({ order, onClose }: Props) {
-    const { shippingAddress: address, customer } = order
+export default function OrderDetailsModal({
+    order,
+    onClose,
+    onUpdated,
+}: Props) {
+    const { shippingAddress: address, customer, payment } = order
+    const [refunding, setRefunding] = useState(false)
+
+    const paymentLine = () => {
+        if (!isOnlinePayment(order.paymentMethod) || !payment)
+            return order.paidAt
+                ? `Pago em ${formatDateTime(order.paidAt)}`
+                : 'Pagamento na entrega'
+        const status = getPaymentStatusLabel(payment.status)
+        if (payment.status === 'APPROVED' && order.paidAt)
+            return `Pago online em ${formatDateTime(order.paidAt)}`
+        if (payment.status === 'REFUNDED' && payment.refundedAt)
+            return `${status} em ${formatDateTime(payment.refundedAt)}`
+        return status
+    }
+
+    const handleRetryRefund = async () => {
+        setRefunding(true)
+        try {
+            const updated = await retryRefund(order.id)
+            onUpdated(updated)
+            toast.success('Valor estornado ao cliente')
+        } catch (err) {
+            toast.error(
+                errorMessage(err, 'O estorno falhou de novo. Tente mais tarde.')
+            )
+        } finally {
+            setRefunding(false)
+        }
+    }
 
     return (
         <Modal
@@ -80,11 +121,29 @@ export default function OrderDetailsModal({ order, onClose }: Props) {
                         {order.changeFor !== null &&
                             ` · troco para ${formatPrice(order.changeFor)}`}
                     </p>
-                    <p className="text-zinc-500">
-                        {order.paidAt
-                            ? `Pago em ${formatDateTime(order.paidAt)}`
-                            : 'Pagamento na entrega'}
-                    </p>
+                    <p className="text-zinc-500">{paymentLine()}</p>
+                    {payment?.status === 'REFUND_FAILED' && (
+                        <div className="mt-2 rounded-xl bg-red-50 p-3">
+                            <p className="text-red-700">
+                                O pedido foi cancelado, mas o estorno no Mercado
+                                Pago falhou. O cliente ainda não recebeu o valor
+                                de volta.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={handleRetryRefund}
+                                disabled={refunding}
+                                className="mt-2 flex items-center gap-1.5 rounded-xl bg-red-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+                            >
+                                {refunding ? (
+                                    <Loader2Icon className="size-3.5 animate-spin" />
+                                ) : (
+                                    <RotateCcwIcon className="size-3.5" />
+                                )}
+                                Tentar estorno de novo
+                            </button>
+                        </div>
+                    )}
                 </Section>
 
                 <Section title="Itens">

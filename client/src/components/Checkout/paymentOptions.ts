@@ -8,15 +8,31 @@ import {
 import type { PaymentMethod } from '../../types'
 import { getPaymentLabel } from '../../utils/orders'
 
-interface PaymentOption {
+export interface PaymentOption {
     id: PaymentMethod
     label: string
     description: string
     icon: LucideIcon
 }
 
-// Por enquanto, só pagamento na entrega: o pedido fica pago quando é entregue
-export const PAYMENT_OPTIONS: PaymentOption[] = [
+// online, pelo Mercado Pago: o pedido só vai para a loja depois de pago
+export const ONLINE_OPTIONS: PaymentOption[] = [
+    {
+        id: 'PIX',
+        label: getPaymentLabel('PIX'),
+        description: 'Aprovação imediata',
+        icon: QrCodeIcon,
+    },
+    {
+        id: 'CARD_ONLINE',
+        label: getPaymentLabel('CARD_ONLINE'),
+        description: 'Pague agora, pelo Mercado Pago',
+        icon: CreditCardIcon,
+    },
+]
+
+// na entrega: o pedido fica pago quando é entregue
+export const DELIVERY_OPTIONS: PaymentOption[] = [
     {
         id: 'CARD_ON_DELIVERY',
         label: getPaymentLabel('CARD_ON_DELIVERY'),
@@ -28,20 +44,6 @@ export const PAYMENT_OPTIONS: PaymentOption[] = [
         label: getPaymentLabel('CASH'),
         description: 'Pague ao receber o pedido',
         icon: BanknoteIcon,
-    },
-]
-
-// pagamentos online: aparecem desabilitados, com o selo "Em breve"
-export const COMING_SOON_OPTIONS: Omit<PaymentOption, 'id'>[] = [
-    {
-        label: 'Pix',
-        description: 'Aprovação imediata',
-        icon: QrCodeIcon,
-    },
-    {
-        label: 'Cartão de crédito online',
-        description: 'Visa, Mastercard e Amex',
-        icon: CreditCardIcon,
     },
 ]
 

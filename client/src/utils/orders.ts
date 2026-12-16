@@ -1,4 +1,10 @@
-import type { Order, OrderStatus, PaymentMethod, UserRole } from '../types'
+import type {
+    Order,
+    OrderStatus,
+    PaymentMethod,
+    PaymentStatus,
+    UserRole,
+} from '../types'
 
 // Etapas do pedido no caminho normal, na ordem da linha do tempo
 export const ORDER_STEPS: readonly OrderStatus[] = [
@@ -17,6 +23,7 @@ export const ORDER_STATUSES: readonly OrderStatus[] = [
 ]
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
+    AWAITING_PAYMENT: 'Aguardando pagamento',
     PENDING: 'Aguardando confirmação',
     CONFIRMED: 'Confirmado',
     ASSIGNED: 'Atribuído ao entregador',
@@ -27,6 +34,7 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
 }
 
 const STATUS_COLORS: Record<OrderStatus, string> = {
+    AWAITING_PAYMENT: 'bg-zinc-100 text-zinc-700',
     PENDING: 'bg-blue-100 text-blue-700',
     CONFIRMED: 'bg-indigo-100 text-indigo-700',
     ASSIGNED: 'bg-cyan-100 text-cyan-700',
@@ -46,15 +54,35 @@ export const isFinalStatus = (status: OrderStatus) =>
 
 // o cliente cancela até a loja passar o pedido a um entregador
 export const canCustomerCancel = (status: OrderStatus) =>
-    status === 'PENDING' || status === 'CONFIRMED'
+    status === 'AWAITING_PAYMENT' ||
+    status === 'PENDING' ||
+    status === 'CONFIRMED'
 
 const PAYMENT_LABELS: Record<PaymentMethod, string> = {
     CASH: 'Dinheiro na entrega',
     CARD_ON_DELIVERY: 'Cartão na entrega',
+    PIX: 'Pix',
+    CARD_ONLINE: 'Cartão de crédito online',
 }
 
-export const getPaymentLabel = (method: PaymentMethod) =>
-    PAYMENT_LABELS[method]
+export const getPaymentLabel = (method: PaymentMethod) => PAYMENT_LABELS[method]
+
+// pago pelo Mercado Pago, antes da entrega
+export const isOnlinePayment = (method: PaymentMethod) =>
+    method === 'PIX' || method === 'CARD_ONLINE'
+
+const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+    PENDING: 'Aguardando pagamento',
+    APPROVED: 'Pago',
+    REJECTED: 'Recusado',
+    EXPIRED: 'Pix vencido',
+    CANCELLED: 'Cobrança cancelada',
+    REFUNDED: 'Estornado',
+    REFUND_FAILED: 'Estorno pendente',
+}
+
+export const getPaymentStatusLabel = (status: PaymentStatus) =>
+    PAYMENT_STATUS_LABELS[status]
 
 // quem mudou a etapa, na linha do tempo
 const ACTOR_LABELS: Record<UserRole, string> = {
@@ -63,7 +91,9 @@ const ACTOR_LABELS: Record<UserRole, string> = {
     ENTREGADOR: 'Entregador',
 }
 
-export const getActorLabel = (role: UserRole) => ACTOR_LABELS[role]
+// sem papel: mudança feita pelo pagamento online (aprovado, recusado, Pix vencido)
+export const getActorLabel = (role: UserRole | null) =>
+    role ? ACTOR_LABELS[role] : 'Pagamento'
 
 // os 6 últimos caracteres do id: #69D366
 export const formatOrderId = (id: string) => `#${id.slice(-6).toUpperCase()}`
@@ -86,3 +116,11 @@ export const formatDateTime = (iso: string) =>
         hour: '2-digit',
         minute: '2-digit',
     })
+
+// mm:ss que faltam até o prazo do Pix
+export const formatRemaining = (ms: number) => {
+    const total = Math.max(0, Math.ceil(ms / 1000))
+    const minutes = Math.floor(total / 60)
+    const seconds = total % 60
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+}

@@ -185,7 +185,11 @@ export default function AdminOrders() {
         }
         replaceOrder(cancelled)
         setDialog(null)
-        toast.success(`Pedido ${formatOrderId(order.id)} cancelado`)
+        if (cancelled.payment?.status === 'REFUND_FAILED')
+            toast.error(
+                `Pedido ${formatOrderId(order.id)} cancelado, mas o estorno falhou. Abra o pedido para tentar de novo.`
+            )
+        else toast.success(`Pedido ${formatOrderId(order.id)} cancelado`)
     }
 
     const handleAssigned = (updated: Order) => {
@@ -392,6 +396,10 @@ export default function AdminOrders() {
                 <OrderDetailsModal
                     order={dialog.order}
                     onClose={() => setDialog(null)}
+                    onUpdated={(updated) => {
+                        replaceOrder(updated)
+                        setDialog({ kind: 'details', order: updated })
+                    }}
                 />
             )}
             {dialog?.kind === 'assign' && (
@@ -404,7 +412,11 @@ export default function AdminOrders() {
             {dialog?.kind === 'cancel' && (
                 <ReasonModal
                     title={`Cancelar pedido ${formatOrderId(dialog.order.id)}`}
-                    description="O cliente vê o motivo no acompanhamento do pedido, e os itens voltam ao estoque."
+                    description={
+                        dialog.order.payment?.status === 'APPROVED'
+                            ? 'O cliente vê o motivo no acompanhamento do pedido, os itens voltam ao estoque e o valor pago é estornado.'
+                            : 'O cliente vê o motivo no acompanhamento do pedido, e os itens voltam ao estoque.'
+                    }
                     confirmLabel="Cancelar pedido"
                     busyLabel="Cancelando..."
                     onConfirm={(reason) => handleCancel(dialog.order, reason)}

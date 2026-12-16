@@ -44,6 +44,31 @@ describe('configuração de produção', () => {
         }
     })
 
+    it('Mercado Pago: as duas credenciais juntas, e o webhook obrigatório em produção', () => {
+        const env = production({ CORS_ORIGINS: 'https://a.com' })
+        assert.equal(loadConfig(env).payments.mercadoPago, null)
+        assert.throws(
+            () => loadConfig({ ...env, MERCADO_PAGO_ACCESS_TOKEN: 'APP_USR-token' }),
+            /MERCADO_PAGO_ACCESS_TOKEN e MERCADO_PAGO_PUBLIC_KEY vão juntos/
+        )
+        const credentials = { MERCADO_PAGO_ACCESS_TOKEN: 'APP_USR-token', MERCADO_PAGO_PUBLIC_KEY: 'APP_USR-public' }
+        assert.throws(() => loadConfig({ ...env, ...credentials }), /MERCADO_PAGO_WEBHOOK_SECRET é obrigatório em produção/)
+
+        const config = loadConfig({ ...env, ...credentials, MERCADO_PAGO_WEBHOOK_SECRET: 'segredo' })
+        assert.deepEqual(config.payments, {
+            mercadoPago: {
+                accessToken: 'APP_USR-token',
+                publicKey: 'APP_USR-public',
+                webhookSecret: 'segredo',
+                apiUrl: 'https://api.mercadopago.com',
+            },
+            pixExpirationMinutes: 30,
+            cardMaxInstallments: 1,
+        })
+        // o Mercado Pago aceita Pix de 30 minutos a 30 dias
+        assert.throws(() => loadConfig({ ...env, PIX_EXPIRATION_MINUTES: '10' }), /PIX_EXPIRATION_MINUTES/)
+    })
+
     it('sem CLIENT_DIST_DIR, a API não entrega o front', () => {
         assert.equal(loadConfig(production({ CORS_ORIGINS: 'https://a.com' })).clientDistDir, undefined)
     })

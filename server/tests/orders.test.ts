@@ -296,9 +296,12 @@ describe('POST /api/orders', () => {
         assert.equal((await placeOrder({ paymentMethod: 'CARD_ON_DELIVERY' })).changeFor, null)
     })
 
-    it('só aceita pagamento na entrega', async () => {
-        const res = await orderRequest({ paymentMethod: 'PIX' })
-        assert.match(expectError(res, 400, ErrorCode.VALIDATION_ERROR).details?.paymentMethod ?? '', /CASH, CARD_ON_DELIVERY/)
+    it('recusa forma de pagamento desconhecida', async () => {
+        const res = await orderRequest({ paymentMethod: 'BOLETO' })
+        assert.match(
+            expectError(res, 400, ErrorCode.VALIDATION_ERROR).details?.paymentMethod ?? '',
+            /CASH, CARD_ON_DELIVERY, PIX, CARD_ONLINE/
+        )
     })
 
     it('o endereço precisa ser do próprio cliente', async () => {

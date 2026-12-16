@@ -21,7 +21,9 @@ Nunca coloque essas URLs no git nem em arquivos do projeto.
 1. Com o `render.yaml` já na `main`, entre no Render e conecte sua conta do GitHub.
 2. **New → Blueprint** e escolha o repositório `delivery-and-tracker`.
 3. O Render lê o `render.yaml` e pede os valores marcados com `sync: false`:
-   cole `DATABASE_URL` e `DATABASE_URL_UNPOOLED` do passo 1.
+   cole `DATABASE_URL` e `DATABASE_URL_UNPOOLED` do passo 1, e as três do
+   Mercado Pago (passo 2.1). Sem o Mercado Pago, deixe as três vazias: a loja
+   aceita só pagamento na entrega.
    O `JWT_ACCESS_SECRET` é gerado pelo próprio Render.
 4. Confirme. O primeiro build instala e compila o front e o servidor (alguns minutos).
 5. Teste `https://<nome-do-serviço>.onrender.com/api/health`: deve responder
@@ -39,6 +41,36 @@ O que o `render.yaml` define:
 
 `CORS_ORIGINS` e `APP_URL` podem ficar vazios: no Render valem a URL pública do serviço.
 Com domínio próprio, defina os dois com o domínio (ex.: `https://mucurifood.com.br`).
+
+### 2.1 Mercado Pago (Pix e cartão online)
+
+1. No [painel de desenvolvedores](https://www.mercadopago.com.br/developers/panel/app),
+   crie uma aplicação do tipo **Pagamentos online → Checkout Transparente** (API de Orders).
+2. Em **Credenciais de produção**, copie o *Access Token* e a *Public Key* para
+   `MERCADO_PAGO_ACCESS_TOKEN` e `MERCADO_PAGO_PUBLIC_KEY` no Render.
+3. Em **Webhooks → Configurar notificações**, modo produção:
+   - URL: `https://<nome-do-serviço>.onrender.com/api/payments/webhook`
+   - evento: **Order (Mercado Pago)**
+   - salve e copie a **assinatura secreta** para `MERCADO_PAGO_WEBHOOK_SECRET`.
+4. Redeploy. O log de início mostra `Pagamento online (Mercado Pago): ligado`.
+
+Como funciona: o pedido online nasce *aguardando pagamento* e só aparece para a loja
+depois de pago. Um Pix não pago em 30 minutos (`PIX_EXPIRATION_MINUTES`) e um cartão
+recusado cancelam o pedido e devolvem o estoque. Cancelar um pedido pago estorna o
+valor inteiro; se o estorno falhar, o pedido mostra **Estorno pendente** e o admin
+tenta de novo pelo detalhe do pedido. O servidor confere os pagamentos pendentes a
+cada minuto, além do webhook.
+
+**Testes locais:** use as credenciais de *teste* no `server/.env` (no painel, ambiente
+"Teste"; elas também começam com `APP_USR-`). Pix é aprovado quando o nome do pagador é
+`APRO`. No cartão, use os
+[cartões de teste](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/resources/test-cards)
+atuais (Mastercard `5480 8328 0103 3311`, CVV `123`, vencimento `11/30`, CPF `12345678909`)
+com o titular `APRO` (aprovado) ou `OTHE` (recusado); números antigos que circulam por aí
+são recusados como uso real. Para o estorno funcionar no teste, o cliente da loja precisa
+usar o e-mail de uma **conta compradora de teste** (painel → Contas de teste); com outro
+e-mail o pagamento é aprovado, mas o estorno falha e o pedido fica "Estorno pendente". O webhook não chega no
+`localhost`: a página do pedido consulta o Mercado Pago sozinha.
 
 ## 3. Primeiro administrador
 
@@ -75,6 +107,10 @@ cria o catálogo de exemplo e é só para desenvolvimento: não rode contra a `p
 
 ## Limitações conhecidas
 
+- **Mercado Pago com o serviço hibernando:** a conferência a cada minuto só roda com o
+  serviço acordado. O webhook e a abertura da página do pedido acordam o serviço e
+  atualizam o pagamento, mas um Pix vencido de um pedido que ninguém abriu só é
+  cancelado (e o estoque devolvido) quando o serviço acordar.
 - **Plano gratuito do Render:** o serviço hiberna sem uso, e o primeiro acesso depois disso demora.
 - **Região:** o Render não tem região na América do Sul. O serviço fica na Virgínia (EUA),
   e o banco em São Paulo, então cada consulta faz essa viagem.

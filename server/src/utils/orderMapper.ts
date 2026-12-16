@@ -1,8 +1,9 @@
-import { FINAL_STATUSES, OrderStatus } from '../enums/OrderStatus.js'
+import { FINAL_STATUSES, OrderStatus, PaymentStatus } from '../enums/OrderStatus.js'
 import { UserRole } from '../enums/UserRole.js'
 import type { OrderDetails } from '../repositories/OrderRepository.js'
 import type { AuthUser } from '../types/auth.js'
-import type { PricedCart, PublicOrder, PublicQuote } from '../types/order.js'
+import type { PricedCart, PublicOrder, PublicPayment, PublicQuote } from '../types/order.js'
+import { rejectionMessage } from './paymentMessages.js'
 import { toReais } from './pricing.js'
 
 // O banco guarda centavos; as respostas usam reais. O que aparece depende de
@@ -19,6 +20,7 @@ export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrde
         deliveryFee: toReais(order.deliveryFeeCents),
         total: toReais(order.totalCents),
         paidAt: order.paidAt,
+        payment: toPublicPayment(order, isOwner),
         items: order.items.map((item) => ({
             productId: item.productId,
             name: item.name,
@@ -51,7 +53,11 @@ export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrde
                   vehicleType: order.deliveryPartner.vehicleType,
               }
             : null,
-        deliveryCode: isOwner && !FINAL_STATUSES.includes(order.status) ? order.deliveryCode : null,
+        // aguardando pagamento, o pedido ainda não existe para a loja: sem código
+        deliveryCode:
+            isOwner && !FINAL_STATUSES.includes(order.status) && order.status !== OrderStatus.AWAITING_PAYMENT
+                ? order.deliveryCode
+                : null,
         partnerLocation:
             order.status === OrderStatus.OUT_FOR_DELIVERY &&
             order.partnerLat !== null &&
@@ -67,6 +73,21 @@ export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrde
         })),
         createdAt: order.createdAt,
         updatedAt: order.updatedAt,
+    }
+}
+
+function toPublicPayment({ payment }: OrderDetails, isOwner: boolean): PublicPayment | null {
+    if (!payment) return null
+    const waiting = payment.status === PaymentStatus.PENDING
+    return {
+        status: payment.status,
+        message: payment.status === PaymentStatus.REJECTED ? rejectionMessage(payment.statusDetail) : null,
+        expiresAt: payment.expiresAt,
+        refundedAt: payment.refundedAt,
+        pix:
+            isOwner && waiting && payment.pixQrCode
+                ? { qrCode: payment.pixQrCode, qrCodeBase64: payment.pixQrCodeBase64, ticketUrl: payment.pixTicketUrl }
+                : null,
     }
 }
 

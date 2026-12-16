@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
     ArrowLeftIcon,
+    HourglassIcon,
     MapPinIcon,
     PhoneIcon,
     WalletIcon,
@@ -16,6 +17,7 @@ import ReasonModal from '../components/ReasonModal'
 import OrderOTP from '../components/OrderTracking/OrderOTP'
 import LiveMap from '../components/OrderTracking/LiveMap'
 import OrderTimeLine from '../components/OrderTracking/OrderTimeLine'
+import PixPayment from '../components/OrderTracking/PixPayment'
 import { getVehicleLabel } from '../components/Admin/vehicleOptions'
 import { useRemoteData } from '../hooks/useRemoteData'
 import { ApiError, errorMessage } from '../services/api'
@@ -28,6 +30,7 @@ import {
     formatOrderId,
     getPaymentLabel,
     isFinalStatus,
+    isOnlinePayment,
 } from '../utils/orders'
 import { formatPrice } from '../utils/pricing'
 
@@ -35,9 +38,37 @@ import { formatPrice } from '../utils/pricing'
 // no mesmo ritmo em que o entregador envia a posição
 const REFRESH_MS = 30_000
 const ON_THE_WAY_REFRESH_MS = 15_000
+// esperando o Pix ou a análise do cartão: a API consulta o Mercado Pago a cada 5 s
+const AWAITING_PAYMENT_REFRESH_MS = 5_000
+
+const onlinePaymentDetail = (order: Order) => {
+    const payment = order.payment
+    switch (payment?.status) {
+        case 'APPROVED':
+            return order.paidAt
+                ? `Pago em ${formatDateTime(order.paidAt)}.`
+                : 'Pagamento aprovado.'
+        case 'REJECTED':
+            return payment.message ?? 'Pagamento recusado. Nada foi cobrado.'
+        case 'EXPIRED':
+            return 'O Pix venceu sem pagamento. Nada foi cobrado.'
+        case 'CANCELLED':
+            return 'Cobrança cancelada. Nada foi cobrado.'
+        case 'REFUNDED':
+            return `Valor estornado${payment.refundedAt ? ` em ${formatDateTime(payment.refundedAt)}` : ''}. Ele volta pela mesma forma de pagamento.`
+        case 'REFUND_FAILED':
+            return 'Estorno em andamento: a loja vai concluir a devolução do valor.'
+        default:
+            return order.paymentMethod === 'PIX'
+                ? 'Aguardando o Pix.'
+                : 'Pagamento em análise pelo Mercado Pago.'
+    }
+}
 
 const paymentDetail = (order: Order) => {
-    if (order.paidAt) return `Pago na entrega em ${formatDateTime(order.paidAt)}.`
+    if (isOnlinePayment(order.paymentMethod)) return onlinePaymentDetail(order)
+    if (order.paidAt)
+        return `Pago na entrega em ${formatDateTime(order.paidAt)}.`
     if (order.paymentMethod === 'CARD_ON_DELIVERY')
         return 'O entregador leva a maquininha.'
     if (order.changeFor)
@@ -61,10 +92,12 @@ const OrdersTracking = () => {
         // aba escondida: espera o cliente voltar para não gastar à toa
         if (document.visibilityState === 'visible') reload()
     })
-    const refreshMs =
-        order?.status === 'OUT_FOR_DELIVERY'
-            ? ON_THE_WAY_REFRESH_MS
-            : REFRESH_MS
+    const awaitingPayment = order?.status === 'AWAITING_PAYMENT'
+    const refreshMs = awaitingPayment
+        ? AWAITING_PAYMENT_REFRESH_MS
+        : order?.status === 'OUT_FOR_DELIVERY'
+          ? ON_THE_WAY_REFRESH_MS
+          : REFRESH_MS
     useEffect(() => {
         if (!active) return
         const timer = setInterval(refresh, refreshMs)
@@ -83,7 +116,11 @@ const OrdersTracking = () => {
         }
         mutate(() => cancelled)
         setCancelOpen(false)
-        toast.success('Pedido cancelado')
+        toast.success(
+            cancelled.payment?.status === 'REFUNDED'
+                ? 'Pedido cancelado. O valor foi estornado.'
+                : 'Pedido cancelado'
+        )
     }
 
     if (!order) {
@@ -150,6 +187,31 @@ const OrdersTracking = () => {
                 <div className="grid gap-6 lg:grid-cols-3">
                     {/* ANDAMENTO */}
                     <div className="space-y-6 lg:col-span-2">
+                        {awaitingPayment && order.payment?.pix && (
+                            <PixPayment
+                                pix={order.payment.pix}
+                                expiresAt={order.payment.expiresAt}
+                                total={order.total}
+                                onExpire={reload}
+                            />
+                        )}
+                        {awaitingPayment &&
+                            order.paymentMethod === 'CARD_ONLINE' && (
+                                <div className="flex items-start gap-3 rounded-2xl bg-white p-5">
+                                    <HourglassIcon className="text-app-orange mt-0.5 size-5 shrink-0" />
+                                    <div>
+                                        <p className="text-app-green text-sm font-semibold">
+                                            Pagamento em análise
+                                        </p>
+                                        <p className="text-app-text-light text-sm">
+                                            O Mercado Pago está conferindo o
+                                            cartão. Assim que aprovar, o pedido
+                                            vai para a loja. Esta página
+                                            atualiza sozinha.
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
                         {order.deliveryCode && (
                             <OrderOTP code={order.deliveryCode} />
                         )}
@@ -191,8 +253,9 @@ const OrdersTracking = () => {
                         {canCustomerCancel(order.status) && (
                             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-5">
                                 <p className="text-app-text-light text-sm">
-                                    Mudou de ideia? Dá para cancelar até a
-                                    loja passar o pedido para um entregador.
+                                    {awaitingPayment
+                                        ? 'Desistiu? Cancele e a cobrança é cancelada também.'
+                                        : 'Mudou de ideia? Dá para cancelar até a loja passar o pedido para um entregador.'}
                                 </p>
                                 <button
                                     type="button"
@@ -305,7 +368,11 @@ const OrdersTracking = () => {
             {cancelOpen && (
                 <ReasonModal
                     title="Cancelar pedido"
-                    description="Os itens voltam para a loja. Se quiser, conte o motivo."
+                    description={
+                        order.payment?.status === 'APPROVED'
+                            ? 'Os itens voltam para a loja e o valor pago é estornado. Se quiser, conte o motivo.'
+                            : 'Os itens voltam para a loja. Se quiser, conte o motivo.'
+                    }
                     required={false}
                     confirmLabel="Cancelar pedido"
                     busyLabel="Cancelando..."

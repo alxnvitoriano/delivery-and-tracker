@@ -2,12 +2,18 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { ArrowLeftIcon, ShoppingBagIcon } from 'lucide-react'
+import { useAuth } from '../context/useAuth'
 import { useCart } from '../context/useCart'
-import type { CheckoutStep, PaymentDetails } from '../types'
+import type { CheckoutStep, Order, PaymentDetails } from '../types'
 import { useRemoteData } from '../hooks/useRemoteData'
 import { ApiError, errorMessage } from '../services/api'
 import { listAddresses, type AddressChange } from '../services/addresses'
-import { createOrder, quoteOrder } from '../services/orders'
+import {
+    createOrder,
+    quoteOrder,
+    type CardPaymentInput,
+} from '../services/orders'
+import { getPaymentConfig } from '../services/payments'
 import { getDeliveryFee, parsePrice } from '../utils/pricing'
 import CheckoutStepper from '../components/Checkout/CheckoutStepper'
 import AddressStep from '../components/Checkout/AddressStep'
@@ -18,21 +24,38 @@ import { quoteProblems, type QuoteState } from '../components/Checkout/quote'
 
 const INITIAL_PAYMENT: PaymentDetails = { method: null, changeFor: '' }
 
+const successMessage = (order: Order) => {
+    if (order.paymentMethod === 'PIX')
+        return 'Pix gerado! Pague para a loja receber o pedido.'
+    if (order.paymentMethod === 'CARD_ONLINE')
+        return order.status === 'AWAITING_PAYMENT'
+            ? 'Pagamento em análise. Avisamos aqui quando aprovar.'
+            : 'Pagamento aprovado! Acompanhe a entrega por aqui.'
+    return 'Pedido feito! Acompanhe a entrega por aqui.'
+}
+
 const Checkout = () => {
     const navigate = useNavigate()
     const location = useLocation()
-    const { items, cartTotal, cartCount, clearCart, syncWithQuote } =
-        useCart()
+    const { user } = useAuth()
+    const { items, cartTotal, cartCount, clearCart, syncWithQuote } = useCart()
 
     const [step, setStep] = useState<CheckoutStep>('address')
     // endereço escolhido; sem escolha, vale o padrão
-    const [chosenAddressId, setChosenAddressId] = useState<string | null>(
-        null
-    )
+    const [chosenAddressId, setChosenAddressId] = useState<string | null>(null)
     const [payment, setPayment] = useState<PaymentDetails>(INITIAL_PAYMENT)
     const [placingOrder, setPlacingOrder] = useState(false)
+    // cartão recusado: o motivo e um formulário novo
+    const [cardError, setCardError] = useState<string | null>(null)
+    const [cardFormKey, setCardFormKey] = useState(0)
 
     const hasItems = items.length > 0
+
+    // sem resposta da API, só os pagamentos na entrega
+    const paymentConfig = useRemoteData(
+        hasItems ? 'payment-config' : null,
+        getPaymentConfig
+    )
 
     const addressList = useRemoteData(
         hasItems ? 'checkout-addresses' : null,
@@ -91,6 +114,12 @@ const Checkout = () => {
     }
 
     const handleOrderError = (error: unknown) => {
+        // cartão recusado: o pedido foi cancelado e o estoque voltou; o motivo
+        // aparece junto do formulário, para tentar outro cartão
+        if (error instanceof ApiError && error.code === 'PAYMENT_REJECTED') {
+            setCardError(error.message)
+            return
+        }
         toast.error(
             errorMessage(
                 error,
@@ -113,14 +142,17 @@ const Checkout = () => {
             setChosenAddressId(null)
             goToStep('address')
         } else if (error.details?.changeFor || error.details?.paymentMethod) {
+            // o pagamento online pode ter sido desligado
+            if (error.details?.paymentMethod) paymentConfig.reload()
             goToStep('payment')
         }
     }
 
-    const handlePlaceOrder = async () => {
+    const handlePlaceOrder = async (card?: CardPaymentInput) => {
         const quote = quoteRequest.data
         if (!selectedAddress || !payment.method || !quote) return
         setPlacingOrder(true)
+        setCardError(null)
         try {
             const order = await createOrder({
                 items: lines,
@@ -132,13 +164,18 @@ const Checkout = () => {
                         : null,
                 // se o total mudou desde a revisão, a API recusa
                 expectedTotal: quote.total,
+                ...(card ? { card } : {}),
             })
-            toast.success('Pedido feito! Acompanhe a entrega por aqui.')
+            toast.success(successMessage(order))
             clearCart()
             navigate(`/orders/${order.id}`, { replace: true })
+            // a revisão termina lá embaixo; o QR Code do Pix fica no topo do pedido
+            window.scrollTo(0, 0)
         } catch (error) {
             setPlacingOrder(false)
             handleOrderError(error)
+            // o token do cartão vale uma vez: formulário novo
+            if (card) setCardFormKey((key) => key + 1)
         }
     }
 
@@ -195,8 +232,16 @@ const Checkout = () => {
                                 changeFor={payment.changeFor}
                                 quoteState={quoteState}
                                 placingOrder={placingOrder}
-                                onEdit={goToStep}
-                                onConfirm={handlePlaceOrder}
+                                onEdit={(next) => {
+                                    setCardError(null)
+                                    goToStep(next)
+                                }}
+                                onConfirm={() => handlePlaceOrder()}
+                                onlinePayments={paymentConfig.data ?? null}
+                                payerEmail={user?.email ?? ''}
+                                cardFormKey={cardFormKey}
+                                cardError={cardError}
+                                onPayWithCard={handlePlaceOrder}
                             />
                         ) : (
                             <div className="grid gap-6 lg:grid-cols-3">
@@ -206,6 +251,9 @@ const Checkout = () => {
                                             payment={payment}
                                             onChange={setPayment}
                                             orderTotal={orderTotal}
+                                            onlinePayments={
+                                                paymentConfig.data ?? null
+                                            }
                                             onBack={() => goToStep('address')}
                                             onContinue={() =>
                                                 goToStep('review')

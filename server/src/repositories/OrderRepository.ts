@@ -1,4 +1,4 @@
-import { OrderStatus, type PaymentMethod } from '../enums/OrderStatus.js'
+import { OFFLINE_PAYMENT_METHODS, OrderStatus, PaymentStatus, type PaymentMethod } from '../enums/OrderStatus.js'
 import { UserRole } from '../enums/UserRole.js'
 import { OrderItemChangedError } from '../errors/AppError.js'
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js'
@@ -10,6 +10,7 @@ export const ORDER_DETAILS = {
     statusHistory: { orderBy: { id: 'asc' } },
     user: { select: { id: true, name: true, email: true, phone: true } },
     deliveryPartner: { select: { vehicleType: true, user: { select: { id: true, name: true, phone: true } } } },
+    payment: true,
 } as const satisfies Prisma.OrderInclude
 
 export type OrderDetails = Prisma.OrderGetPayload<{ include: typeof ORDER_DETAILS }>
@@ -34,9 +35,33 @@ export interface NewOrderItem {
     quantity: number
 }
 
+// pagamento online: nasce pendente, com o valor do pedido
+export interface NewPaymentData {
+    amountCents: number
+    // Pix: prazo para pagar; cartão: null
+    expiresAt: Date | null
+}
+
+// o que muda no pagamento online (campo ausente fica como está)
+export interface PaymentUpdate {
+    status?: PaymentStatus
+    statusDetail?: string
+    providerOrderId?: string
+    providerPaymentId?: string | null
+    pixQrCode?: string | null
+    pixQrCodeBase64?: string | null
+    pixTicketUrl?: string | null
+    checkedAt?: Date
+    refundedAt?: Date | null
+}
+
 export interface NewOrderData {
     userId: string
+    // PENDING (na entrega) ou AWAITING_PAYMENT (online)
+    status: OrderStatus
     paymentMethod: PaymentMethod
+    // só nos pedidos pagos online
+    payment: NewPaymentData | null
     changeForCents: number | null
     subtotalCents: number
     deliveryFeeCents: number
@@ -53,8 +78,17 @@ export interface OrderListFilter {
     // entregas de um entregador (id do usuário)
     partnerUserId?: string
     statuses?: readonly OrderStatus[]
+    // lista da loja: pedido online só aparece depois de pago
+    storeVisible?: boolean
     skip: number
     take: number
+}
+
+export interface PaymentCheckFilter {
+    now: Date
+    // consulta de novo os pagamentos vistos antes disso
+    checkedBefore: Date
+    limit: number
 }
 
 export interface StatusChange {
@@ -67,11 +101,14 @@ export interface StatusChange {
     // ausente mantém o entregador; null tira
     deliveryPartnerId?: string | null
     paidAt?: Date
-    actorRole: UserRole
+    // null: mudança automática (pagamento aprovado, Pix vencido)
+    actorRole: UserRole | null
     // motivo, entregador atribuído etc.; vai para a linha do tempo
     note: string
     // cancelamento: devolve ao estoque o que o pedido tinha baixado
     restoreStock: boolean
+    // muda o pagamento online na mesma transação
+    payment?: PaymentUpdate
 }
 
 export interface PartnerLocation {
@@ -98,6 +135,13 @@ export interface OrderRepository {
     // Conta uma tentativa errada do código. Na tentativa maxAttempts, zera a
     // contagem e bloqueia o código até lockedUntil; devolve true nesse caso.
     registerFailedCodeAttempt(id: string, maxAttempts: number, lockedUntil: Date): Promise<boolean>
+    // Pagamento online, sem mudar a etapa do pedido
+    updatePayment(orderId: string, update: PaymentUpdate): Promise<OrderDetails>
+    // pedido pelo id da order no Mercado Pago
+    findByProviderOrderId(providerOrderId: string): Promise<OrderDetails | null>
+    // Pedidos aguardando pagamento que precisam de uma consulta ao Mercado Pago:
+    // Pix vencido ou sem consulta recente. Os mais antigos primeiro.
+    listPaymentsToCheck(filter: PaymentCheckFilter): Promise<OrderDetails[]>
 }
 
 const NO_PARTNER_LOCATION = { partnerLat: null, partnerLng: null, partnerLocatedAt: null }
@@ -110,7 +154,7 @@ const NEWEST_FIRST: Prisma.OrderOrderByWithRelationInput[] = [{ createdAt: 'desc
 export class PrismaOrderRepository implements OrderRepository {
     constructor(private readonly prisma: PrismaClient) {}
 
-    create({ userId, shipping, items, ...data }: NewOrderData) {
+    create({ userId, shipping, items, payment, ...data }: NewOrderData) {
         return this.prisma.$transaction(async (tx) => {
             // Baixa condicional: só se o produto segue ativo, com o preço cotado e
             // estoque suficiente. Sempre na ordem do id, para que dois pedidos com
@@ -140,7 +184,8 @@ export class PrismaOrderRepository implements OrderRepository {
                     shippingLat: shipping.lat,
                     shippingLng: shipping.lng,
                     items: { create: items },
-                    statusHistory: { create: { status: OrderStatus.PENDING, actorRole: UserRole.CLIENTE } },
+                    payment: payment ? { create: payment } : undefined,
+                    statusHistory: { create: { status: data.status, actorRole: UserRole.CLIENTE } },
                 },
                 include: ORDER_DETAILS,
             })
@@ -160,7 +205,18 @@ export class PrismaOrderRepository implements OrderRepository {
         return { items, total }
     }
 
-    changeStatus({ orderId, from, expectedPartnerId, to, deliveryPartnerId, paidAt, actorRole, note, restoreStock }: StatusChange) {
+    changeStatus({
+        orderId,
+        from,
+        expectedPartnerId,
+        to,
+        deliveryPartnerId,
+        paidAt,
+        actorRole,
+        note,
+        restoreStock,
+        payment,
+    }: StatusChange) {
         return this.prisma.$transaction(async (tx) => {
             // update condicional: se outra requisição mudou o pedido antes, nada acontece
             const { count } = await tx.order.updateMany({
@@ -169,6 +225,7 @@ export class PrismaOrderRepository implements OrderRepository {
             })
             if (count === 0) return null
 
+            if (payment) await tx.payment.update({ where: { orderId }, data: payment })
             if (restoreStock) {
                 const items = await tx.orderItem.findMany({ where: { orderId }, orderBy: { productId: 'asc' } })
                 for (const { productId, quantity } of items) {
@@ -203,14 +260,41 @@ export class PrismaOrderRepository implements OrderRepository {
             return true
         })
     }
+
+    async updatePayment(orderId: string, update: PaymentUpdate) {
+        await this.prisma.payment.update({ where: { orderId }, data: update })
+        return this.prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: ORDER_DETAILS })
+    }
+
+    async findByProviderOrderId(providerOrderId: string) {
+        const payment = await this.prisma.payment.findUnique({ where: { providerOrderId }, select: { orderId: true } })
+        return payment ? this.findById(payment.orderId) : null
+    }
+
+    listPaymentsToCheck({ now, checkedBefore, limit }: PaymentCheckFilter) {
+        return this.prisma.order.findMany({
+            where: {
+                status: OrderStatus.AWAITING_PAYMENT,
+                payment: {
+                    status: PaymentStatus.PENDING,
+                    OR: [{ expiresAt: { lte: now } }, { checkedAt: null }, { checkedAt: { lt: checkedBefore } }],
+                },
+            },
+            include: ORDER_DETAILS,
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: limit,
+        })
+    }
 }
 
 const byProductId = (a: NewOrderItem, b: NewOrderItem): number =>
     a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0
 
-function toWhere({ userId, partnerUserId, statuses }: Omit<OrderListFilter, 'skip' | 'take'>): Prisma.OrderWhereInput {
+function toWhere({ userId, partnerUserId, statuses, storeVisible }: Omit<OrderListFilter, 'skip' | 'take'>): Prisma.OrderWhereInput {
     return {
         userId,
+        // na entrega aparece logo; online, só com o pagamento aprovado
+        OR: storeVisible ? [{ paymentMethod: { in: [...OFFLINE_PAYMENT_METHODS] } }, { paidAt: { not: null } }] : undefined,
         status: statuses ? { in: [...statuses] } : undefined,
         deliveryPartner: partnerUserId ? { userId: partnerUserId } : undefined,
     }

@@ -1,4 +1,4 @@
-import type { OrderStatus, PaymentMethod } from '../enums/OrderStatus.js'
+import type { OrderStatus, PaymentMethod, PaymentStatus } from '../enums/OrderStatus.js'
 import type { UserRole } from '../enums/UserRole.js'
 import type { Product } from '../generated/prisma/client.js'
 import type { OrderDetails } from '../repositories/OrderRepository.js'
@@ -57,10 +57,22 @@ export interface PublicOrderItem {
 
 export interface PublicOrderEvent {
     status: OrderStatus
-    // quem fez a mudança: cliente, loja ou entregador
-    actorRole: UserRole
+    // quem fez a mudança: cliente, loja ou entregador; null quando foi automática
+    actorRole: UserRole | null
     note: string
     createdAt: Date
+}
+
+// Pagamento online (Pix ou cartão), só nesses pedidos
+export interface PublicPayment {
+    status: PaymentStatus
+    // motivo da recusa, em português; null fora da recusa
+    message: string | null
+    // Pix: depois disso o pedido é cancelado
+    expiresAt: Date | null
+    refundedAt: Date | null
+    // QR Code do Pix: só para o dono, enquanto espera o pagamento
+    pix: { qrCode: string; qrCodeBase64: string | null; ticketUrl: string | null } | null
 }
 
 export interface PublicOrder {
@@ -73,6 +85,7 @@ export interface PublicOrder {
     deliveryFee: number
     total: number
     paidAt: Date | null
+    payment: PublicPayment | null
     items: PublicOrderItem[]
     shippingAddress: {
         label: string

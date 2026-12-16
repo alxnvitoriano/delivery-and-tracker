@@ -94,6 +94,12 @@ export class OrderController {
         sendSuccess(res, 200, { order: toPublicOrder(order, viewer) })
     }
 
+    // POST /api/orders/:id/refund (ADMIN): nova tentativa do estorno que falhou
+    retryRefund = async (req: Request, res: Response): Promise<void> => {
+        const order = await this.orderService.retryRefund(validateOrderId(req.params.id))
+        sendSuccess(res, 200, { order: toPublicOrder(order, getAuthUser(req)) })
+    }
+
     // POST /api/orders/:id/pack (ENTREGADOR do pedido)
     pack = async (req: Request, res: Response): Promise<void> => {
         const viewer = getAuthUser(req)

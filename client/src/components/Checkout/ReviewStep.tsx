@@ -12,11 +12,14 @@ import type {
     Address,
     CartItem,
     CheckoutStep,
+    PaymentConfig,
     PaymentMethod,
 } from '../../types'
+import type { CardPaymentInput } from '../../services/orders'
 import { formatZip } from '../../utils/address'
-import { getPaymentLabel } from '../../utils/orders'
+import { getPaymentLabel, isOnlinePayment } from '../../utils/orders'
 import { formatPrice, parsePrice } from '../../utils/pricing'
+import CardPaymentForm from './CardPaymentForm'
 import QuoteAlert from './QuoteAlert'
 import type { QuoteState } from './quote'
 
@@ -70,6 +73,14 @@ interface ReviewStepProps {
     placingOrder: boolean
     onEdit: (step: CheckoutStep) => void
     onConfirm: () => void
+    // cartão de crédito online
+    onlinePayments: PaymentConfig | null
+    payerEmail: string
+    // muda a cada cartão recusado, para montar o formulário de novo
+    cardFormKey: number
+    // motivo da última recusa do cartão
+    cardError: string | null
+    onPayWithCard: (card: CardPaymentInput) => Promise<void>
 }
 
 const ReviewStep = ({
@@ -82,12 +93,27 @@ const ReviewStep = ({
     placingOrder,
     onEdit,
     onConfirm,
+    onlinePayments,
+    payerEmail,
+    cardFormKey,
+    cardError,
+    onPayWithCard,
 }: ReviewStepProps) => {
     const { setIsCartOpen } = useCart()
     const { quote, problems } = quoteState
     const changeValue = changeFor ? parsePrice(changeFor) : 0
 
+    const online = isOnlinePayment(paymentMethod)
+    const cardForm =
+        paymentMethod === 'CARD_ONLINE' && onlinePayments?.publicKey && quote
+            ? onlinePayments
+            : null
+
     const paymentDetail = () => {
+        if (paymentMethod === 'PIX')
+            return 'O QR Code aparece depois de confirmar. A loja recebe o pedido quando o Pix for pago.'
+        if (paymentMethod === 'CARD_ONLINE')
+            return 'Crédito, cobrado agora. A loja recebe o pedido quando o pagamento for aprovado.'
         if (paymentMethod === 'CARD_ON_DELIVERY')
             return 'Débito ou crédito na maquininha, na entrega.'
         if (!quote || changeValue <= 0) return 'Sem necessidade de troco.'
@@ -177,7 +203,7 @@ const ReviewStep = ({
                 </ReviewCard>
 
                 <ReviewCard
-                    title="Pagamento na entrega"
+                    title={online ? 'Pagamento online' : 'Pagamento na entrega'}
                     icon={<WalletIcon className="size-4" />}
                     onEdit={() => onEdit('payment')}
                     disabled={placingOrder}
@@ -228,23 +254,50 @@ const ReviewStep = ({
                         <QuoteAlert quoteState={quoteState} />
                     )}
 
-                    <button
-                        type="button"
-                        onClick={onConfirm}
-                        disabled={!quote || placingOrder}
-                        className="bg-app-orange hover:bg-app-orange-dark flex-center mt-5 w-full gap-2 rounded-xl py-3.5 font-semibold text-white transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                        {placingOrder ? (
-                            <>
-                                <Loader2Icon className="size-4 animate-spin" />
-                                Enviando pedido...
-                            </>
-                        ) : quote ? (
-                            `Confirmar pedido · ${formatPrice(quote.total)}`
-                        ) : (
-                            'Confirmar pedido'
-                        )}
-                    </button>
+                    {cardForm && quote ? (
+                        <div className="mt-5">
+                            {cardError && (
+                                <p
+                                    role="alert"
+                                    className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+                                >
+                                    {cardError}
+                                </p>
+                            )}
+                            <CardPaymentForm
+                                key={cardFormKey}
+                                publicKey={cardForm.publicKey ?? ''}
+                                amount={quote.total}
+                                maxInstallments={cardForm.cardMaxInstallments}
+                                payerEmail={payerEmail}
+                                onSubmit={onPayWithCard}
+                            />
+                        </div>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={onConfirm}
+                            disabled={
+                                !quote ||
+                                placingOrder ||
+                                paymentMethod === 'CARD_ONLINE'
+                            }
+                            className="bg-app-orange hover:bg-app-orange-dark flex-center mt-5 w-full gap-2 rounded-xl py-3.5 font-semibold text-white transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {placingOrder ? (
+                                <>
+                                    <Loader2Icon className="size-4 animate-spin" />
+                                    {paymentMethod === 'PIX'
+                                        ? 'Gerando o Pix...'
+                                        : 'Enviando pedido...'}
+                                </>
+                            ) : quote ? (
+                                `${paymentMethod === 'PIX' ? 'Gerar Pix' : 'Confirmar pedido'} · ${formatPrice(quote.total)}`
+                            ) : (
+                                'Confirmar pedido'
+                            )}
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={() => onEdit('payment')}

@@ -19,6 +19,9 @@ export const ErrorCode = {
     ORDER_STATUS_CONFLICT: 'ORDER_STATUS_CONFLICT',
     DELIVERY_CODE_INVALID: 'DELIVERY_CODE_INVALID',
     DELIVERY_CODE_LOCKED: 'DELIVERY_CODE_LOCKED',
+    PAYMENT_REJECTED: 'PAYMENT_REJECTED',
+    PAYMENT_UNAVAILABLE: 'PAYMENT_UNAVAILABLE',
+    WEBHOOK_SIGNATURE_INVALID: 'WEBHOOK_SIGNATURE_INVALID',
     PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
     RATE_LIMITED: 'RATE_LIMITED',
     INTERNAL_ERROR: 'INTERNAL_ERROR',
@@ -88,6 +91,14 @@ export const Errors = {
             ErrorCode.DELIVERY_CODE_LOCKED,
             'Muitas tentativas com o código errado. Tente de novo em alguns minutos.'
         ),
+    // cartão recusado: o pedido foi cancelado e o carrinho continua no front
+    paymentRejected: (message: string, orderId: string) =>
+        new AppError(402, ErrorCode.PAYMENT_REJECTED, message, { orderId }),
+    paymentUnavailable: (
+        message = 'Não foi possível falar com o Mercado Pago. Nenhum valor foi cobrado. Tente de novo em instantes.'
+    ) => new AppError(503, ErrorCode.PAYMENT_UNAVAILABLE, message),
+    webhookSignatureInvalid: () =>
+        new AppError(401, ErrorCode.WEBHOOK_SIGNATURE_INVALID, 'Assinatura do webhook inválida.'),
     payloadTooLarge: () => new AppError(413, ErrorCode.PAYLOAD_TOO_LARGE, 'Requisição muito grande.'),
     rateLimited: () =>
         new AppError(429, ErrorCode.RATE_LIMITED, 'Muitas requisições. Tente novamente mais tarde.'),

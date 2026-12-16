@@ -12,8 +12,10 @@ const app = createApp({
     repositories: createPrismaRepositories(prisma),
     // em produção o link de redefinição nunca vai para o log
     mailService: new ConsoleMailService({ revealLinks: config.nodeEnv !== 'production' }),
+    backgroundJobs: true,
 })
 
 app.listen(config.port, () => {
     console.log(`Server is running at http://localhost:${config.port}`)
+    console.log(`Pagamento online (Mercado Pago): ${config.payments.mercadoPago ? 'ligado' : 'desligado'}`)
 })

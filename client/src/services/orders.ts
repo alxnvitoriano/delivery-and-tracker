@@ -17,6 +17,17 @@ export interface CartLine {
     quantity: number
 }
 
+// o que o formulário de cartão do Mercado Pago devolve: o número do cartão
+// nunca passa por aqui, só o token
+export interface CardPaymentInput {
+    token: string
+    paymentMethodId: string
+    installments: number
+    payerEmail?: string
+    identificationType?: string
+    identificationNumber?: string
+}
+
 export interface NewOrderInput {
     items: CartLine[]
     addressId: string
@@ -25,6 +36,8 @@ export interface NewOrderInput {
     changeFor: number | null
     // total visto na revisão: se mudou, a API recusa com PRICE_CHANGED
     expectedTotal: number
+    // só no cartão de crédito online
+    card?: CardPaymentInput
 }
 
 export interface OrderListQuery {
@@ -96,6 +109,10 @@ export const assignOrder = (id: string, partnerId: string) =>
             body: { partnerId },
         })
     )
+
+// estorno de um pedido pago online que falhou ao cancelar
+export const retryRefund = (id: string) =>
+    unwrap(request(orderPath(id, 'refund'), { method: 'POST' }))
 
 // ---- entregador ----
 

@@ -1,11 +1,13 @@
 import { useState, type InputHTMLAttributes } from 'react'
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from 'lucide-react'
-import type { PaymentDetails, PaymentMethod } from '../../types'
+import type { PaymentConfig, PaymentDetails, PaymentMethod } from '../../types'
+import { isOnlinePayment } from '../../utils/orders'
 import { formatPrice, parsePrice } from '../../utils/pricing'
 import {
-    COMING_SOON_OPTIONS,
+    DELIVERY_OPTIONS,
     MAX_CHANGE_FOR,
-    PAYMENT_OPTIONS,
+    ONLINE_OPTIONS,
+    type PaymentOption,
 } from './paymentOptions'
 
 type PaymentErrors = Partial<Record<'method' | 'changeFor', string>>
@@ -52,6 +54,8 @@ interface PaymentStepProps {
     onChange: (payment: PaymentDetails) => void
     // total da cotação (ou a estimativa do carrinho enquanto ela chega)
     orderTotal: number
+    // pagamento online; null enquanto carrega ou se a API não respondeu
+    onlinePayments: PaymentConfig | null
     onBack: () => void
     onContinue: () => void
 }
@@ -60,9 +64,11 @@ const PaymentStep = ({
     payment,
     onChange,
     orderTotal,
+    onlinePayments,
     onBack,
     onContinue,
 }: PaymentStepProps) => {
+    const onlineEnabled = onlinePayments?.enabled === true
     // os erros só aparecem depois da primeira tentativa de continuar
     const [submitted, setSubmitted] = useState(false)
 
@@ -70,6 +76,9 @@ const PaymentStep = ({
     const getErrors = (): PaymentErrors => {
         if (!payment.method) {
             return { method: 'Selecione uma forma de pagamento' }
+        }
+        if (isOnlinePayment(payment.method) && !onlineEnabled) {
+            return { method: 'Pagamento online indisponível agora' }
         }
         if (payment.method === 'CASH' && payment.changeFor) {
             const changeFor = parsePrice(payment.changeFor)
@@ -103,6 +112,102 @@ const PaymentStep = ({
         if (Object.keys(getErrors()).length === 0) onContinue()
     }
 
+    const renderOption = (option: PaymentOption) => {
+        const isSelected = payment.method === option.id
+        const Icon = option.icon
+        return (
+            <label
+                key={option.id}
+                className={`has-[:focus-visible]:ring-app-green/30 relative flex cursor-pointer items-center gap-3 rounded-xl border-2 p-4 transition-colors has-[:focus-visible]:ring-2 ${
+                    isSelected
+                        ? 'border-app-green bg-app-cream/60'
+                        : 'border-app-border hover:border-app-green-lighter'
+                }`}
+            >
+                <input
+                    type="radio"
+                    name="payment-method"
+                    className="sr-only"
+                    checked={isSelected}
+                    onChange={() => selectMethod(option.id)}
+                />
+                <span
+                    className={`flex-center size-10 shrink-0 rounded-xl ${
+                        isSelected
+                            ? 'bg-app-green text-white'
+                            : 'bg-app-cream text-app-green'
+                    }`}
+                >
+                    <Icon className="size-5" />
+                </span>
+                <span className="min-w-0">
+                    <span className="text-app-green block text-sm font-semibold">
+                        {option.label}
+                    </span>
+                    <span className="text-app-text-light block text-xs">
+                        {option.description}
+                    </span>
+                </span>
+                {isSelected && (
+                    <CheckIcon className="text-app-green absolute top-3 right-3 size-4" />
+                )}
+            </label>
+        )
+    }
+
+    // Mercado Pago desligado (sem credenciais) ou fora do ar
+    const renderUnavailable = (option: PaymentOption) => {
+        const Icon = option.icon
+        return (
+            <div
+                key={option.id}
+                aria-disabled="true"
+                className="border-app-border relative flex cursor-not-allowed items-center gap-3 rounded-xl border-2 border-dashed p-4 opacity-60"
+            >
+                <span className="flex-center bg-app-cream text-app-text-light size-10 shrink-0 rounded-xl">
+                    <Icon className="size-5" />
+                </span>
+                <span className="min-w-0">
+                    <span className="text-app-text-light block text-sm font-semibold">
+                        {option.label}
+                    </span>
+                    <span className="text-app-text-light block text-xs">
+                        {option.description}
+                    </span>
+                </span>
+                <span className="bg-app-cream text-app-text-light absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-semibold">
+                    Indisponível
+                </span>
+            </div>
+        )
+    }
+
+    const onlineGroup = (
+        <div className={onlineEnabled ? 'mb-5' : 'mt-5'}>
+            <p className="text-app-text-light mb-2 text-xs font-semibold tracking-wide uppercase">
+                Pague agora
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+                {ONLINE_OPTIONS.map((option) =>
+                    onlineEnabled
+                        ? renderOption(option)
+                        : renderUnavailable(option)
+                )}
+            </div>
+        </div>
+    )
+
+    const deliveryGroup = (
+        <div>
+            <p className="text-app-text-light mb-2 text-xs font-semibold tracking-wide uppercase">
+                Pague na entrega
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+                {DELIVERY_OPTIONS.map(renderOption)}
+            </div>
+        </div>
+    )
+
     return (
         <section className="animate-fade-in rounded-2xl bg-white p-6">
             <div className="mb-5">
@@ -110,88 +215,50 @@ const PaymentStep = ({
                     Forma de pagamento
                 </h2>
                 <p className="text-app-text-light text-sm">
-                    Você paga quando receber o pedido.
+                    {onlineEnabled
+                        ? 'Pague agora pelo Mercado Pago ou quando receber o pedido.'
+                        : 'Você paga quando receber o pedido.'}
                 </p>
             </div>
 
             <fieldset>
                 <legend className="sr-only">Formas de pagamento</legend>
-                <div className="grid gap-3 sm:grid-cols-2">
-                    {PAYMENT_OPTIONS.map((option) => {
-                        const isSelected = payment.method === option.id
-                        const Icon = option.icon
-                        return (
-                            <label
-                                key={option.id}
-                                className={`has-[:focus-visible]:ring-app-green/30 relative flex cursor-pointer items-center gap-3 rounded-xl border-2 p-4 transition-colors has-[:focus-visible]:ring-2 ${
-                                    isSelected
-                                        ? 'border-app-green bg-app-cream/60'
-                                        : 'border-app-border hover:border-app-green-lighter'
-                                }`}
-                            >
-                                <input
-                                    type="radio"
-                                    name="payment-method"
-                                    className="sr-only"
-                                    checked={isSelected}
-                                    onChange={() => selectMethod(option.id)}
-                                />
-                                <span
-                                    className={`flex-center size-10 shrink-0 rounded-xl ${
-                                        isSelected
-                                            ? 'bg-app-green text-white'
-                                            : 'bg-app-cream text-app-green'
-                                    }`}
-                                >
-                                    <Icon className="size-5" />
-                                </span>
-                                <span className="min-w-0">
-                                    <span className="text-app-green block text-sm font-semibold">
-                                        {option.label}
-                                    </span>
-                                    <span className="text-app-text-light block text-xs">
-                                        {option.description}
-                                    </span>
-                                </span>
-                                {isSelected && (
-                                    <CheckIcon className="text-app-green absolute top-3 right-3 size-4" />
-                                )}
-                            </label>
-                        )
-                    })}
-
-                    {COMING_SOON_OPTIONS.map((option) => {
-                        const Icon = option.icon
-                        return (
-                            <div
-                                key={option.label}
-                                aria-disabled="true"
-                                className="border-app-border relative flex cursor-not-allowed items-center gap-3 rounded-xl border-2 border-dashed p-4 opacity-60"
-                            >
-                                <span className="flex-center bg-app-cream text-app-text-light size-10 shrink-0 rounded-xl">
-                                    <Icon className="size-5" />
-                                </span>
-                                <span className="min-w-0">
-                                    <span className="text-app-text-light block text-sm font-semibold">
-                                        {option.label}
-                                    </span>
-                                    <span className="text-app-text-light block text-xs">
-                                        {option.description}
-                                    </span>
-                                </span>
-                                <span className="bg-app-cream text-app-text-light absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-semibold">
-                                    Em breve
-                                </span>
-                            </div>
-                        )
-                    })}
-                </div>
+                {/* o que funciona vem primeiro: sem o Mercado Pago, a entrega */}
+                {onlineEnabled ? (
+                    <>
+                        {onlineGroup}
+                        {deliveryGroup}
+                    </>
+                ) : (
+                    <>
+                        {deliveryGroup}
+                        {onlineGroup}
+                    </>
+                )}
                 {errors.method && (
                     <p className="text-app-error mt-2 text-xs">
                         {errors.method}
                     </p>
                 )}
             </fieldset>
+
+            {payment.method === 'PIX' && (
+                <div className="bg-app-cream text-app-text-light mt-5 rounded-xl p-4 text-sm">
+                    Ao confirmar, mostramos o QR Code e o código copia e cola. O
+                    Pix vale por {onlinePayments?.pixExpirationMinutes ?? 30}{' '}
+                    minutos, e a loja recebe o pedido assim que ele for pago.
+                </div>
+            )}
+
+            {payment.method === 'CARD_ONLINE' && (
+                <div className="bg-app-cream text-app-text-light mt-5 rounded-xl p-4 text-sm">
+                    Você informa o cartão na revisão do pedido, num formulário
+                    seguro do Mercado Pago. Só cartão de crédito
+                    {onlinePayments && onlinePayments.cardMaxInstallments > 1
+                        ? `, em até ${onlinePayments.cardMaxInstallments}x.`
+                        : ', à vista.'}
+                </div>
+            )}
 
             {payment.method === 'CARD_ON_DELIVERY' && (
                 <div className="bg-app-cream text-app-text-light mt-5 rounded-xl p-4 text-sm">
