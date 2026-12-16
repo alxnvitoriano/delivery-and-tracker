@@ -302,7 +302,7 @@ export class PaymentService {
                     })
                     // null: webhook, varredura e página chegaram juntos e outro já aplicou (e avisou)
                     if (!paid) return (await this.deps.orders.findById(order.id)) ?? order
-                    this.deps.notifier.received(paid)
+                    await this.deps.notifier.received(paid)
                     return paid
                 }
                 if (payment.status !== PaymentStatus.PENDING) return this.deps.orders.updatePayment(order.id, seen)

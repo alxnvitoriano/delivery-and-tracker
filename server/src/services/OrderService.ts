@@ -155,7 +155,7 @@ export class OrderService {
             throw Errors.priceChanged()
         }
         if (online) return payments.start(order, input.card)
-        this.deps.notifier.received(order)
+        await this.deps.notifier.received(order)
         return order
     }
 
@@ -246,7 +246,7 @@ export class OrderService {
             note: '',
             restoreStock: false,
         })
-        this.deps.notifier.outForDelivery(dispatched)
+        await this.deps.notifier.outForDelivery(dispatched)
         return dispatched
     }
 
@@ -326,7 +326,7 @@ export class OrderService {
         )
         // depois do estorno, para o e-mail dizer se o dinheiro já voltou
         const final = await payments.afterCancel(cancelled)
-        if (seenByStore) this.deps.notifier.cancelled(final, { by: byAdmin ? 'store' : 'customer', reason })
+        if (seenByStore) await this.deps.notifier.cancelled(final, { by: byAdmin ? 'store' : 'customer', reason })
         return final
     }
 

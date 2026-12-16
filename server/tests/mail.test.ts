@@ -5,7 +5,9 @@ import type { AddressInfo } from 'node:net'
 import { after, before, beforeEach, describe, it } from 'node:test'
 import { PaymentMethod } from '../src/enums/OrderStatus.js'
 import { BrevoMailService, MailDeliveryError } from '../src/services/BrevoMailService.js'
-import type { OrderMail, OrderUpdateMail } from '../src/services/MailService.js'
+import type { OrderDetails } from '../src/repositories/OrderRepository.js'
+import type { MailService, OrderMail, OrderUpdateMail } from '../src/services/MailService.js'
+import { OrderNotifier } from '../src/services/OrderNotifier.js'
 import { escapeHtml, renderOrderUpdate, renderPasswordReset } from '../src/utils/mailTemplates.js'
 
 const TO = { name: 'Ana Cliente', email: 'ana@teste.com' }
@@ -102,6 +104,70 @@ describe('BrevoMailService', () => {
             assert.equal(error.code, 'invalid_parameter')
             return true
         })
+    })
+})
+
+describe('OrderNotifier', () => {
+    // só os campos que o aviso usa
+    const order = {
+        id: 'pedido-0000-4000c3',
+        user: { name: 'Ana Cliente', email: 'ana@teste.com' },
+        items: [{ name: 'Banana Prata', unit: 'kg', quantity: 2, priceCents: 690 }],
+        subtotalCents: 1380,
+        deliveryFeeCents: 499,
+        totalCents: 1879,
+        paymentMethod: PaymentMethod.CASH,
+        changeForCents: null,
+        shippingAddress: 'Rua das Flores, 120',
+        shippingCity: 'Teófilo Otoni',
+        shippingState: 'MG',
+        deliveryCode: '482913',
+        deliveryPartner: null,
+        payment: null,
+    } as unknown as OrderDetails
+
+    // provedor que só termina quando o teste manda
+    function slowMail(outcome: 'ok' | 'fail') {
+        let finish = (): void => undefined
+        const sent: OrderUpdateMail[] = []
+        const mail: MailService = {
+            sendPasswordReset: async () => undefined,
+            sendOrderUpdate: (update) =>
+                new Promise<void>((resolve, reject) => {
+                    sent.push(update)
+                    finish = () => (outcome === 'ok' ? resolve() : reject(new Error('Brevo fora do ar')))
+                }),
+        }
+        return { mail, sent, finish: () => finish() }
+    }
+
+    const settledWithin = async (promise: Promise<void>, ms: number): Promise<boolean> =>
+        Promise.race([promise.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms))])
+
+    it('sem waitForDelivery, devolve sem esperar o provedor', async () => {
+        const provider = slowMail('ok')
+        const notifier = new OrderNotifier({ mail: provider.mail, appUrl: 'https://loja.com' })
+        assert.equal(await settledWithin(notifier.received(order), 50), true)
+        assert.equal(provider.sent.length, 1)
+        provider.finish()
+    })
+
+    it('com waitForDelivery, só devolve depois do envio, e uma falha vira log', async () => {
+        const provider = slowMail('fail')
+        const logged: string[] = []
+        const notifier = new OrderNotifier({
+            mail: provider.mail,
+            appUrl: 'https://loja.com',
+            waitForDelivery: true,
+            log: (message) => logged.push(message),
+        })
+        const waiting = notifier.outForDelivery(order)
+        assert.equal(await settledWithin(waiting, 50), false)
+
+        provider.finish()
+        await waiting
+        assert.equal(provider.sent[0]?.order.deliveryCode, '482913')
+        assert.match(logged[0] ?? '', /Falha ao enviar o aviso "out_for_delivery"/)
     })
 })
 

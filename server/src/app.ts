@@ -122,7 +122,11 @@ export function createApp({
         createAddressRouter({ controller: new AddressController(new AddressService(repositories.addresses)), authenticate })
     )
     // e-mails ao cliente nos momentos principais do pedido
-    const orderNotifier = new OrderNotifier({ mail: mailService, appUrl: config.appUrl })
+    const orderNotifier = new OrderNotifier({
+        mail: mailService,
+        appUrl: config.appUrl,
+        waitForDelivery: config.mail.waitForDelivery,
+    })
     const mercadoPago = config.payments.mercadoPago
     const paymentService = new PaymentService({
         orders: repositories.orders,
