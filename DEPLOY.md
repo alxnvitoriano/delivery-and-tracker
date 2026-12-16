@@ -145,3 +145,43 @@ cria o catálogo de exemplo e é só para desenvolvimento: não rode contra a `p
   funciona. O plano gratuito do Brevo tem limite diário de envios.
 - **`TRUST_PROXY`:** depois do primeiro deploy, confira se o limite de login conta por
   cliente (e não por proxy). Se o Render tiver mais de um proxy na frente, ajuste o valor.
+
+## Alternativa: Vercel (serviços)
+
+O [`vercel.json`](vercel.json) publica o mesmo repositório como **um projeto Vercel com
+dois serviços** ([Services](https://vercel.com/docs/services), em beta), num domínio só:
+
+| Serviço | Pasta | Caminho público |
+|---|---|---|
+| `server` (Express) | `server/` | `/api/*` |
+| `client` (Vite) | `client/` | todo o resto (rotas do React caem no `index.html`) |
+
+O front chama `/api` no mesmo domínio, então não há ligação interna (*binding*) entre os
+serviços, nem CORS, e o cookie de sessão continua `SameSite=strict`. O Express recebe o
+caminho completo (`/api/orders`), igual ao do Render.
+
+1. No Vercel, importe o repositório como projeto (a raiz é a pasta do `vercel.json`).
+2. Em **Settings → Environment Variables** (Production), preencha:
+   - `NODE_ENV` = `production` e `TRUST_PROXY` = `1`;
+   - `JWT_ACCESS_SECRET`: um texto aleatório com 32 caracteres ou mais;
+   - `DATABASE_URL` e `DATABASE_URL_UNPOOLED` da branch `production` da Neon (o build
+     também usa a segunda, para o `prisma generate`);
+   - as do Mercado Pago (2.1) e do Brevo (2.2), se for usar.
+
+   `CORS_ORIGINS` e `APP_URL` podem ficar vazios: valem o domínio de produção do projeto
+   (`VERCEL_PROJECT_PRODUCTION_URL`). Deixe marcada a opção de expor as variáveis de
+   sistema do Vercel.
+3. Deploy. As migrations continuam manuais, como na seção 5 (`prisma migrate deploy`).
+4. No Mercado Pago, o webhook passa a ser `https://<domínio>/api/payments/webhook`.
+
+Diferenças em relação ao Render, porque cada requisição roda numa função serverless:
+
+- **Varredura de pagamentos desligada:** um Pix vencido de um pedido que ninguém abriu
+  só é cancelado (e o estoque devolvido) quando o pedido é aberto ou o webhook chega.
+- **E-mails:** o servidor espera o envio do aviso de pedido antes de responder (uma ação
+  pode demorar um pouco mais), porque a função pode ser congelada logo depois da resposta.
+- **Limite de tentativas de login:** fica na memória de cada instância, então é menos
+  rígido quando o Vercel abre várias ao mesmo tempo.
+- **Região:** as funções rodam em Washington (`iad1`) por padrão; o banco fica em São Paulo.
+- **Render e Vercel juntos:** os dois publicam a partir da `main`. O webhook do Mercado
+  Pago aponta para um só; desligue o deploy automático do que não for usado.

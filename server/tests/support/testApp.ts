@@ -186,7 +186,7 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
         ...overrides.payments,
     },
     // os testes usam o FakeMailService, não o Brevo
-    mail: { brevo: null },
+    mail: { brevo: null, waitForDelivery: false },
     clientDistDir: overrides.clientDistDir,
 })
 

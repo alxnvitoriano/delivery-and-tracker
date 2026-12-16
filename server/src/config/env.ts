@@ -73,6 +73,9 @@ export interface BrevoConfig {
 export interface MailConfig {
     // null: sem provedor (no desenvolvimento os e-mails vão para o terminal)
     brevo: BrevoConfig | null
+    // espera o envio dos avisos de pedido antes de responder. Ligado no Vercel, onde a
+    // função pode ser congelada logo depois da resposta e o e-mail se perderia.
+    waitForDelivery: boolean
 }
 
 export interface AppConfig {
@@ -112,6 +115,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     const corsOrigins = parseList(env.CORS_ORIGINS)
     // no Render, a URL pública do serviço (front e API na mesma origem)
     if (corsOrigins.length === 0 && env.RENDER_EXTERNAL_URL) corsOrigins.push(env.RENDER_EXTERNAL_URL)
+    // no Vercel, o domínio de produção do projeto (vem sem o https://)
+    if (corsOrigins.length === 0 && env.VERCEL_PROJECT_PRODUCTION_URL) {
+        corsOrigins.push(`https://${env.VERCEL_PROJECT_PRODUCTION_URL.replace(/^https?:\/\//, '')}`)
+    }
     if (corsOrigins.length === 0) {
         if (isProduction) errors.push('CORS_ORIGINS é obrigatório em produção')
         else corsOrigins.push(DEV_FRONTEND_URL)
@@ -168,7 +175,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             pixExpirationMinutes: parseInteger(env.PIX_EXPIRATION_MINUTES, 30, 'PIX_EXPIRATION_MINUTES', { min: 30, max: 1440 }, errors),
             cardMaxInstallments: parseInteger(env.CARD_MAX_INSTALLMENTS, 1, 'CARD_MAX_INSTALLMENTS', { min: 1, max: 12 }, errors),
         },
-        mail: { brevo: parseBrevo(env, errors) },
+        mail: { brevo: parseBrevo(env, errors), waitForDelivery: Boolean(env.VERCEL) },
         clientDistDir,
     }
 

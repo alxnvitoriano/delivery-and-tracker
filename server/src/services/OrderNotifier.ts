@@ -6,6 +6,8 @@ export interface OrderNotifierDeps {
     mail: MailService
     // endereço do site, para o link "acompanhar pedido"
     appUrl: string
+    // true: só devolve depois do envio (serverless, onde a função congela após a resposta)
+    waitForDelivery?: boolean
     log?: (message: string, error?: unknown) => void
 }
 
@@ -15,8 +17,9 @@ export interface CancelNotice {
 }
 
 // Avisa o cliente por e-mail nos momentos principais do pedido.
-// Não espera o envio: a resposta da API não fica presa ao provedor, e uma
-// falha no e-mail só vai para o log (o pedido já mudou e continua valendo).
+// Uma falha no e-mail só vai para o log (o pedido já mudou e continua valendo):
+// a Promise devolvida nunca falha. Num servidor comum não espera o envio, para a
+// resposta não ficar presa ao provedor; com waitForDelivery, espera.
 export class OrderNotifier {
     private readonly log: (message: string, error?: unknown) => void
 
@@ -25,20 +28,20 @@ export class OrderNotifier {
     }
 
     // a loja passou a ver o pedido: na entrega, ao ser feito; online, ao ser pago
-    received(order: OrderDetails): void {
-        this.send('received', order)
+    received(order: OrderDetails): Promise<void> {
+        return this.send('received', order)
     }
 
-    outForDelivery(order: OrderDetails): void {
-        this.send('out_for_delivery', order)
+    outForDelivery(order: OrderDetails): Promise<void> {
+        return this.send('out_for_delivery', order)
     }
 
     // só para pedidos que a loja chegou a ver (Pix vencido ou cartão recusado não)
-    cancelled(order: OrderDetails, notice: CancelNotice): void {
-        this.send('cancelled', order, notice)
+    cancelled(order: OrderDetails, notice: CancelNotice): Promise<void> {
+        return this.send('cancelled', order, notice)
     }
 
-    private send(kind: OrderMailKind, order: OrderDetails, notice?: CancelNotice): void {
+    private async send(kind: OrderMailKind, order: OrderDetails, notice?: CancelNotice): Promise<void> {
         let mail: OrderUpdateMail
         try {
             mail = { kind, to: { name: order.user.name, email: order.user.email }, order: this.snapshot(kind, order, notice) }
@@ -46,9 +49,10 @@ export class OrderNotifier {
             this.log(`[mail] Não foi possível montar o aviso "${kind}" do pedido ${order.id}`, error)
             return
         }
-        this.deps.mail
+        const delivery = this.deps.mail
             .sendOrderUpdate(mail)
             .catch((error: unknown) => this.log(`[mail] Falha ao enviar o aviso "${kind}" do pedido ${order.id}`, error))
+        if (this.deps.waitForDelivery) await delivery
     }
 
     private snapshot(kind: OrderMailKind, order: OrderDetails, notice?: CancelNotice): OrderMail {

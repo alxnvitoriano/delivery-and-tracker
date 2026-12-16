@@ -69,6 +69,18 @@ describe('configuração de produção', () => {
         assert.throws(() => loadConfig({ ...env, PIX_EXPIRATION_MINUTES: '10' }), /PIX_EXPIRATION_MINUTES/)
     })
 
+    it('no Vercel, usa o domínio de produção do projeto e espera o envio dos e-mails', () => {
+        const env = production({ VERCEL: '1', VERCEL_PROJECT_PRODUCTION_URL: 'mucurifood.vercel.app' })
+        const config = loadConfig(env)
+        assert.deepEqual(config.corsOrigins, ['https://mucurifood.vercel.app'])
+        assert.equal(config.appUrl, 'https://mucurifood.vercel.app')
+        assert.equal(config.mail.waitForDelivery, true)
+        // CORS_ORIGINS informado continua valendo mais
+        assert.deepEqual(loadConfig({ ...env, CORS_ORIGINS: 'https://mucurifood.com.br' }).corsOrigins, ['https://mucurifood.com.br'])
+        // fora do Vercel, o aviso sai sem prender a resposta
+        assert.equal(loadConfig(production({ CORS_ORIGINS: 'https://a.com' })).mail.waitForDelivery, false)
+    })
+
     it('Brevo: chave e remetente juntos, com e-mail válido; o nome tem padrão', () => {
         const env = production({ CORS_ORIGINS: 'https://a.com' })
         // sem provedor continua subindo (os e-mails só não saem)

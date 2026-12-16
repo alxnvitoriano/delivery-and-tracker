@@ -16,7 +16,9 @@ const app = createApp({
     mailService: brevo
         ? new BrevoMailService(brevo)
         : new ConsoleMailService({ revealLinks: config.nodeEnv !== 'production' }),
-    backgroundJobs: true,
+    // no Vercel cada requisição roda numa função que pode ser congelada logo depois:
+    // um timer não tem garantia de rodar (o webhook e a página do pedido cobrem o Pix)
+    backgroundJobs: !process.env.VERCEL,
 })
 
 app.listen(config.port, () => {
