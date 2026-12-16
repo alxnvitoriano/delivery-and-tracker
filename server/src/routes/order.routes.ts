@@ -38,6 +38,7 @@ export const createOrderRouter = ({ controller, authenticate, locationLimiter }:
     router.post('/:id/confirm', admin, controller.confirm)
     router.post('/:id/assign', admin, controller.assign)
     router.post('/:id/cancel', authorize(UserRole.CLIENTE, UserRole.ADMIN), controller.cancel)
+    router.post('/:id/refund', admin, controller.retryRefund)
     router.post('/:id/pack', partner, controller.pack)
     router.post('/:id/dispatch', partner, controller.dispatch)
     router.post('/:id/deliver', partner, controller.deliver)

@@ -85,6 +85,8 @@ export type CheckoutStep = 'address' | 'payment' | 'review'
 // --- Pedidos: mesmo formato que a API devolve (PublicOrder do server). Valores em reais. ---
 
 export type OrderStatus =
+    // pagamento online ainda não aprovado: a loja não vê o pedido
+    | 'AWAITING_PAYMENT'
     | 'PENDING'
     | 'CONFIRMED'
     | 'ASSIGNED'
@@ -93,8 +95,43 @@ export type OrderStatus =
     | 'DELIVERED'
     | 'CANCELLED'
 
-// por enquanto, só pagamento na entrega
-export type PaymentMethod = 'CASH' | 'CARD_ON_DELIVERY'
+// na entrega (dinheiro, maquininha) ou online, pelo Mercado Pago (Pix, cartão de crédito)
+export type PaymentMethod = 'CASH' | 'CARD_ON_DELIVERY' | 'PIX' | 'CARD_ONLINE'
+
+// Cobrança online do pedido (Mercado Pago)
+export type PaymentStatus =
+    | 'PENDING'
+    | 'APPROVED'
+    | 'REJECTED'
+    | 'EXPIRED'
+    | 'CANCELLED'
+    | 'REFUNDED'
+    // estorno que falhou: a loja tenta de novo
+    | 'REFUND_FAILED'
+
+export interface OrderPayment {
+    status: PaymentStatus
+    // motivo da recusa do cartão, em português
+    message: string | null
+    // prazo do Pix
+    expiresAt: string | null
+    refundedAt: string | null
+    // QR Code do Pix: só para o cliente, enquanto não paga
+    pix: {
+        qrCode: string
+        qrCodeBase64: string | null
+        ticketUrl: string | null
+    } | null
+}
+
+// GET /payments/config: o que o checkout pode oferecer
+export interface PaymentConfig {
+    enabled: boolean
+    // chave pública do Mercado Pago, para o formulário de cartão
+    publicKey: string | null
+    pixExpirationMinutes: number
+    cardMaxInstallments: number
+}
 
 export interface PaymentDetails {
     method: PaymentMethod | null
@@ -124,9 +161,9 @@ export interface Quote {
 }
 
 export interface Category {
-    slug: string;
-    name: string;
-    image: string;
+    slug: string
+    name: string
+    image: string
 }
 
 // Mesmo formato que a API devolve (PublicProduct do server). Preços em reais.
@@ -153,8 +190,8 @@ export interface Product {
 }
 
 export interface CartItem {
-    product: Product;
-    quantity: number;
+    product: Product
+    quantity: number
 }
 
 // Item do pedido: nome, imagem e preço copiados na hora da compra
@@ -172,8 +209,8 @@ export interface OrderItem {
 // Uma mudança de etapa, para a linha do tempo
 export interface OrderEvent {
     status: OrderStatus
-    // quem mudou: cliente, loja ou entregador
-    actorRole: UserRole
+    // quem mudou: cliente, loja ou entregador; null quando foi o pagamento online
+    actorRole: UserRole | null
     note: string
     createdAt: string
 }
@@ -187,11 +224,16 @@ export interface Order {
     subtotal: number
     deliveryFee: number
     total: number
-    // pagamento na entrega: preenchido quando o pedido é entregue
+    // na entrega: preenchido quando o pedido é entregue; online: quando o pagamento é aprovado
     paidAt: string | null
+    // cobrança online; null nos pagamentos na entrega
+    payment: OrderPayment | null
     items: OrderItem[]
     // cópia do endereço na hora do pedido
-    shippingAddress: Omit<Address, 'id' | 'isDefault' | 'createdAt' | 'updatedAt'>
+    shippingAddress: Omit<
+        Address,
+        'id' | 'isDefault' | 'createdAt' | 'updatedAt'
+    >
     // o e-mail só vem para o próprio cliente e para a loja
     customer: { id: string; name: string; phone: string; email: string | null }
     // id é o do usuário entregador

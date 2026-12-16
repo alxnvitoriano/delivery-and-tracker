@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { OrderStatus, PaymentMethod } from '../../src/enums/OrderStatus.js'
+import { OFFLINE_PAYMENT_METHODS, OrderStatus, PaymentMethod, PaymentStatus } from '../../src/enums/OrderStatus.js'
 import { UserRole } from '../../src/enums/UserRole.js'
 import { DuplicateEmailError, OrderItemChangedError } from '../../src/errors/AppError.js'
 import type {
@@ -9,6 +9,7 @@ import type {
     OrderItem,
     OrderStatusEvent,
     PasswordResetToken,
+    Payment,
     Product,
     RefreshToken,
     User,
@@ -22,6 +23,8 @@ import type {
     OrderListFilter,
     OrderRepository,
     PartnerLocation,
+    PaymentCheckFilter,
+    PaymentUpdate,
     StatusChange,
 } from '../../src/repositories/OrderRepository.js'
 import type {
@@ -400,6 +403,8 @@ export class InMemoryOrderRepository implements OrderRepository {
     private readonly orders = new Map<string, Order>()
     private readonly items: OrderItem[] = []
     private readonly events: OrderStatusEvent[] = []
+    // pagamento online, pelo id do pedido
+    private readonly payments = new Map<string, Payment>()
     private lastItemId = 0
     private lastEventId = 0
     private lastCreatedAt = 0
@@ -416,7 +421,7 @@ export class InMemoryOrderRepository implements OrderRepository {
         this.beforeCreate = hook
     }
 
-    async create({ userId, shipping, items, ...data }: NewOrderData) {
+    async create({ userId, shipping, items, payment, ...data }: NewOrderData) {
         const hook = this.beforeCreate
         this.beforeCreate = undefined
         if (hook) await hook()
@@ -435,7 +440,6 @@ export class InMemoryOrderRepository implements OrderRepository {
         const order: Order = {
             id: randomUUID(),
             userId,
-            status: OrderStatus.PENDING,
             ...data,
             paidAt: null,
             shippingLabel: shipping.label,
@@ -458,7 +462,28 @@ export class InMemoryOrderRepository implements OrderRepository {
             assertOrderItemChecks(item)
             this.items.push({ id: ++this.lastItemId, orderId: order.id, ...item })
         }
-        this.addEvent(order.id, OrderStatus.PENDING, UserRole.CLIENTE, '')
+        if (payment) {
+            const record: Payment = {
+                id: randomUUID(),
+                orderId: order.id,
+                status: PaymentStatus.PENDING,
+                statusDetail: '',
+                amountCents: payment.amountCents,
+                providerOrderId: null,
+                providerPaymentId: null,
+                pixQrCode: null,
+                pixQrCodeBase64: null,
+                pixTicketUrl: null,
+                expiresAt: payment.expiresAt,
+                checkedAt: null,
+                refundedAt: null,
+                createdAt: now,
+                updatedAt: now,
+            }
+            assertPaymentChecks(record)
+            this.payments.set(order.id, record)
+        }
+        this.addEvent(order.id, data.status, UserRole.CLIENTE, '')
         return this.details(order)
     }
 
@@ -467,9 +492,10 @@ export class InMemoryOrderRepository implements OrderRepository {
         return order ? this.details(order) : null
     }
 
-    async list({ userId, partnerUserId, statuses, skip, take }: OrderListFilter) {
+    async list({ userId, partnerUserId, statuses, storeVisible, skip, take }: OrderListFilter) {
         const matches = [...this.orders.values()]
             .filter((order) => userId === undefined || order.userId === userId)
+            .filter((order) => !storeVisible || OFFLINE_PAYMENT_METHODS.includes(order.paymentMethod) || order.paidAt !== null)
             .filter((order) => statuses === undefined || statuses.includes(order.status))
             .filter((order) => partnerUserId === undefined || this.partnerUserIdOf(order) === partnerUserId)
             .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : 1))
@@ -492,6 +518,7 @@ export class InMemoryOrderRepository implements OrderRepository {
         }
         assertOrderChecks(order)
         this.orders.set(order.id, order)
+        if (change.payment) this.applyPayment(order.id, change.payment)
         if (change.restoreStock) {
             for (const item of this.items) {
                 if (item.orderId === order.id && item.productId) this.products.adjustStock(item.productId, item.quantity)
@@ -526,7 +553,58 @@ export class InMemoryOrderRepository implements OrderRepository {
         return locked
     }
 
-    private addEvent(orderId: string, status: OrderStatus, actorRole: UserRole, note: string): void {
+    async updatePayment(orderId: string, update: PaymentUpdate) {
+        this.applyPayment(orderId, update)
+        const order = this.orders.get(orderId)
+        if (!order) throw new Error(`Pedido ${orderId} não existe`)
+        return this.details(order)
+    }
+
+    async findByProviderOrderId(providerOrderId: string) {
+        for (const payment of this.payments.values()) {
+            if (payment.providerOrderId === providerOrderId) return this.findById(payment.orderId)
+        }
+        return null
+    }
+
+    async listPaymentsToCheck({ now, checkedBefore, limit }: PaymentCheckFilter) {
+        return [...this.orders.values()]
+            .filter((order) => {
+                const payment = this.payments.get(order.id)
+                if (order.status !== OrderStatus.AWAITING_PAYMENT || payment?.status !== PaymentStatus.PENDING) return false
+                return (
+                    (payment.expiresAt !== null && payment.expiresAt <= now) ||
+                    payment.checkedAt === null ||
+                    payment.checkedAt < checkedBefore
+                )
+            })
+            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
+            .slice(0, limit)
+            .map((order) => this.details(order))
+    }
+
+    // Para testes: o pagamento como está gravado
+    paymentOf(orderId: string): Payment | undefined {
+        const payment = this.payments.get(orderId)
+        return payment ? { ...payment } : undefined
+    }
+
+    private applyPayment(orderId: string, update: PaymentUpdate): void {
+        const current = this.payments.get(orderId)
+        if (!current) throw new Error(`Pedido ${orderId} sem pagamento online`)
+        if (update.providerOrderId) {
+            for (const other of this.payments.values()) {
+                if (other.orderId !== orderId && other.providerOrderId === update.providerOrderId) {
+                    throw new Error('UNIQUE Payment_providerOrderId_key')
+                }
+            }
+        }
+        const payment: Payment = { ...current, ...definedOnly(update), updatedAt: new Date() }
+        assertPaymentChecks(payment)
+        this.payments.set(orderId, payment)
+    }
+
+    private addEvent(orderId: string, status: OrderStatus, actorRole: UserRole | null, note: string): void {
         this.events.push({ id: ++this.lastEventId, orderId, status, actorRole, note, createdAt: new Date() })
     }
 
@@ -538,8 +616,10 @@ export class InMemoryOrderRepository implements OrderRepository {
     private details(order: Order): OrderDetails {
         const customer = this.users.snapshot(order.userId)
         const partner = order.deliveryPartnerId ? this.users.partnerByProfileId(order.deliveryPartnerId) : null
+        const payment = this.payments.get(order.id)
         return {
             ...order,
+            payment: payment ? { ...payment } : null,
             items: this.items.filter((item) => item.orderId === order.id).map((item) => ({ ...item })),
             statusHistory: this.events.filter((event) => event.orderId === order.id).map((event) => ({ ...event })),
             user: { id: customer.id, name: customer.name, email: customer.email, phone: customer.phone },
@@ -565,7 +645,23 @@ function assertOrderChecks(order: Order): void {
         throw new Error('CHECK Order_changeFor_cash_above_total')
     }
     if (!/^\d{6}$/.test(order.deliveryCode)) throw new Error('CHECK Order_deliveryCode_digits')
-    if ((order.status === OrderStatus.DELIVERED) !== (order.paidAt !== null)) throw new Error('CHECK Order_paid_when_delivered')
+    // mesmos CHECKs da migration 20261216100100_online_payments
+    const online = !OFFLINE_PAYMENT_METHODS.includes(order.paymentMethod)
+    if (order.status === OrderStatus.DELIVERED && order.paidAt === null) throw new Error('CHECK Order_paid_when_delivered')
+    if (!online && (order.status === OrderStatus.DELIVERED) !== (order.paidAt !== null)) {
+        throw new Error('CHECK Order_offline_paid_on_delivery')
+    }
+    if (
+        online &&
+        order.status !== OrderStatus.AWAITING_PAYMENT &&
+        order.status !== OrderStatus.CANCELLED &&
+        order.paidAt === null
+    ) {
+        throw new Error('CHECK Order_online_paid_before_store')
+    }
+    if (order.status === OrderStatus.AWAITING_PAYMENT && (!online || order.paidAt !== null)) {
+        throw new Error('CHECK Order_awaiting_payment_online')
+    }
     const { partnerLat: lat, partnerLng: lng, partnerLocatedAt: at } = order
     const noLocation = lat === null && lng === null && at === null
     const validLocation =
@@ -579,6 +675,13 @@ function assertOrderChecks(order: Order): void {
 }
 
 const NO_PARTNER_LOCATION = { partnerLat: null, partnerLng: null, partnerLocatedAt: null }
+
+function assertPaymentChecks(payment: Payment): void {
+    if (payment.amountCents <= 0) throw new Error('CHECK Payment_amountCents_positive')
+    if ((payment.status === PaymentStatus.REFUNDED) !== (payment.refundedAt !== null)) {
+        throw new Error('CHECK Payment_refundedAt_when_refunded')
+    }
+}
 
 function assertOrderItemChecks(item: NewOrderItem): void {
     if (item.priceCents <= 0) throw new Error('CHECK OrderItem_priceCents_positive')

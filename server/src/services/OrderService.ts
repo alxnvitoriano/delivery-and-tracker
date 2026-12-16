@@ -1,5 +1,13 @@
 import type { OrdersConfig } from '../config/env.js'
-import { FINAL_STATUSES, ORDER_STATUSES, OrderStatus, WITH_PARTNER_STATUSES } from '../enums/OrderStatus.js'
+import {
+    FINAL_STATUSES,
+    ORDER_STATUSES,
+    OrderStatus,
+    PaymentMethod,
+    PaymentStatus,
+    WITH_PARTNER_STATUSES,
+    isOnlinePayment,
+} from '../enums/OrderStatus.js'
 import { UserRole } from '../enums/UserRole.js'
 import { Errors, OrderItemChangedError, type ErrorDetails } from '../errors/AppError.js'
 import type { AddressRepository } from '../repositories/AddressRepository.js'
@@ -11,6 +19,7 @@ import type { OrderPage, PricedCart, PricedLine } from '../types/order.js'
 import type { Clock } from '../utils/clock.js'
 import { deliveryCodeMatches, generateDeliveryCode } from '../utils/deliveryCode.js'
 import { deliveryFeeFor, formatReais } from '../utils/pricing.js'
+import type { PaymentService } from './PaymentService.js'
 import {
     ORDER_NOT_FOUND_MESSAGE,
     type CartItemInput,
@@ -26,11 +35,16 @@ export interface OrderServiceDeps {
     addresses: AddressRepository
     users: UserRepository
     config: OrdersConfig
+    payments: PaymentService
     clock: Clock
 }
 
-// o cliente cancela até a loja passar o pedido a um entregador
-const CUSTOMER_CANCELLABLE: readonly OrderStatus[] = [OrderStatus.PENDING, OrderStatus.CONFIRMED]
+// o cliente cancela até a loja passar o pedido a um entregador (inclusive antes de pagar)
+const CUSTOMER_CANCELLABLE: readonly OrderStatus[] = [
+    OrderStatus.AWAITING_PAYMENT,
+    OrderStatus.PENDING,
+    OrderStatus.CONFIRMED,
+]
 // a loja cancela em qualquer etapa antes da entrega
 const ADMIN_CANCELLABLE: readonly OrderStatus[] = ORDER_STATUSES.filter((status) => !FINAL_STATUSES.includes(status))
 
@@ -85,11 +99,29 @@ export class OrderService {
                 changeFor: `O troco deve ser para um valor acima do total (R$ ${formatReais(cart.totalCents)}).`,
             })
         }
+        const { payments } = this.deps
+        const online = isOnlinePayment(input.paymentMethod)
+        if (online && !payments.enabled) {
+            throw Errors.validation({ paymentMethod: 'Pagamento online indisponível no momento. Escolha pagar na entrega.' })
+        }
+        if (input.card && input.card.installments > payments.cardMaxInstallments) {
+            const max = payments.cardMaxInstallments
+            throw Errors.validation({ 'card.installments': max === 1 ? 'Só pagamento à vista.' : `Até ${max} parcelas.` })
+        }
 
+        let order: OrderDetails
         try {
-            return await this.deps.orders.create({
+            order = await this.deps.orders.create({
                 userId: customer.id,
+                // online: a loja só vê o pedido depois de pago
+                status: online ? OrderStatus.AWAITING_PAYMENT : OrderStatus.PENDING,
                 paymentMethod: input.paymentMethod,
+                payment: online
+                    ? {
+                          amountCents: cart.totalCents,
+                          expiresAt: input.paymentMethod === PaymentMethod.PIX ? payments.pixExpiresAt(this.deps.clock()) : null,
+                      }
+                    : null,
                 changeForCents: input.changeForCents,
                 subtotalCents: cart.subtotalCents,
                 deliveryFeeCents: cart.deliveryFeeCents,
@@ -120,11 +152,16 @@ export class OrderService {
             await this.quote(input.items)
             throw Errors.priceChanged()
         }
+        return online ? payments.start(order, input.card) : order
     }
 
     async getById(id: string, viewer: AuthUser): Promise<OrderDetails> {
         const order = await this.deps.orders.findById(id)
         if (!order || !canView(order, viewer)) throw Errors.notFound(ORDER_NOT_FOUND_MESSAGE)
+        // o cliente esperando o Pix vê o pagamento confirmado sem depender do webhook
+        if (order.userId === viewer.id && order.status === OrderStatus.AWAITING_PAYMENT) {
+            return this.deps.payments.sync(order)
+        }
         return order
     }
 
@@ -139,9 +176,14 @@ export class OrderService {
         return this.page({ partnerUserId, statuses }, page, limit)
     }
 
-    // ADMIN: todos
+    // ADMIN: todos, menos os pagos online que ainda não foram pagos
     listAll({ status, page, limit }: OrderListQuery): Promise<OrderPage> {
-        return this.page({ statuses: status && [status] }, page, limit)
+        return this.page({ statuses: status && [status], storeVisible: true }, page, limit)
+    }
+
+    // ADMIN: tenta de novo o estorno automático que falhou
+    async retryRefund(id: string): Promise<OrderDetails> {
+        return this.deps.payments.retryRefund(await this.findOrFail(id))
     }
 
     // ADMIN: aceita o pedido
@@ -202,8 +244,8 @@ export class OrderService {
         })
     }
 
-    // ENTREGADOR: conclui com o código que o cliente informa. O pagamento é na
-    // entrega, então o pedido entregue já fica pago.
+    // ENTREGADOR: conclui com o código que o cliente informa. Pagamento na
+    // entrega fica pago agora; o online já estava pago.
     async deliver(id: string, partner: AuthUser, code: string): Promise<OrderDetails> {
         const order = await this.findForPartner(id, partner)
         const from = [OrderStatus.OUT_FOR_DELIVERY]
@@ -224,7 +266,7 @@ export class OrderService {
 
         return this.move(order, from, message, {
             to: OrderStatus.DELIVERED,
-            paidAt: now,
+            paidAt: order.paidAt ?? now,
             actorRole: UserRole.ENTREGADOR,
             note: '',
             restoreStock: false,
@@ -252,18 +294,29 @@ export class OrderService {
     }
 
     // CLIENTE (só o dono) ou ADMIN, que precisa informar o motivo.
-    // O estoque baixado pelo pedido volta para a loja.
+    // O estoque baixado pelo pedido volta para a loja. Pedido pago online
+    // recebe estorno total; a cobrança ainda não paga é cancelada no Mercado Pago.
     async cancel(id: string, viewer: AuthUser, reason: string): Promise<OrderDetails> {
-        const order = await this.getById(id, viewer)
+        let order = await this.getById(id, viewer)
         const byAdmin = viewer.role === UserRole.ADMIN
         if (byAdmin && reason === '') throw Errors.validation({ reason: 'Informe o motivo do cancelamento.' })
 
-        return this.move(
+        const { payments } = this.deps
+        if (order.status === OrderStatus.AWAITING_PAYMENT) order = await payments.beforeCancel(order)
+        const paymentPending = order.payment?.status === PaymentStatus.PENDING
+        const cancelled = await this.move(
             order,
             byAdmin ? ADMIN_CANCELLABLE : CUSTOMER_CANCELLABLE,
             'O pedido já está com o entregador e não pode mais ser cancelado. Fale com a loja.',
-            { to: OrderStatus.CANCELLED, actorRole: viewer.role, note: reason, restoreStock: true }
+            {
+                to: OrderStatus.CANCELLED,
+                actorRole: viewer.role,
+                note: reason,
+                restoreStock: true,
+                payment: paymentPending ? { status: PaymentStatus.CANCELLED, checkedAt: this.deps.clock() } : undefined,
+            }
         )
+        return payments.afterCancel(cancelled)
     }
 
     private async page(filter: Omit<OrderListFilter, 'skip' | 'take'>, page: number, limit: number): Promise<OrderPage> {

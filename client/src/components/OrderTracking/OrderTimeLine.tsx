@@ -3,6 +3,7 @@ import {
     ClockIcon,
     PackageIcon,
     TruckIcon,
+    WalletIcon,
     XIcon,
     type LucideIcon,
 } from 'lucide-react'
@@ -10,6 +11,7 @@ import type { Order, OrderStatus } from '../../types'
 import { ORDER_STEPS, formatDateTime, getStatusLabel } from '../../utils/orders'
 
 const STEP_ICONS: Record<OrderStatus, LucideIcon> = {
+    AWAITING_PAYMENT: WalletIcon,
     PENDING: ClockIcon,
     CONFIRMED: CheckIcon,
     ASSIGNED: TruckIcon,
@@ -35,9 +37,7 @@ export default function OrderTimeLine({ order }: { order: Order }) {
         ? (order.statusHistory.at(-2)?.status ?? 'PENDING')
         : order.status
     const reachedIdx = ORDER_STEPS.indexOf(reached)
-    const steps = cancelled
-        ? ORDER_STEPS.slice(0, reachedIdx + 1)
-        : ORDER_STEPS
+    const steps = cancelled ? ORDER_STEPS.slice(0, reachedIdx + 1) : ORDER_STEPS
     const cancelEvent = cancelled ? lastEvent(order, 'CANCELLED') : undefined
 
     return (
@@ -50,7 +50,9 @@ export default function OrderTimeLine({ order }: { order: Order }) {
                     const Icon = STEP_ICONS[status]
                     const isCompleted = i <= reachedIdx
                     const isCurrent = !cancelled && i === reachedIdx
-                    const event = isCompleted ? lastEvent(order, status) : undefined
+                    const event = isCompleted
+                        ? lastEvent(order, status)
+                        : undefined
                     const isLast = i === steps.length - 1 && !cancelled
 
                     return (
@@ -103,7 +105,10 @@ export default function OrderTimeLine({ order }: { order: Order }) {
                                 <>
                                     <p className="text-app-text-light mt-0.5 text-xs">
                                         {formatDateTime(cancelEvent.createdAt)}
-                                        {CANCELLED_BY[cancelEvent.actorRole] &&
+                                        {cancelEvent.actorRole &&
+                                            CANCELLED_BY[
+                                                cancelEvent.actorRole
+                                            ] &&
                                             ` · ${CANCELLED_BY[cancelEvent.actorRole]}`}
                                     </p>
                                     {cancelEvent.note && (

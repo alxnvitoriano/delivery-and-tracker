@@ -1,5 +1,5 @@
 import type { Order } from '../../types'
-import { countUnits } from '../../utils/orders'
+import { countUnits, isOnlinePayment } from '../../utils/orders'
 import { formatPrice } from '../../utils/pricing'
 
 // Partes de um pedido nas listas do admin, usadas na tabela (telas largas) e
@@ -26,7 +26,13 @@ export function OrderTotal({ order }: { order: Order }) {
             <p className="font-medium">{formatPrice(order.total)}</p>
             <p className="text-xs text-zinc-500">
                 {units} {units === 1 ? 'item' : 'itens'}
+                {isOnlinePayment(order.paymentMethod) && ' · pago online'}
             </p>
+            {order.payment?.status === 'REFUND_FAILED' && (
+                <p className="mt-1 inline-flex rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                    Estorno pendente
+                </p>
+            )}
         </div>
     )
 }

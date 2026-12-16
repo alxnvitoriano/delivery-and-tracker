@@ -42,6 +42,26 @@ export interface OrdersConfig {
     deliveryCodeLockMs: number
 }
 
+// Conta do Mercado Pago. Credenciais de teste (usuário de teste) no
+// desenvolvimento, de produção no ar; nunca no git.
+export interface MercadoPagoConfig {
+    accessToken: string
+    // vai para o front, que gera o token do cartão no navegador
+    publicKey: string
+    // assinatura dos webhooks; sem ela, os avisos do Mercado Pago são recusados
+    webhookSecret: string | null
+    apiUrl: string
+}
+
+export interface PaymentsConfig {
+    // null: pagamento online desligado (Pix e cartão online somem do checkout)
+    mercadoPago: MercadoPagoConfig | null
+    // prazo para pagar o Pix; depois o pedido é cancelado
+    pixExpirationMinutes: number
+    // parcelas do cartão online (1 = só à vista)
+    cardMaxInstallments: number
+}
+
 export interface AppConfig {
     nodeEnv: NodeEnv
     port: number
@@ -52,6 +72,7 @@ export interface AppConfig {
     auth: AuthConfig
     rateLimit: RateLimitConfig
     orders: OrdersConfig
+    payments: PaymentsConfig
     // pasta do build do front (client/dist); com ela, o mesmo serviço entrega o site
     clientDistDir?: string
 }
@@ -127,6 +148,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             deliveryCodeMaxAttempts: 5,
             deliveryCodeLockMs: 15 * MINUTE_MS,
         },
+        payments: {
+            mercadoPago: parseMercadoPago(env, isProduction, errors),
+            // o Mercado Pago aceita de 30 minutos a 30 dias
+            pixExpirationMinutes: parseInteger(env.PIX_EXPIRATION_MINUTES, 30, 'PIX_EXPIRATION_MINUTES', { min: 30, max: 1440 }, errors),
+            cardMaxInstallments: parseInteger(env.CARD_MAX_INSTALLMENTS, 1, 'CARD_MAX_INSTALLMENTS', { min: 1, max: 12 }, errors),
+        },
         clientDistDir,
     }
 
@@ -182,6 +209,26 @@ function parseMoney(value: string | undefined, fallbackCents: number, name: stri
         return fallbackCents
     }
     return Math.round(Number(value) * 100)
+}
+
+const MERCADO_PAGO_API_URL = 'https://api.mercadopago.com'
+
+// Ligado com as duas credenciais; sem nenhuma, desligado (só pagamento na entrega)
+function parseMercadoPago(env: NodeJS.ProcessEnv, isProduction: boolean, errors: string[]): MercadoPagoConfig | null {
+    const accessToken = env.MERCADO_PAGO_ACCESS_TOKEN?.trim() ?? ''
+    const publicKey = env.MERCADO_PAGO_PUBLIC_KEY?.trim() ?? ''
+    const webhookSecret = env.MERCADO_PAGO_WEBHOOK_SECRET?.trim() || null
+    if (accessToken === '' && publicKey === '') return null
+    if (accessToken === '' || publicKey === '') {
+        errors.push('MERCADO_PAGO_ACCESS_TOKEN e MERCADO_PAGO_PUBLIC_KEY vão juntos: informe os dois ou nenhum')
+        return null
+    }
+    // sem webhook, um Pix pago com a página fechada só seria percebido na varredura
+    if (isProduction && !webhookSecret) {
+        errors.push('MERCADO_PAGO_WEBHOOK_SECRET é obrigatório em produção com o Mercado Pago ligado')
+    }
+    const apiUrl = (env.MERCADO_PAGO_API_URL?.trim() || MERCADO_PAGO_API_URL).replace(/\/+$/, '')
+    return { accessToken, publicKey, webhookSecret, apiUrl }
 }
 
 function parseList(value: string | undefined): string[] {

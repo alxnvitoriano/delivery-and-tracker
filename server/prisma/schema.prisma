@@ -101,26 +101,26 @@ model Address {
 // A migration também cria CHECKs: preço > 0, estoque >= 0, nota entre 0 e 5 e
 // preço "de" maior que o de venda.
 model Product {
-  id                 String   @id @default(uuid())
+  id                 String      @id @default(uuid())
   name               String
-  description        String   @default("")
+  description        String      @default("")
   priceCents         Int
   // preço "de", riscado na loja; nulo quando o produto não está em promoção
   originalPriceCents Int?
   image              String
   category           String // slug de PRODUCT_CATEGORIES (src/enums/ProductCategory.ts)
-  unit               String   @default("un")
-  stock              Int      @default(0)
-  isOrganic          Boolean  @default(false)
+  unit               String      @default("un")
+  stock              Int         @default(0)
+  isOrganic          Boolean     @default(false)
   // false: some da loja sem apagar; pedidos antigos guardam nome e preço próprios
-  isActive           Boolean  @default(true)
-  rating             Float    @default(0)
-  reviewCount        Int      @default(0)
+  isActive           Boolean     @default(true)
+  rating             Float       @default(0)
+  reviewCount        Int         @default(0)
   // nome e descrição em minúsculas e sem acentos, mantido pela API para a busca
-  searchText         String   @default("")
+  searchText         String      @default("")
   orderItems         OrderItem[]
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
 
   @@index([isActive, category])
 }
@@ -128,6 +128,7 @@ model Product {
 // Etapas do pedido, na ordem. Cancelado pode vir de qualquer etapa antes de
 // Entregue; as transições permitidas a cada papel ficam no OrderService.
 enum OrderStatus {
+  AWAITING_PAYMENT // Pix ou cartão online: a loja só vê o pedido depois de pago
   PENDING // aguardando a loja confirmar
   CONFIRMED
   ASSIGNED // com um entregador
@@ -137,10 +138,23 @@ enum OrderStatus {
   CANCELLED
 }
 
-// Só pagamento na entrega, por enquanto: Pix e cartão online esperam um gateway.
+// Na entrega (dinheiro, maquininha) ou online pelo Mercado Pago (Pix, cartão de crédito)
 enum PaymentMethod {
   CASH
   CARD_ON_DELIVERY
+  PIX
+  CARD_ONLINE
+}
+
+// Situação do pagamento online, do ponto de vista da loja
+enum PaymentStatus {
+  PENDING // Pix esperando o pagamento ou cartão em análise
+  APPROVED
+  REJECTED // cartão recusado ou falha ao criar a cobrança
+  EXPIRED // Pix não pago no prazo
+  CANCELLED // pedido cancelado antes do pagamento
+  REFUNDED
+  REFUND_FAILED // o estorno automático falhou: a loja resolve
 }
 
 // Pedido. Preços, itens e endereço são copiados na compra: mudar o produto ou
@@ -160,8 +174,10 @@ model Order {
   subtotalCents    Int
   deliveryFeeCents Int
   totalCents       Int
-  // pagamento na entrega: preenchido quando o pedido é entregue
+  // na entrega: preenchido quando o pedido é entregue; online: quando o pagamento é aprovado
   paidAt           DateTime?
+  // só nos pedidos pagos online
+  payment          Payment?
 
   // endereço de entrega, copiado do cadastro do cliente
   shippingLabel   String
@@ -216,14 +232,48 @@ model OrderItem {
   @@index([productId])
 }
 
+// Pagamento online de um pedido, no Mercado Pago (Orders API). Uma tentativa por
+// pedido: cartão recusado ou Pix vencido cancelam o pedido.
+model Payment {
+  id      String @id @default(uuid())
+  orderId String @unique
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  status       PaymentStatus @default(PENDING)
+  // motivo do Mercado Pago (ex.: card_insufficient_amount, expired)
+  statusDetail String        @default("")
+  amountCents  Int
+
+  // ids no Mercado Pago: a order (ORD...) e o pagamento dentro dela (PAY...)
+  providerOrderId   String? @unique
+  providerPaymentId String?
+
+  // Pix: copia-e-cola, imagem do QR Code e página do Mercado Pago
+  pixQrCode       String?
+  pixQrCodeBase64 String?
+  pixTicketUrl    String?
+  // Pix: depois disso o pedido é cancelado
+  expiresAt       DateTime?
+
+  // última consulta ao Mercado Pago, para não repetir a cada leitura
+  checkedAt  DateTime?
+  refundedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, expiresAt])
+}
+
 // Linha do tempo do pedido: uma linha por mudança de etapa.
 model OrderStatusEvent {
   id        Int         @id @default(autoincrement())
   orderId   String
   order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
   status    OrderStatus
-  // papel de quem fez a mudança: cliente, loja (ADMIN) ou entregador
-  actorRole UserRole
+  // papel de quem fez a mudança: cliente, loja (ADMIN) ou entregador;
+  // nulo quando foi automática (pagamento aprovado, Pix vencido)
+  actorRole UserRole?
   // motivo do cancelamento ou da devolução, entregador atribuído etc.
   note      String      @default("")
   createdAt DateTime    @default(now())

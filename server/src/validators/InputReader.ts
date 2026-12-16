@@ -216,6 +216,20 @@ export class InputReader {
         })
     }
 
+    // Objeto aninhado opcional; os erros dos campos dele saem como "campo.subcampo"
+    optionalObject<T>(field: string, allowedFields: readonly string[], readObject: (reader: InputReader) => T): T | undefined {
+        const raw = this.data[field]
+        if (raw === undefined || raw === null) return undefined
+        const reader = new InputReader(raw, allowedFields)
+        const value = readObject(reader)
+        for (const [key, message] of Object.entries(reader.errors)) {
+            if (key === 'body') this.fail(field, 'Deve ser um objeto.')
+            else this.fail(`${field}.${key}`, message)
+        }
+        if (reader.missingRequired) this.missingRequired = true
+        return value
+    }
+
     // Dinheiro em reais vindo do JSON (12.9 = R$ 12,90); devolve centavos inteiros
     requiredMoney(field: string, range: MoneyRange): number {
         return this.readMoney(field, range, true) ?? 0

@@ -14,6 +14,7 @@ import {
     formatDateTime,
     formatOrderId,
     getPaymentLabel,
+    isOnlinePayment,
     isFinalStatus,
 } from '../../utils/orders'
 import { formatPrice } from '../../utils/pricing'
@@ -34,13 +35,19 @@ const buttonClass =
 
 // o que o entregador precisa levar para receber o pagamento
 const paymentNote = (order: Order) => {
+    if (isOnlinePayment(order.paymentMethod))
+        return 'Pago online: não cobrar na entrega'
     if (order.paidAt) return `Pago em ${formatDateTime(order.paidAt)}`
-    if (order.paymentMethod === 'CARD_ON_DELIVERY')
-        return 'Levar a maquininha'
+    if (order.paymentMethod === 'CARD_ON_DELIVERY') return 'Levar a maquininha'
     if (order.changeFor)
         return `Troco para ${formatPrice(order.changeFor)}: levar ${formatPrice(order.changeFor - order.total)}`
     return 'Sem troco'
 }
+
+// no pagamento online, paidAt é a hora do pagamento, não a da entrega
+const deliveredAt = (order: Order) =>
+    order.statusHistory.findLast((event) => event.status === 'DELIVERED')
+        ?.createdAt ?? order.updatedAt
 
 export default function DeliveryOrderCard({
     order,
@@ -187,7 +194,7 @@ export default function DeliveryOrderCard({
                     <p className="flex items-center gap-1 text-xs text-zinc-500">
                         <ClockIcon className="size-3 shrink-0" />
                         {order.status === 'DELIVERED'
-                            ? `Entregue em ${formatDateTime(order.paidAt ?? order.updatedAt)}`
+                            ? `Entregue em ${formatDateTime(deliveredAt(order))}`
                             : `Cancelado em ${formatDateTime(order.updatedAt)}${cancelNote ? ` · ${cancelNote}` : ''}`}
                     </p>
                 </div>

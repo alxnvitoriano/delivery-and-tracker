@@ -5,6 +5,7 @@ import type { AppConfig } from './config/env.js'
 import { AddressController } from './controllers/AddressController.js'
 import { AuthController } from './controllers/AuthController.js'
 import { OrderController } from './controllers/OrderController.js'
+import { PaymentController } from './controllers/PaymentController.js'
 import { ProductController } from './controllers/ProductController.js'
 import { UserController } from './controllers/UserController.js'
 import { createAuthenticate } from './middlewares/authenticate.js'
@@ -15,15 +16,19 @@ import type { Repositories } from './repositories/index.js'
 import { createAddressRouter } from './routes/address.routes.js'
 import { createAuthRouter } from './routes/auth.routes.js'
 import { createOrderRouter } from './routes/order.routes.js'
+import { createPaymentRouter } from './routes/payment.routes.js'
 import { createProductRouter } from './routes/product.routes.js'
 import { createUserRouter } from './routes/user.routes.js'
 import { AddressService } from './services/AddressService.js'
 import { AuthService } from './services/AuthService.js'
 import type { MailService } from './services/MailService.js'
+import { MercadoPagoGateway } from './services/MercadoPagoGateway.js'
 import { OrderService } from './services/OrderService.js'
+import { PaymentService } from './services/PaymentService.js'
 import { ProductService } from './services/ProductService.js'
 import { TokenService } from './services/TokenService.js'
 import { UserService } from './services/UserService.js'
+import type { PaymentGateway } from './types/payment.js'
 import { systemClock, type Clock } from './utils/clock.js'
 import { RefreshCookie } from './utils/refreshCookie.js'
 
@@ -32,11 +37,25 @@ export interface AppDependencies {
     repositories: Repositories
     mailService: MailService
     clock?: Clock
+    // ausente: Mercado Pago de verdade quando há credenciais; os testes passam um dublê
+    paymentGateway?: PaymentGateway | null
+    // varredura dos pagamentos pendentes (só no servidor de verdade, não nos testes)
+    backgroundJobs?: boolean
 }
+
+// varredura de Pix vencido e pagamentos pendentes
+const PAYMENT_SWEEP_INTERVAL_MS = 60_000
 
 // Monta a aplicação sem abrir porta: server.ts usa os repositórios do Prisma,
 // e os testes usam repositórios em memória e um relógio controlado.
-export function createApp({ config, repositories, mailService, clock = systemClock }: AppDependencies): Express {
+export function createApp({
+    config,
+    repositories,
+    mailService,
+    clock = systemClock,
+    paymentGateway,
+    backgroundJobs = false,
+}: AppDependencies): Express {
     const tokenService = new TokenService(config.auth, clock)
     const userService = new UserService({
         users: repositories.users,
@@ -101,12 +120,27 @@ export function createApp({ config, repositories, mailService, clock = systemClo
         '/api/addresses',
         createAddressRouter({ controller: new AddressController(new AddressService(repositories.addresses)), authenticate })
     )
+    const mercadoPago = config.payments.mercadoPago
+    const paymentService = new PaymentService({
+        orders: repositories.orders,
+        gateway: paymentGateway !== undefined ? paymentGateway : mercadoPago ? new MercadoPagoGateway(mercadoPago) : null,
+        config: config.payments,
+        clock,
+    })
+    if (backgroundJobs && paymentService.enabled) {
+        setInterval(() => {
+            paymentService.checkPending().catch((error: unknown) => console.error('Varredura de pagamentos falhou', error))
+        }, PAYMENT_SWEEP_INTERVAL_MS).unref()
+    }
+    app.use('/api/payments', createPaymentRouter({ controller: new PaymentController(paymentService) }))
+
     const orderService = new OrderService({
         orders: repositories.orders,
         products: repositories.products,
         addresses: repositories.addresses,
         users: repositories.users,
         config: config.orders,
+        payments: paymentService,
         clock,
     })
     app.use(

@@ -3,18 +3,21 @@ import { once } from 'node:events'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createApp } from '../../src/app.js'
-import type { AppConfig, AuthConfig, RateLimitConfig } from '../../src/config/env.js'
+import type { AppConfig, AuthConfig, PaymentsConfig, RateLimitConfig } from '../../src/config/env.js'
 import { UserRole } from '../../src/enums/UserRole.js'
 import type { ErrorCode } from '../../src/errors/AppError.js'
 import type { MailService, PasswordResetMail } from '../../src/services/MailService.js'
 import type { UserWithProfile } from '../../src/types/auth.js'
 import { hashPassword } from '../../src/utils/password.js'
 import { REFRESH_COOKIE_NAME } from '../../src/utils/refreshCookie.js'
+import { FakePaymentGateway } from './fakePaymentGateway.js'
 import { createInMemoryRepositories, type InMemoryRepositories } from './inMemoryRepositories.js'
 
 export const TEST_PASSWORD = 'Senha123'
 export const MINUTE_MS = 60_000
 export const DAY_MS = 24 * 60 * MINUTE_MS
+// segredo dos webhooks do Mercado Pago falso
+export const TEST_WEBHOOK_SECRET = 'segredo-do-webhook-de-teste'
 
 // ---- formatos das respostas da API, para os testes ----
 
@@ -107,6 +110,8 @@ export interface TestOverrides {
     rateLimit?: Partial<RateLimitConfig>
     // pasta com um build falso do front, para testar a entrega do site
     clientDistDir?: string
+    // mercadoPago: null desliga o pagamento online
+    payments?: Partial<PaymentsConfig>
 }
 
 export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
@@ -141,6 +146,18 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
         deliveryCodeMaxAttempts: 5,
         deliveryCodeLockMs: 15 * MINUTE_MS,
     },
+    payments: {
+        mercadoPago: {
+            accessToken: 'TEST-access-token',
+            publicKey: 'TEST-public-key',
+            webhookSecret: TEST_WEBHOOK_SECRET,
+            // nunca chamado: os testes usam o Mercado Pago falso
+            apiUrl: 'http://127.0.0.1:9',
+        },
+        pixExpirationMinutes: 30,
+        cardMaxInstallments: 1,
+        ...overrides.payments,
+    },
     clientDistDir: overrides.clientDistDir,
 })
 
@@ -159,6 +176,7 @@ export interface RequestOptions {
     token?: string
     authorization?: string
     refreshToken?: string
+    headers?: Record<string, string>
 }
 
 // Aplicação real (rotas, middlewares, services) numa porta livre,
@@ -172,11 +190,12 @@ export class TestContext {
         readonly repos: InMemoryRepositories,
         readonly mail: FakeMailService,
         readonly clock: TestClock,
-        readonly config: AppConfig
+        readonly config: AppConfig,
+        readonly gateway: FakePaymentGateway
     ) {}
 
     async request(method: string, path: string, options: RequestOptions = {}): Promise<ApiResponse> {
-        const headers: Record<string, string> = {}
+        const headers: Record<string, string> = { ...options.headers }
         let body: string | undefined
         if (options.rawBody !== undefined || options.body !== undefined) {
             headers['content-type'] = 'application/json'
@@ -246,11 +265,12 @@ export async function startTestApp(overrides: TestOverrides = {}): Promise<TestC
     const repos = createInMemoryRepositories()
     const mail = new FakeMailService()
     const clock = new TestClock(new Date('2026-12-12T12:00:00.000Z'))
+    const gateway = new FakePaymentGateway()
 
-    const app = createApp({ config, repositories: repos, mailService: mail, clock: clock.now })
+    const app = createApp({ config, repositories: repos, mailService: mail, clock: clock.now, paymentGateway: gateway })
     const server = app.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const { port } = server.address() as AddressInfo
 
-    return new TestContext(`http://127.0.0.1:${port}`, server, repos, mail, clock, config)
+    return new TestContext(`http://127.0.0.1:${port}`, server, repos, mail, clock, config, gateway)
 }
