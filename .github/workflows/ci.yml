@@ -21,9 +21,6 @@ jobs:
     defaults:
       run:
         working-directory: server
-    env:
-      # o prisma.config.ts exige esta variável; o generate não conecta ao banco
-      DATABASE_URL_UNPOOLED: postgresql://ci:ci@localhost:5432/ci
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,7 +31,8 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
       - run: npm ci
-      # o client do Prisma é gerado (src/generated fica fora do git)
+      # o client do Prisma é gerado (src/generated fica fora do git); sem variável de
+      # banco de propósito, como no build do Vercel
       - run: npx prisma generate
       - run: npm run typecheck
       # os testes usam repositórios em memória, sem banco

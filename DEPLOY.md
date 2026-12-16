@@ -165,7 +165,7 @@ caminho completo (`/api/orders`), igual ao do Render.
    - `NODE_ENV` = `production` e `TRUST_PROXY` = `1`;
    - `JWT_ACCESS_SECRET`: um texto aleatório com 32 caracteres ou mais;
    - `DATABASE_URL` e `DATABASE_URL_UNPOOLED` da branch `production` da Neon (o build
-     também usa a segunda, para o `prisma generate`);
+     não precisa delas: o `prisma generate` não conecta ao banco);
    - as do Mercado Pago (2.1) e do Brevo (2.2), se for usar.
 
    `CORS_ORIGINS` e `APP_URL` podem ficar vazios: valem o domínio de produção do projeto
