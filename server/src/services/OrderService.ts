@@ -13,12 +13,14 @@ import { Errors, OrderItemChangedError, type ErrorDetails } from '../errors/AppE
 import type { AddressRepository } from '../repositories/AddressRepository.js'
 import type { OrderDetails, OrderListFilter, OrderRepository, StatusChange } from '../repositories/OrderRepository.js'
 import type { ProductRepository } from '../repositories/ProductRepository.js'
+import type { StoreRepository } from '../repositories/StoreRepository.js'
 import type { UserRepository } from '../repositories/UserRepository.js'
 import type { AuthUser } from '../types/auth.js'
-import type { OrderPage, PricedCart, PricedLine } from '../types/order.js'
+import type { OrderPage, OrderRoute, PricedCart, PricedLine } from '../types/order.js'
 import type { Clock } from '../utils/clock.js'
 import { deliveryCodeMatches, generateDeliveryCode } from '../utils/deliveryCode.js'
 import { deliveryFeeFor, formatReais } from '../utils/pricing.js'
+import type { GeoService } from './GeoService.js'
 import type { OrderNotifier } from './OrderNotifier.js'
 import type { PaymentService } from './PaymentService.js'
 import {
@@ -38,6 +40,8 @@ export interface OrderServiceDeps {
     config: OrdersConfig
     payments: PaymentService
     notifier: OrderNotifier
+    geo: GeoService
+    store: StoreRepository
     clock: Clock
 }
 
@@ -91,6 +95,10 @@ export class OrderService {
     async create(customer: AuthUser, input: CreateOrderInput): Promise<OrderDetails> {
         const address = await this.deps.addresses.findOwned(input.addressId, customer.id)
         if (!address) throw Errors.validation({ addressId: 'Endereço não encontrado.' })
+        // sem o ponto no mapa não há destino para a rota (endereços de antes da busca)
+        if (address.lat === null || address.lng === null) {
+            throw Errors.validation({ addressId: 'Confirme o ponto deste endereço no mapa antes de fazer o pedido.' })
+        }
 
         const cart = await this.quote(input.items)
         if (input.expectedTotalCents !== undefined && input.expectedTotalCents !== cart.totalCents) {
@@ -167,6 +175,30 @@ export class OrderService {
             return this.deps.payments.sync(order)
         }
         return order
+    }
+
+    // Rota até a casa do cliente: do entregador, quando ele saiu e a posição chegou;
+    // antes disso, da loja. null quando não há rota a mostrar (pedido encerrado,
+    // endereço sem ponto, loja sem endereço ou nenhum caminho por ruas).
+    async getRoute(id: string, viewer: AuthUser): Promise<OrderRoute | null> {
+        const order = await this.deps.orders.findById(id)
+        if (!order || !canView(order, viewer)) throw Errors.notFound(ORDER_NOT_FOUND_MESSAGE)
+        if (FINAL_STATUSES.includes(order.status) || order.status === OrderStatus.AWAITING_PAYMENT) return null
+        if (order.shippingLat === null || order.shippingLng === null) return null
+        const to = { lat: order.shippingLat, lng: order.shippingLng }
+
+        const partnerOnTheWay =
+            order.status === OrderStatus.OUT_FOR_DELIVERY && order.partnerLat !== null && order.partnerLng !== null
+        let from: GeoPoint
+        if (partnerOnTheWay) {
+            from = { lat: order.partnerLat!, lng: order.partnerLng! }
+        } else {
+            const store = await this.deps.store.find()
+            if (!store) return null
+            from = { lat: store.lat, lng: store.lng }
+        }
+        const route = await this.deps.geo.route(from, to)
+        return route && { from: partnerOnTheWay ? 'partner' : 'store', ...route }
     }
 
     // CLIENTE: os próprios pedidos

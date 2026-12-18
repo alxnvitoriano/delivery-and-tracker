@@ -33,6 +33,8 @@ export const createOrderRouter = ({ controller, authenticate, locationLimiter }:
 
     // um pedido: dono, ADMIN ou o entregador do pedido
     router.get('/:id', controller.getById)
+    // rota no mapa até a casa do cliente (as mesmas pessoas que veem o pedido)
+    router.get('/:id/route', controller.getRoute)
 
     // etapas
     router.post('/:id/confirm', admin, controller.confirm)

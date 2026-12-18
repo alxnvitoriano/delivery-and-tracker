@@ -25,6 +25,8 @@ export interface RateLimitConfig {
     sessionMax: number
     // envios da posição por entregador, por minuto
     locationPerMinute: number
+    // buscas de CEP e de endereço por usuário, por minuto
+    geoSearchPerMinute: number
 }
 
 export interface CookieConfig {
@@ -78,6 +80,18 @@ export interface MailConfig {
     waitForDelivery: boolean
 }
 
+// Serviços públicos de mapas, sem chave: CEP (ViaCEP), busca de endereço (Photon,
+// sobre o OpenStreetMap) e rotas (OSRM). O front só fala com a API, então trocar
+// de serviço é trocar estas URLs (ou o GeoProvider).
+export interface GeoConfig {
+    cepUrl: string
+    searchUrl: string
+    routeUrl: string
+    // os serviços do OpenStreetMap pedem que cada aplicação se identifique
+    userAgent: string
+    timeoutMs: number
+}
+
 export interface AppConfig {
     nodeEnv: NodeEnv
     port: number
@@ -90,6 +104,7 @@ export interface AppConfig {
     orders: OrdersConfig
     payments: PaymentsConfig
     mail: MailConfig
+    geo: GeoConfig
     // pasta do build do front (client/dist); com ela, o mesmo serviço entrega o site
     clientDistDir?: string
 }
@@ -162,6 +177,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             passwordResetMax: 5,
             sessionMax: 60,
             locationPerMinute: 12,
+            geoSearchPerMinute: 40,
         },
         orders: {
             deliveryFeeCents: parseMoney(env.DELIVERY_FEE, 499, 'DELIVERY_FEE', errors),
@@ -176,6 +192,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             cardMaxInstallments: parseInteger(env.CARD_MAX_INSTALLMENTS, 1, 'CARD_MAX_INSTALLMENTS', { min: 1, max: 12 }, errors),
         },
         mail: { brevo: parseBrevo(env, errors), waitForDelivery: Boolean(env.VERCEL) },
+        geo: {
+            cepUrl: urlOrDefault(env.GEO_CEP_URL, 'https://viacep.com.br'),
+            searchUrl: urlOrDefault(env.GEO_SEARCH_URL, 'https://photon.komoot.io'),
+            routeUrl: urlOrDefault(env.GEO_ROUTE_URL, 'https://router.project-osrm.org'),
+            userAgent: 'MucuriFood/1.0 (+https://github.com/alxnvitoriano/delivery-and-tracker)',
+            timeoutMs: 8000,
+        },
         clientDistDir,
     }
 
@@ -273,6 +296,9 @@ function parseBrevo(env: NodeJS.ProcessEnv, errors: string[]): BrevoConfig | nul
     const apiUrl = (env.BREVO_API_URL?.trim() || BREVO_API_URL).replace(/\/+$/, '')
     return { apiKey, apiUrl, sender: { name, email } }
 }
+
+const urlOrDefault = (value: string | undefined, fallback: string): string =>
+    (value?.trim() || fallback).replace(/\/+$/, '')
 
 function parseList(value: string | undefined): string[] {
     return (value ?? '')

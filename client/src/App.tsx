@@ -31,6 +31,7 @@ const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminProducts = lazy(() => import("./pages/admin/AdminProducts"));
 const AdminProductForm = lazy(() => import("./pages/admin/AdminProductForm"));
 const AdminOrders = lazy(() => import("./pages/admin/AdminOrders"));
+const AdminStore = lazy(() => import("./pages/admin/AdminStore"));
 const AdminDeliveryPartners = lazy(
   () => import("./pages/admin/AdminDeliveryPartners"),
 );
@@ -86,6 +87,7 @@ const App = () => {
               <Route path="products/:id/edit" element={<AdminProductForm />} />
               <Route path="orders" element={<AdminOrders />} />
               <Route path="delivery-partners" element={<AdminDeliveryPartners />} />
+              <Route path="store" element={<AdminStore />} />
             </Route>
           </Route>
           {/* Delivery Partner Pages - own layout, no Navbar and Footer */}

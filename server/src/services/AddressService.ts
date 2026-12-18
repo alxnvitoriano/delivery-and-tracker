@@ -3,6 +3,7 @@ import type { Address } from '../generated/prisma/client.js'
 import type { AddressRepository } from '../repositories/AddressRepository.js'
 import {
     ADDRESS_NOT_FOUND_MESSAGE,
+    LOCATION_REQUIRED_MESSAGE,
     type CreateAddressInput,
     type UpdateAddressInput,
 } from '../validators/address.validator.js'
@@ -29,12 +30,19 @@ export class AddressService {
     }
 
     async update(userId: string, id: string, { isDefault, ...data }: UpdateAddressInput): Promise<Address> {
-        // sempre há um padrão: ele só muda quando outro endereço é marcado
-        if (isDefault === false) {
+        // editar o endereço (não só marcar o padrão) exige o ponto no mapa: os
+        // endereços antigos, de antes da busca, podem estar sem
+        const editsAddress = Object.values(data).some((value) => value !== undefined)
+        const mustCheckLocation = editsAddress && data.lat === undefined
+        if (isDefault === false || mustCheckLocation) {
             const current = await this.addresses.findOwned(id, userId)
             if (!current) throw Errors.notFound(ADDRESS_NOT_FOUND_MESSAGE)
-            if (current.isDefault) {
+            // sempre há um padrão: ele só muda quando outro endereço é marcado
+            if (isDefault === false && current.isDefault) {
                 throw Errors.validation({ isDefault: 'Para trocar o endereço padrão, marque outro como padrão.' })
+            }
+            if (mustCheckLocation && (current.lat === null || current.lng === null)) {
+                throw Errors.validation({ lat: LOCATION_REQUIRED_MESSAGE })
             }
         }
         const address = await this.addresses.update(id, userId, data, isDefault === true)

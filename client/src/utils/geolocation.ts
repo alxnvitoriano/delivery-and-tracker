@@ -30,3 +30,51 @@ export const getCurrentPosition = () =>
             maximumAge: 60_000,
         })
     )
+
+// Sem GPS (computador), o navegador estima a posição pela rede e pode errar por
+// quilômetros: acima disso, a posição não serve para marcar a porta
+export const MAX_ADDRESS_ACCURACY_METERS = 150
+
+// distância em linha reta, em metros (fórmula de haversine)
+export const distanceMeters = (a: GeoPoint, b: GeoPoint) => {
+    const rad = (deg: number) => (deg * Math.PI) / 180
+    const dLat = rad(b.lat - a.lat)
+    const dLng = rad(b.lng - a.lng)
+    const h =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2
+    return 2 * 6_371_000 * Math.asin(Math.sqrt(h))
+}
+
+export const formatDistance = (meters: number) =>
+    meters < 1000
+        ? `${Math.max(10, Math.round(meters / 10) * 10)} m`
+        : `${(meters / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km`
+
+export const formatDuration = (seconds: number) => {
+    const minutes = Math.max(1, Math.round(seconds / 60))
+    if (minutes < 60) return `${minutes} min`
+    const hours = Math.floor(minutes / 60)
+    const rest = minutes % 60
+    return rest ? `${hours} h ${rest} min` : `${hours} h`
+}
+
+// Abre a navegação no app do entregador. Com o ponto marcado vai direto à
+// porta; sem ele (endereço antigo), busca pelo texto do endereço.
+export const navigationLinks = (
+    destination: GeoPoint | null,
+    addressText: string
+) => {
+    if (destination) {
+        const point = `${destination.lat},${destination.lng}`
+        return {
+            google: `https://www.google.com/maps/dir/?api=1&destination=${point}&travelmode=driving`,
+            waze: `https://waze.com/ul?ll=${point}&navigate=yes`,
+        }
+    }
+    const query = encodeURIComponent(addressText)
+    return {
+        google: `https://www.google.com/maps/dir/?api=1&destination=${query}&travelmode=driving`,
+        waze: `https://waze.com/ul?q=${query}&navigate=yes`,
+    }
+}

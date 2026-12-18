@@ -113,12 +113,25 @@ Remove-Item Env:DATABASE_URL
 A senha é pedida no terminal, sem aparecer na tela. Não use `ADMIN_PASSWORD` aqui,
 para ela não ficar no histórico do terminal.
 
-## 4. Catálogo
+## 4. Endereço da loja
+
+No painel do admin, **Endereço da loja** (`/admin/store`): busque a rua, confira o
+número e arraste o alfinete até a porta. As rotas até os clientes saem desse ponto, e
+a busca de ruas do cadastro de endereço procura primeiro em volta dele. Sem o endereço
+da loja, o cliente não vê a rota antes de o entregador sair.
+
+A busca de CEP (ViaCEP), de ruas (Photon, do OpenStreetMap) e as rotas (OSRM) usam os
+serviços públicos, sem chave: a API guarda as respostas (CEP por 7 dias, busca por 24 h,
+rota por 30 min) e limita cada usuário a 40 buscas por minuto. São serviços de uso
+moderado, sem garantia: se a loja crescer, troque por servidores próprios ou pagos com
+`GEO_CEP_URL`, `GEO_SEARCH_URL` e `GEO_ROUTE_URL` (ver `server/.env.example`).
+
+## 5. Catálogo
 
 Cadastre os produtos pelo painel do admin (`/admin/products/new`). O `npm run seed-products`
 cria o catálogo de exemplo e é só para desenvolvimento: não rode contra a `production`.
 
-## 5. Próximas versões
+## 6. Próximas versões
 
 - Cada merge na `main` gera um deploy novo (o Render acompanha a branch).
 - **Migrations novas** vão para a `production` antes do merge do código que depende delas:
@@ -171,7 +184,7 @@ caminho completo (`/api/orders`), igual ao do Render.
    `CORS_ORIGINS` e `APP_URL` podem ficar vazios: valem o domínio de produção do projeto
    (`VERCEL_PROJECT_PRODUCTION_URL`). Deixe marcada a opção de expor as variáveis de
    sistema do Vercel.
-3. Deploy. As migrations continuam manuais, como na seção 5 (`prisma migrate deploy`).
+3. Deploy. As migrations continuam manuais, como na seção 6 (`prisma migrate deploy`).
 4. No Mercado Pago, o webhook passa a ser `https://<domínio>/api/payments/webhook`.
 
 Diferenças em relação ao Render, porque cada requisição roda numa função serverless:

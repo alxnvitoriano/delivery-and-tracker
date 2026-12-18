@@ -7,7 +7,13 @@ const MINUTE_MS = 60 * 1000
 
 // Envio da posição pelo entregador: limite por usuário (a rota exige login), por
 // minuto. O app envia a cada 15 segundos; o limite segura um app com defeito.
-export const createLocationRateLimiter = (perMinute: number): RateLimitRequestHandler =>
+export const createLocationRateLimiter = (perMinute: number): RateLimitRequestHandler => perUserPerMinute(perMinute)
+
+// Busca de CEP e de endereço: por usuário (a rota exige login), por minuto. A busca
+// do formulário espera a pessoa parar de digitar; o limite segura um abuso.
+export const createGeoRateLimiter = (perMinute: number): RateLimitRequestHandler => perUserPerMinute(perMinute)
+
+const perUserPerMinute = (perMinute: number): RateLimitRequestHandler =>
     rateLimit({
         windowMs: MINUTE_MS,
         limit: perMinute,

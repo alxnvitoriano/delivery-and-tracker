@@ -4,23 +4,29 @@ import express, { type Express } from 'express'
 import type { AppConfig } from './config/env.js'
 import { AddressController } from './controllers/AddressController.js'
 import { AuthController } from './controllers/AuthController.js'
+import { GeoController } from './controllers/GeoController.js'
 import { OrderController } from './controllers/OrderController.js'
 import { PaymentController } from './controllers/PaymentController.js'
 import { ProductController } from './controllers/ProductController.js'
+import { StoreController } from './controllers/StoreController.js'
 import { UserController } from './controllers/UserController.js'
 import { createAuthenticate } from './middlewares/authenticate.js'
 import { createClientApp } from './middlewares/clientApp.js'
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
-import { createAuthRateLimiters, createLocationRateLimiter } from './middlewares/rateLimiter.js'
+import { createAuthRateLimiters, createGeoRateLimiter, createLocationRateLimiter } from './middlewares/rateLimiter.js'
 import type { Repositories } from './repositories/index.js'
 import { createAddressRouter } from './routes/address.routes.js'
 import { createAuthRouter } from './routes/auth.routes.js'
+import { createGeoRouter } from './routes/geo.routes.js'
 import { createOrderRouter } from './routes/order.routes.js'
 import { createPaymentRouter } from './routes/payment.routes.js'
 import { createProductRouter } from './routes/product.routes.js'
+import { createStoreRouter } from './routes/store.routes.js'
 import { createUserRouter } from './routes/user.routes.js'
 import { AddressService } from './services/AddressService.js'
 import { AuthService } from './services/AuthService.js'
+import { HttpGeoProvider, type GeoProvider } from './services/GeoProvider.js'
+import { GeoService } from './services/GeoService.js'
 import type { MailService } from './services/MailService.js'
 import { MercadoPagoGateway } from './services/MercadoPagoGateway.js'
 import { OrderService } from './services/OrderService.js'
@@ -40,6 +46,8 @@ export interface AppDependencies {
     clock?: Clock
     // ausente: Mercado Pago de verdade quando há credenciais; os testes passam um dublê
     paymentGateway?: PaymentGateway | null
+    // ausente: os serviços públicos de mapas (ViaCEP, Photon, OSRM); os testes passam um falso
+    geoProvider?: GeoProvider
     // varredura dos pagamentos pendentes (só no servidor de verdade, não nos testes)
     backgroundJobs?: boolean
 }
@@ -55,6 +63,7 @@ export function createApp({
     mailService,
     clock = systemClock,
     paymentGateway,
+    geoProvider,
     backgroundJobs = false,
 }: AppDependencies): Express {
     const tokenService = new TokenService(config.auth, clock)
@@ -121,6 +130,22 @@ export function createApp({
         '/api/addresses',
         createAddressRouter({ controller: new AddressController(new AddressService(repositories.addresses)), authenticate })
     )
+    // endereço da loja, busca de CEP/endereço e rotas
+    const geoService = new GeoService({
+        provider: geoProvider ?? new HttpGeoProvider(config.geo),
+        store: repositories.store,
+        clock,
+    })
+    app.use('/api/store', createStoreRouter({ controller: new StoreController(repositories.store), authenticate }))
+    app.use(
+        '/api/geo',
+        createGeoRouter({
+            controller: new GeoController(geoService),
+            authenticate,
+            limiter: createGeoRateLimiter(config.rateLimit.geoSearchPerMinute),
+        })
+    )
+
     // e-mails ao cliente nos momentos principais do pedido
     const orderNotifier = new OrderNotifier({
         mail: mailService,
@@ -150,6 +175,8 @@ export function createApp({
         config: config.orders,
         payments: paymentService,
         notifier: orderNotifier,
+        geo: geoService,
+        store: repositories.store,
         clock,
     })
     app.use(

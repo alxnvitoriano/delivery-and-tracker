@@ -1,4 +1,10 @@
-import { CheckIcon, MapPinIcon, PencilIcon, TrashIcon } from 'lucide-react'
+import {
+    CheckIcon,
+    MapPinIcon,
+    MapPinOffIcon,
+    PencilIcon,
+    TrashIcon,
+} from 'lucide-react'
 import type { Address } from '../types'
 import { formatZip } from '../utils/address'
 
@@ -45,6 +51,18 @@ const AddressCard = ({
                         {address.city} - {address.state} · CEP{' '}
                         {formatZip(address.zip)}
                     </p>
+                    {address.lat === null && (
+                        <button
+                            type="button"
+                            onClick={() => onEdit(address)}
+                            disabled={busy}
+                            className="mt-2 flex items-center gap-1 text-xs font-medium text-orange-700 hover:underline disabled:opacity-50"
+                        >
+                            <MapPinOffIcon className="size-3.5" />
+                            Falta o ponto no mapa: marque para o entregador
+                            achar a porta
+                        </button>
+                    )}
                     {!address.isDefault && (
                         <button
                             type="button"

@@ -50,8 +50,8 @@ export interface Address {
     // só os 8 dígitos; formatZip mostra 39800-000
     zip: string
     isDefault: boolean
-    // marcadas pelo GPS do aparelho no formulário (opcional); sem elas, o mapa
-    // da entrega não mostra o destino
+    // o ponto confirmado no mapa do formulário: obrigatório nos endereços novos
+    // e editados; os antigos podem estar sem e são confirmados antes do pedido
     lat: number | null
     lng: number | null
     createdAt: string
@@ -74,6 +74,48 @@ export interface AddressInput {
 export interface GeoPoint {
     lat: number
     lng: number
+}
+
+// --- Mapas: /api/geo, /api/store e /api/orders/:id/route ---
+
+// O que o CEP diz. Em cidade de CEP único (Mucuri, 45930-000) só vêm a cidade e
+// o estado: rua e bairro ficam vazios
+export interface CepInfo {
+    zip: string
+    street: string
+    district: string
+    city: string
+    state: string
+}
+
+// uma sugestão da busca de endereço (OpenStreetMap), perto da loja
+export interface PlaceSuggestion extends GeoPoint {
+    label: string
+    street: string
+    // só quando o mapa conhece a casa
+    number: string
+    district: string
+    city: string
+    state: string
+    // 8 dígitos, ou vazio
+    zip: string
+}
+
+// endereço fixo da loja: de onde saem as rotas
+export interface StoreLocation extends GeoPoint {
+    address: string
+    city: string
+    state: string
+    zip: string
+}
+
+export interface OrderRoute {
+    // a rota parte da loja até o entregador sair; depois, da posição dele
+    from: 'store' | 'partner'
+    distanceMeters: number
+    durationSeconds: number
+    // [lat, lng] na ordem do caminho
+    path: [number, number][]
 }
 
 export interface PartnerLocation extends GeoPoint {

@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import {
     BanknoteIcon,
     CheckCircleIcon,
     ClockIcon,
+    ExternalLinkIcon,
+    MapIcon,
     MapPinIcon,
     PackageCheckIcon,
     PhoneIcon,
@@ -10,6 +13,7 @@ import {
 } from 'lucide-react'
 import type { Order } from '../../types'
 import { formatZip } from '../../utils/address'
+import { navigationLinks } from '../../utils/geolocation'
 import {
     formatDateTime,
     formatOrderId,
@@ -19,6 +23,7 @@ import {
 } from '../../utils/orders'
 import { formatPrice } from '../../utils/pricing'
 import OrderStatusBadge from '../OrderStatusBadge'
+import LiveMap from '../OrderTracking/LiveMap'
 
 interface Props {
     order: Order
@@ -59,6 +64,14 @@ export default function DeliveryOrderCard({
 }: Props) {
     const { customer, shippingAddress: address } = order
     const active = !isFinalStatus(order.status)
+    // o mapa abre sozinho quando o pedido sai para entrega
+    const [mapOpen, setMapOpen] = useState<boolean | null>(null)
+    const showMap = mapOpen ?? order.status === 'OUT_FOR_DELIVERY'
+    const hasPoint = address.lat !== null && address.lng !== null
+    const links = navigationLinks(
+        hasPoint ? { lat: address.lat!, lng: address.lng! } : null,
+        `${address.address}, ${address.city} - ${address.state}`
+    )
     const cancelNote =
         order.status === 'CANCELLED'
             ? order.statusHistory.findLast((e) => e.status === 'CANCELLED')
@@ -114,6 +127,58 @@ export default function DeliveryOrderCard({
                         {formatZip(address.zip)}
                     </p>
                 </div>
+
+                {/* Mapa e navegação */}
+                {active && (
+                    <div className="space-y-3">
+                        <div className="flex flex-wrap gap-2">
+                            {hasPoint && (
+                                <button
+                                    type="button"
+                                    onClick={() => setMapOpen(!showMap)}
+                                    aria-expanded={showMap}
+                                    className={`${buttonClass} bg-app-cream text-app-green hover:bg-app-cream/70`}
+                                >
+                                    <MapIcon className="size-3.5" />
+                                    {showMap
+                                        ? 'Esconder mapa'
+                                        : 'Ver mapa e rota'}
+                                </button>
+                            )}
+                            <a
+                                href={links.google}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`${buttonClass} border-app-border border text-zinc-700 hover:bg-zinc-50`}
+                            >
+                                <ExternalLinkIcon className="size-3.5" />
+                                Google Maps
+                            </a>
+                            <a
+                                href={links.waze}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`${buttonClass} border-app-border border text-zinc-700 hover:bg-zinc-50`}
+                            >
+                                <ExternalLinkIcon className="size-3.5" />
+                                Waze
+                            </a>
+                        </div>
+                        {!hasPoint && (
+                            <p className="text-xs text-zinc-500">
+                                Endereço sem ponto no mapa: a navegação busca
+                                pelo texto do endereço.
+                            </p>
+                        )}
+                        {showMap && hasPoint && (
+                            <LiveMap
+                                order={order}
+                                viewer="partner"
+                                height={240}
+                            />
+                        )}
+                    </div>
+                )}
 
                 {/* Itens */}
                 <ul className="bg-app-cream/50 space-y-1 rounded-xl px-4 py-3 text-sm">
