@@ -16,6 +16,8 @@ import type {
 } from '../../src/generated/prisma/client.js'
 import type { AddressData, AddressRepository, AddressUpdate } from '../../src/repositories/AddressRepository.js'
 import type { Repositories } from '../../src/repositories/index.js'
+import type { StoreLocationData, StoreRepository } from '../../src/repositories/StoreRepository.js'
+import type { StoreLocation } from '../../src/generated/prisma/client.js'
 import type {
     NewOrderData,
     NewOrderItem,
@@ -721,6 +723,20 @@ const PRODUCT_COMPARATORS: Record<ProductListFilter['sort'], (a: Product, b: Pro
     name: (a, b) => (a.searchText < b.searchText ? -1 : a.searchText > b.searchText ? 1 : 0) || byId(a, b),
 }
 
+// a loja tem um endereço só
+export class InMemoryStoreRepository implements StoreRepository {
+    location: StoreLocation | null = null
+
+    async find(): Promise<StoreLocation | null> {
+        return this.location && { ...this.location }
+    }
+
+    async save(data: StoreLocationData): Promise<StoreLocation> {
+        this.location = { id: 1, ...data, updatedAt: new Date() }
+        return { ...this.location }
+    }
+}
+
 export interface InMemoryRepositories extends Repositories {
     users: InMemoryUserRepository
     refreshTokens: InMemoryRefreshTokenRepository
@@ -728,6 +744,7 @@ export interface InMemoryRepositories extends Repositories {
     products: InMemoryProductRepository
     addresses: InMemoryAddressRepository
     orders: InMemoryOrderRepository
+    store: InMemoryStoreRepository
 }
 
 export const createInMemoryRepositories = (): InMemoryRepositories => {
@@ -740,6 +757,7 @@ export const createInMemoryRepositories = (): InMemoryRepositories => {
         products,
         addresses: new InMemoryAddressRepository(),
         orders: new InMemoryOrderRepository(users, products),
+        store: new InMemoryStoreRepository(),
     }
 }
 

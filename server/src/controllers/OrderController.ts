@@ -73,6 +73,13 @@ export class OrderController {
         sendSuccess(res, 200, { order: toPublicOrder(order, viewer) })
     }
 
+    // GET /api/orders/:id/route (dono, ADMIN ou o entregador do pedido)
+    // route: null quando não há rota a mostrar
+    getRoute = async (req: Request, res: Response): Promise<void> => {
+        const route = await this.orderService.getRoute(validateOrderId(req.params.id), getAuthUser(req))
+        sendSuccess(res, 200, { route })
+    }
+
     // POST /api/orders/:id/confirm (ADMIN)
     confirm = async (req: Request, res: Response): Promise<void> => {
         const order = await this.orderService.confirm(validateOrderId(req.params.id))

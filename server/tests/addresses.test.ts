@@ -43,6 +43,8 @@ const casa = {
     city: 'Teófilo Otoni',
     state: 'mg',
     zip: '39800-000',
+    lat: -17.8575,
+    lng: -41.5053,
 }
 
 const createAddress = async (body: Record<string, unknown> = {}, accessToken = token): Promise<AddressSaveBody> => {
@@ -59,8 +61,8 @@ describe('POST /api/addresses', () => {
         assert.equal(address.state, 'MG')
         assert.equal(address.zip, '39800000')
         assert.equal(address.isDefault, true)
-        assert.equal(address.lat, null)
-        assert.equal(address.lng, null)
+        assert.equal(address.lat, -17.8575)
+        assert.equal(address.lng, -41.5053)
         assert.equal('userId' in address, false)
         assert.deepEqual(
             addresses.map((item) => item.id),
@@ -85,21 +87,35 @@ describe('POST /api/addresses', () => {
         ])
     })
 
-    it('guarda latitude e longitude quando vêm juntas', async () => {
-        const { address } = await createAddress({ lat: -17.857, lng: -41.505 })
-        assert.equal(address.lat, -17.857)
-        assert.equal(address.lng, -41.505)
+    it('guarda o ponto confirmado no mapa', async () => {
+        const { address } = await createAddress({ lat: -18.0864, lng: -39.5512 })
+        assert.equal(address.lat, -18.0864)
+        assert.equal(address.lng, -39.5512)
+    })
+
+    it('exige o ponto no mapa: sem ele não há destino para a rota', async () => {
+        const { lat: _lat, lng: _lng, ...semPonto } = casa
+        const error = expectError(
+            await ctx.request('POST', '/api/addresses', { token, body: semPonto }),
+            400,
+            ErrorCode.VALIDATION_ERROR
+        )
+        assert.equal(error.details?.lat, 'Campo obrigatório.')
+        assert.equal(error.details?.lng, 'Campo obrigatório.')
+
+        const nulo = await ctx.request('POST', '/api/addresses', { token, body: { ...casa, lat: null, lng: null } })
+        assert.equal(expectError(nulo, 400, ErrorCode.VALIDATION_ERROR).details?.lat, 'Campo obrigatório.')
     })
 
     it('recusa dados inválidos, com a mensagem de cada campo', async () => {
         const res = await ctx.request('POST', '/api/addresses', {
             token,
-            body: { ...casa, state: 'XX', zip: '1234', lat: -19.8, userId: 'outro' },
+            body: { ...casa, state: 'XX', zip: '1234', lat: -91, userId: 'outro' },
         })
         const error = expectError(res, 400, ErrorCode.VALIDATION_ERROR)
         assert.equal(error.details?.state, 'Estado inválido.')
         assert.match(error.details?.zip ?? '', /CEP inválido/)
-        assert.equal(error.details?.lat, 'Informe latitude e longitude juntas.')
+        assert.match(error.details?.lat ?? '', /entre -90 e 90/)
         assert.equal(error.details?.userId, 'Campo não permitido.')
 
         const missing = await ctx.request('POST', '/api/addresses', { token, body: { label: 'Casa' } })
@@ -152,6 +168,59 @@ describe('PATCH /api/addresses/:id', () => {
         assert.equal(updated.zip, '30130010')
         assert.equal(updated.label, 'Casa')
         assert.equal(updated.isDefault, true)
+    })
+
+    it('o ponto muda para outro ponto, mas não pode ser apagado', async () => {
+        const { address } = await createAddress()
+        const moved = await ctx.request('PATCH', `/api/addresses/${address.id}`, {
+            token,
+            body: { lat: -17.86, lng: -41.51 },
+        })
+        assert.equal(expectSuccess<AddressSaveBody>(moved, 200).address.lat, -17.86)
+
+        const cleared = await ctx.request('PATCH', `/api/addresses/${address.id}`, { token, body: { lat: null, lng: null } })
+        assert.equal(
+            expectError(cleared, 400, ErrorCode.VALIDATION_ERROR).details?.lat,
+            'Confirme o ponto do endereço no mapa.'
+        )
+        const half = await ctx.request('PATCH', `/api/addresses/${address.id}`, { token, body: { lat: -17.86 } })
+        assert.equal(
+            expectError(half, 400, ErrorCode.VALIDATION_ERROR).details?.lat,
+            'Informe latitude e longitude juntas.'
+        )
+    })
+
+    it('endereço antigo sem ponto: editar exige o ponto, marcar como padrão não', async () => {
+        const session = await ctx.loginAs(UserRole.CLIENTE)
+        await createAddress({}, session.accessToken)
+        const antigo = await ctx.repos.addresses.create(
+            session.record.id,
+            { label: 'Antigo', address: 'Rua Velha, 10', city: 'Mucuri', state: 'BA', zip: '45930000', lat: null, lng: null },
+            { isDefault: false, limit: 10 }
+        )
+        assert.ok(antigo)
+
+        const refused = await ctx.request('PATCH', `/api/addresses/${antigo.id}`, {
+            token: session.accessToken,
+            body: { label: 'Casa da praia' },
+        })
+        assert.equal(
+            expectError(refused, 400, ErrorCode.VALIDATION_ERROR).details?.lat,
+            'Confirme o ponto do endereço no mapa.'
+        )
+
+        const madeDefault = await ctx.request('PATCH', `/api/addresses/${antigo.id}`, {
+            token: session.accessToken,
+            body: { isDefault: true },
+        })
+        assert.equal(expectSuccess<AddressSaveBody>(madeDefault, 200).address.isDefault, true)
+
+        const fixed = await ctx.request('PATCH', `/api/addresses/${antigo.id}`, {
+            token: session.accessToken,
+            body: { label: 'Casa da praia', lat: -18.0864, lng: -39.5512 },
+        })
+        const saved = expectSuccess<AddressSaveBody>(fixed, 200).address
+        assert.deepEqual([saved.label, saved.lat, saved.lng], ['Casa da praia', -18.0864, -39.5512])
     })
 
     it('troca o padrão, mas não deixa o cliente sem padrão', async () => {

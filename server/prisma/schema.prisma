@@ -87,7 +87,8 @@ model Address {
   state     String // UF em maiúsculas
   zip       String // CEP só com os dígitos
   isDefault Boolean  @default(false)
-  // opcionais: o front ainda não tem geolocalização
+  // ponto confirmado no mapa: obrigatório nos endereços novos e editados; os
+  // antigos podem estar sem e são confirmados antes do próximo pedido
   lat       Float?
   lng       Float?
   createdAt DateTime @default(now())
@@ -282,6 +283,19 @@ model OrderStatusEvent {
 }
 
 // Perfil operacional do entregador. Login, contato e status ficam no User.
+// Endereço fixo da loja, cadastrado pelo ADMIN: ponto de partida das rotas até
+// os clientes e centro da busca de endereços. Uma linha só (id 1).
+model StoreLocation {
+  id        Int      @id @default(1)
+  address   String // rua, número e bairro
+  city      String
+  state     String // UF em maiúsculas
+  zip       String // CEP só com os dígitos
+  lat       Float
+  lng       Float
+  updatedAt DateTime @updatedAt
+}
+
 model DeliveryPartner {
   id          String   @id @default(uuid())
   userId      String   @unique

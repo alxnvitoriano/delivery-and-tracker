@@ -1,59 +1,41 @@
 import { useState, type SubmitEvent } from 'react'
 import toast from 'react-hot-toast'
-import { CrosshairIcon, Loader2Icon, MapPinCheckIcon } from 'lucide-react'
+import { Loader2Icon } from 'lucide-react'
 import type { Address, AddressInput } from '../types'
-import { errorMessage } from '../services/api'
+import { ApiError, errorMessage } from '../services/api'
 import {
     createAddress,
     updateAddress,
     type AddressChange,
 } from '../services/addresses'
-import { BRAZILIAN_STATES, maskZip } from '../utils/address'
 import {
-    GEOLOCATION_SUPPORTED,
-    geolocationErrorMessage,
-    getCurrentPosition,
-    toGeoPoint,
-} from '../utils/geolocation'
-import { fieldErrorsFrom, inputClass } from '../utils/form'
+    composeAddress,
+    EMPTY_LOCATION,
+    locationErrorsFromApi,
+    maskZip,
+    parseAddress,
+    validateLocation,
+    type LocationDraft,
+    type LocationErrors,
+} from '../utils/address'
+import { inputClass } from '../utils/form'
+import LocationFields from './Address/LocationFields'
 import { Field } from './FormField'
 import Modal from './Modal'
 
-type FieldErrors = Partial<Record<keyof AddressInput, string>>
+type FormErrors = LocationErrors & { label?: string }
 
-const FIELDS: (keyof AddressInput)[] = [
-    'label',
-    'address',
-    'city',
-    'state',
-    'zip',
-    'isDefault',
-    'lat',
-]
-
-const toForm = (address?: Address | null): AddressInput => ({
-    label: address?.label ?? '',
-    address: address?.address ?? '',
-    city: address?.city ?? '',
-    state: address?.state ?? '',
-    zip: address ? maskZip(address.zip) : '',
-    isDefault: address?.isDefault ?? false,
-    lat: address?.lat ?? null,
-    lng: address?.lng ?? null,
-})
-
-// as mesmas regras da API, para avisar antes de enviar
-const validate = (form: AddressInput): FieldErrors => {
-    const errors: FieldErrors = {}
-    if (!form.label.trim()) errors.label = 'Dê um nome ao endereço.'
-    if (form.address.trim().length < 5)
-        errors.address = 'Informe a rua, o número e o bairro.'
-    if (form.city.trim().length < 2) errors.city = 'Informe a cidade.'
-    if (!form.state) errors.state = 'Escolha o estado.'
-    if (form.zip.replace(/\D/g, '').length !== 8)
-        errors.zip = 'O CEP tem 8 dígitos.'
-    return errors
-}
+const toDraft = (address?: Address | null): LocationDraft =>
+    address
+        ? {
+              ...parseAddress(address.address),
+              zip: maskZip(address.zip),
+              city: address.city,
+              state: address.state,
+              lat: address.lat,
+              lng: address.lng,
+          }
+        : EMPTY_LOCATION
 
 interface AddressFormProps {
     // endereço em edição; sem ele, cadastra um novo
@@ -61,6 +43,8 @@ interface AddressFormProps {
     // sem endereços salvos: o novo vira o padrão de qualquer jeito
     isFirst?: boolean
     submitLabel?: string
+    // aviso no topo (ex.: endereço antigo que precisa do ponto no mapa)
+    notice?: string
     onClose: () => void
     onSaved: (change: AddressChange) => void
 }
@@ -69,71 +53,57 @@ const AddressForm = ({
     address,
     isFirst = false,
     submitLabel,
+    notice,
     onClose,
     onSaved,
 }: AddressFormProps) => {
-    const [form, setForm] = useState<AddressInput>(() => toForm(address))
-    const [errors, setErrors] = useState<FieldErrors>({})
+    const [label, setLabel] = useState(address?.label ?? '')
+    const [isDefault, setIsDefault] = useState(address?.isDefault ?? false)
+    const [draft, setDraft] = useState<LocationDraft>(() => toDraft(address))
+    const [errors, setErrors] = useState<FormErrors>({})
     const [saving, setSaving] = useState(false)
-    const [locating, setLocating] = useState(false)
-    // precisão do GPS (em metros) da localização marcada agora
-    const [accuracy, setAccuracy] = useState<number | null>(null)
-    const hasLocation = form.lat !== null && form.lng !== null
 
     // o padrão só deixa de ser padrão quando outro é marcado
     const defaultLocked = isFirst || Boolean(address?.isDefault)
 
-    const update = (changes: Partial<AddressInput>) => {
-        setForm((prev) => ({ ...prev, ...changes }))
-        // o aviso do campo some quando ele é corrigido
+    const clearErrors = (keys: string[]) =>
         setErrors((prev) => {
             const next = { ...prev }
-            for (const key of Object.keys(changes))
-                delete next[key as keyof AddressInput]
+            for (const key of keys) delete next[key as keyof FormErrors]
             return next
         })
-    }
 
-    // marca o destino no mapa da entrega com o GPS do aparelho
-    const markLocation = async () => {
-        setLocating(true)
-        try {
-            const position = await getCurrentPosition()
-            update(toGeoPoint(position))
-            setAccuracy(Math.round(position.coords.accuracy))
-        } catch (error) {
-            setErrors((prev) => ({
-                ...prev,
-                lat:
-                    error instanceof GeolocationPositionError
-                        ? geolocationErrorMessage(error)
-                        : 'Não foi possível descobrir sua localização agora.',
-            }))
-        } finally {
-            setLocating(false)
-        }
-    }
-
-    const clearLocation = () => {
-        update({ lat: null, lng: null })
-        setAccuracy(null)
+    const updateDraft = (changes: Partial<LocationDraft>) => {
+        setDraft((prev) => ({ ...prev, ...changes }))
+        // o aviso do campo some quando ele é corrigido
+        clearErrors(
+            Object.keys(changes).map((key) => (key === 'lng' ? 'lat' : key))
+        )
     }
 
     const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
         e.preventDefault()
-        const found = validate(form)
+        const found: FormErrors = validateLocation(draft)
+        if (!label.trim()) found.label = 'Dê um nome ao endereço.'
         setErrors(found)
-        if (Object.keys(found).length > 0) return
+        if (Object.keys(found).length > 0) {
+            toast.error(
+                found.lat && Object.keys(found).length === 1
+                    ? found.lat
+                    : 'Confira os campos marcados.'
+            )
+            return
+        }
 
         const input: AddressInput = {
-            label: form.label.trim(),
-            address: form.address.trim(),
-            city: form.city.trim(),
-            state: form.state,
-            zip: form.zip.replace(/\D/g, ''),
-            isDefault: form.isDefault || defaultLocked,
-            lat: form.lat,
-            lng: form.lng,
+            label: label.trim(),
+            address: composeAddress(draft),
+            city: draft.city.trim(),
+            state: draft.state,
+            zip: draft.zip.replace(/\D/g, ''),
+            isDefault: isDefault || defaultLocked,
+            lat: draft.lat,
+            lng: draft.lng,
         }
         setSaving(true)
         try {
@@ -143,7 +113,12 @@ const AddressForm = ({
             toast.success(address ? 'Endereço atualizado!' : 'Endereço salvo!')
             onSaved(change)
         } catch (error) {
-            const fieldErrors = fieldErrorsFrom(error, FIELDS)
+            const details =
+                error instanceof ApiError && error.code === 'VALIDATION_ERROR'
+                    ? (error.details ?? {})
+                    : {}
+            const fieldErrors: FormErrors = locationErrorsFromApi(details)
+            if (details.label) fieldErrors.label = details.label
             if (Object.keys(fieldErrors).length > 0) setErrors(fieldErrors)
             else toast.error(errorMessage(error))
         } finally {
@@ -163,6 +138,14 @@ const AddressForm = ({
                 onSubmit={handleSubmit}
                 className="space-y-4"
             >
+                {notice && (
+                    <p
+                        role="status"
+                        className="bg-app-cream text-app-green rounded-xl px-4 py-3 text-sm"
+                    >
+                        {notice}
+                    </p>
+                )}
                 <Field
                     label="Nome do endereço"
                     error={errors.label}
@@ -174,182 +157,39 @@ const AddressForm = ({
                             maxLength={40}
                             placeholder="Casa, Trabalho..."
                             className={inputClass(errors.label)}
-                            value={form.label}
-                            onChange={(e) => update({ label: e.target.value })}
+                            value={label}
+                            onChange={(e) => {
+                                setLabel(e.target.value)
+                                clearErrors(['label'])
+                            }}
                         />
                     )}
                 </Field>
-                <Field
-                    label="Rua, número e bairro"
-                    error={errors.address}
-                >
-                    {(props) => (
-                        <input
-                            {...props}
-                            type="text"
-                            maxLength={200}
-                            autoComplete="street-address"
-                            placeholder="Ex: Rua das Flores, 120, Centro"
-                            className={inputClass(errors.address)}
-                            value={form.address}
-                            onChange={(e) =>
-                                update({ address: e.target.value })
-                            }
-                        />
-                    )}
-                </Field>
-                <div className="grid grid-cols-2 gap-3">
-                    <Field
-                        label="Cidade"
-                        error={errors.city}
-                    >
-                        {(props) => (
-                            <input
-                                {...props}
-                                type="text"
-                                maxLength={100}
-                                autoComplete="address-level2"
-                                placeholder="Ex: Teófilo Otoni"
-                                className={inputClass(errors.city)}
-                                value={form.city}
-                                onChange={(e) =>
-                                    update({ city: e.target.value })
-                                }
-                            />
-                        )}
-                    </Field>
-                    <Field
-                        label="Estado"
-                        error={errors.state}
-                    >
-                        {(props) => (
-                            <select
-                                {...props}
-                                autoComplete="address-level1"
-                                className={inputClass(errors.state)}
-                                value={form.state}
-                                onChange={(e) =>
-                                    update({ state: e.target.value })
-                                }
-                            >
-                                <option value="">Escolha</option>
-                                {BRAZILIAN_STATES.map((state) => (
-                                    <option
-                                        key={state.uf}
-                                        value={state.uf}
-                                    >
-                                        {state.name}
-                                    </option>
-                                ))}
-                            </select>
-                        )}
-                    </Field>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                    <Field
-                        label="CEP"
-                        error={errors.zip}
-                    >
-                        {(props) => (
-                            <input
-                                {...props}
-                                type="text"
-                                inputMode="numeric"
-                                autoComplete="postal-code"
-                                placeholder="00000-000"
-                                className={inputClass(errors.zip)}
-                                value={form.zip}
-                                onChange={(e) =>
-                                    update({ zip: maskZip(e.target.value) })
-                                }
-                            />
-                        )}
-                    </Field>
-                    <div className="flex items-end pb-1">
-                        <label className="flex cursor-pointer items-center gap-2 has-[:disabled]:cursor-default">
-                            <input
-                                type="checkbox"
-                                checked={form.isDefault || defaultLocked}
-                                disabled={defaultLocked}
-                                onChange={(e) =>
-                                    update({ isDefault: e.target.checked })
-                                }
-                            />
-                            <span className="text-app-text text-sm">
-                                Endereço padrão
-                            </span>
-                        </label>
-                    </div>
-                </div>
+
+                <LocationFields
+                    value={draft}
+                    onChange={updateDraft}
+                    errors={errors}
+                />
+
+                <label className="flex cursor-pointer items-center gap-2 has-[:disabled]:cursor-default">
+                    <input
+                        type="checkbox"
+                        checked={isDefault || defaultLocked}
+                        disabled={defaultLocked}
+                        onChange={(e) => setIsDefault(e.target.checked)}
+                    />
+                    <span className="text-app-text text-sm">
+                        Endereço padrão
+                    </span>
+                </label>
                 {defaultLocked && (
-                    <p className="text-app-text-light text-xs">
+                    <p className="text-app-text-light -mt-2 text-xs">
                         {isFirst
                             ? 'O primeiro endereço é o padrão.'
                             : 'Para trocar o padrão, marque outro endereço como padrão.'}
                     </p>
                 )}
-
-                <div className="border-app-border rounded-xl border p-3">
-                    <p className="text-app-green text-sm font-medium">
-                        Localização no mapa{' '}
-                        <span className="text-app-text-light font-normal">
-                            (opcional)
-                        </span>
-                    </p>
-                    {hasLocation ? (
-                        <div className="mt-2 flex items-center justify-between gap-3">
-                            <p className="flex items-center gap-1.5 text-sm text-green-700">
-                                <MapPinCheckIcon
-                                    aria-hidden="true"
-                                    className="size-4 shrink-0"
-                                />
-                                {accuracy === null
-                                    ? 'Localização marcada'
-                                    : `Localização marcada (precisão de ±${accuracy} m)`}
-                            </p>
-                            <button
-                                type="button"
-                                onClick={clearLocation}
-                                className="text-app-text-light hover:text-app-error text-xs underline"
-                            >
-                                Remover
-                            </button>
-                        </div>
-                    ) : (
-                        <>
-                            <p className="text-app-text-light mt-0.5 text-xs">
-                                {GEOLOCATION_SUPPORTED
-                                    ? 'Se você está neste endereço agora, marque pelo GPS do aparelho para o mapa da entrega mostrar o destino.'
-                                    : 'Este navegador não informa a localização.'}
-                            </p>
-                            {GEOLOCATION_SUPPORTED && (
-                                <button
-                                    type="button"
-                                    onClick={markLocation}
-                                    disabled={locating}
-                                    className="border-app-border hover:bg-app-cream text-app-green mt-2 flex items-center gap-2 rounded-xl border bg-white px-3 py-2 text-sm font-medium transition-colors disabled:cursor-wait disabled:opacity-60"
-                                >
-                                    {locating ? (
-                                        <Loader2Icon className="size-4 animate-spin" />
-                                    ) : (
-                                        <CrosshairIcon className="size-4" />
-                                    )}
-                                    {locating
-                                        ? 'Localizando...'
-                                        : 'Usar minha localização atual'}
-                                </button>
-                            )}
-                        </>
-                    )}
-                    {errors.lat && (
-                        <p
-                            role="alert"
-                            className="text-app-error mt-2 text-xs"
-                        >
-                            {errors.lat}
-                        </p>
-                    )}
-                </div>
 
                 <button
                     type="submit"

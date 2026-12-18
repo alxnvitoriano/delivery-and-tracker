@@ -98,7 +98,16 @@ const stockOf = async (product: Product): Promise<number> => (await ctx.repos.pr
 async function createAddress(token: string, body: Record<string, unknown> = {}): Promise<string> {
     const res = await ctx.request('POST', '/api/addresses', {
         token,
-        body: { label: 'Casa', address: 'Rua das Flores, 120, Centro', city: 'Teófilo Otoni', state: 'MG', zip: '39800-000', ...body },
+        body: {
+            label: 'Casa',
+            address: 'Rua das Flores, 120, Centro',
+            city: 'Teófilo Otoni',
+            state: 'MG',
+            zip: '39800-000',
+            lat: -17.8575,
+            lng: -41.5053,
+            ...body,
+        },
     })
     return expectSuccess<{ address: { id: string } }>(res, 201).address.id
 }
@@ -255,8 +264,8 @@ describe('POST /api/orders', () => {
             city: 'Teófilo Otoni',
             state: 'MG',
             zip: '39800000',
-            lat: null,
-            lng: null,
+            lat: -17.8575,
+            lng: -41.5053,
         })
         assert.match(order.deliveryCode ?? '', /^\d{6}$/)
         assert.equal(order.customer.email, customer.record.email)

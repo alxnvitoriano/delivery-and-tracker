@@ -1,5 +1,11 @@
 import { useState } from 'react'
-import { ArrowRightIcon, CheckIcon, MapPinIcon, PlusIcon } from 'lucide-react'
+import {
+    ArrowRightIcon,
+    CheckIcon,
+    MapPinIcon,
+    MapPinOffIcon,
+    PlusIcon,
+} from 'lucide-react'
 import type { Address } from '../../types'
 import { errorMessage } from '../../services/api'
 import { MAX_ADDRESSES, type AddressChange } from '../../services/addresses'
@@ -30,12 +36,22 @@ const AddressStep = ({
     onContinue,
 }: AddressStepProps) => {
     const [showForm, setShowForm] = useState(false)
+    // endereço antigo, sem o ponto no mapa: confirmar antes de seguir
+    const [confirming, setConfirming] = useState<Address | null>(null)
     const list = addresses ?? []
     const canAdd = addresses !== undefined && list.length < MAX_ADDRESSES
 
     const handleSaved = (change: AddressChange) => {
         setShowForm(false)
+        setConfirming(null)
         onSaved(change)
+    }
+
+    const handleContinue = () => {
+        const selected = list.find((addr) => addr.id === selectedAddressId)
+        if (selected && (selected.lat === null || selected.lng === null))
+            setConfirming(selected)
+        else onContinue()
     }
 
     return (
@@ -132,6 +148,12 @@ const AddressStep = ({
                                                     Padrão
                                                 </span>
                                             )}
+                                            {addr.lat === null && (
+                                                <span className="flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-0.5 text-[10px] font-medium text-orange-700">
+                                                    <MapPinOffIcon className="size-3" />
+                                                    Falta o ponto no mapa
+                                                </span>
+                                            )}
                                         </div>
                                         <p className="text-app-text-light text-sm">
                                             {addr.address}, {addr.city} -{' '}
@@ -149,7 +171,7 @@ const AddressStep = ({
                 <div className="border-app-border mt-6 flex justify-end border-t pt-5">
                     <button
                         type="button"
-                        onClick={onContinue}
+                        onClick={handleContinue}
                         disabled={!selectedAddressId}
                         className="bg-app-orange hover:bg-app-orange-dark flex-center w-full gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                     >
@@ -164,6 +186,15 @@ const AddressStep = ({
                     isFirst={list.length === 0}
                     submitLabel="Salvar e continuar para pagamento"
                     onClose={() => setShowForm(false)}
+                    onSaved={handleSaved}
+                />
+            )}
+            {confirming && (
+                <AddressForm
+                    address={confirming}
+                    notice="Este endereço é de antes do mapa. Confira os dados e marque no mapa o ponto da entrega: é ele que leva o entregador até a sua porta."
+                    submitLabel="Confirmar e continuar para pagamento"
+                    onClose={() => setConfirming(null)}
                     onSaved={handleSaved}
                 />
             )}

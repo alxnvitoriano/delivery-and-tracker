@@ -7,6 +7,7 @@ import {
     PlusIcon,
     ShieldIcon,
     ShoppingBagIcon,
+    StoreIcon,
     TruckIcon,
 } from 'lucide-react'
 import Navbar from '../../components/Navbar'
@@ -19,6 +20,7 @@ const ADMIN_LINKS = [
     { to: '/admin/products', label: 'Produtos', icon: PackageSearchIcon },
     { to: '/admin/orders', label: 'Pedidos', icon: ShoppingBagIcon },
     { to: '/admin/delivery-partners', label: 'Entregadores', icon: TruckIcon },
+    { to: '/admin/store', label: 'Endereço da loja', icon: StoreIcon },
     { to: '/', label: 'Voltar à loja', icon: LogOutIcon },
 ]
 

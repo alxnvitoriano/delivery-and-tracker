@@ -17,6 +17,16 @@ export interface PricedCart {
     freeDeliveryAboveCents: number
 }
 
+// Rota até a casa do cliente (GET /api/orders/:id/route): sai da loja até o
+// entregador sair, e da posição dele depois disso
+export interface OrderRoute {
+    from: 'store' | 'partner'
+    distanceMeters: number
+    durationSeconds: number
+    // pontos [lat, lng] na ordem do caminho
+    path: [number, number][]
+}
+
 export interface OrderPage {
     items: OrderDetails[]
     total: number

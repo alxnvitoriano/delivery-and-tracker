@@ -15,6 +15,7 @@ import type {
 import type { UserWithProfile } from '../../src/types/auth.js'
 import { hashPassword } from '../../src/utils/password.js'
 import { REFRESH_COOKIE_NAME } from '../../src/utils/refreshCookie.js'
+import { FakeGeoProvider } from './fakeGeoProvider.js'
 import { FakePaymentGateway } from './fakePaymentGateway.js'
 import { createInMemoryRepositories, type InMemoryRepositories } from './inMemoryRepositories.js'
 
@@ -165,6 +166,7 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
         passwordResetMax: 1000,
         sessionMax: 1000,
         locationPerMinute: 1000,
+        geoSearchPerMinute: 1000,
         ...overrides.rateLimit,
     },
     orders: {
@@ -187,6 +189,14 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
     },
     // os testes usam o FakeMailService, não o Brevo
     mail: { brevo: null, waitForDelivery: false },
+    // nunca chamados: os testes usam o FakeGeoProvider
+    geo: {
+        cepUrl: 'http://127.0.0.1:9',
+        searchUrl: 'http://127.0.0.1:9',
+        routeUrl: 'http://127.0.0.1:9',
+        userAgent: 'MucuriFood-teste',
+        timeoutMs: 1000,
+    },
     clientDistDir: overrides.clientDistDir,
 })
 
@@ -220,7 +230,8 @@ export class TestContext {
         readonly mail: FakeMailService,
         readonly clock: TestClock,
         readonly config: AppConfig,
-        readonly gateway: FakePaymentGateway
+        readonly gateway: FakePaymentGateway,
+        readonly geo: FakeGeoProvider
     ) {}
 
     async request(method: string, path: string, options: RequestOptions = {}): Promise<ApiResponse> {
@@ -295,11 +306,19 @@ export async function startTestApp(overrides: TestOverrides = {}): Promise<TestC
     const mail = new FakeMailService()
     const clock = new TestClock(new Date('2026-12-12T12:00:00.000Z'))
     const gateway = new FakePaymentGateway()
+    const geo = new FakeGeoProvider()
 
-    const app = createApp({ config, repositories: repos, mailService: mail, clock: clock.now, paymentGateway: gateway })
+    const app = createApp({
+        config,
+        repositories: repos,
+        mailService: mail,
+        clock: clock.now,
+        paymentGateway: gateway,
+        geoProvider: geo,
+    })
     const server = app.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const { port } = server.address() as AddressInfo
 
-    return new TestContext(`http://127.0.0.1:${port}`, server, repos, mail, clock, config, gateway)
+    return new TestContext(`http://127.0.0.1:${port}`, server, repos, mail, clock, config, gateway, geo)
 }

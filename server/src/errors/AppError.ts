@@ -21,6 +21,7 @@ export const ErrorCode = {
     DELIVERY_CODE_LOCKED: 'DELIVERY_CODE_LOCKED',
     PAYMENT_REJECTED: 'PAYMENT_REJECTED',
     PAYMENT_UNAVAILABLE: 'PAYMENT_UNAVAILABLE',
+    GEO_UNAVAILABLE: 'GEO_UNAVAILABLE',
     WEBHOOK_SIGNATURE_INVALID: 'WEBHOOK_SIGNATURE_INVALID',
     PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
     RATE_LIMITED: 'RATE_LIMITED',
@@ -97,6 +98,9 @@ export const Errors = {
     paymentUnavailable: (
         message = 'Não foi possível falar com o Mercado Pago. Nenhum valor foi cobrado. Tente de novo em instantes.'
     ) => new AppError(503, ErrorCode.PAYMENT_UNAVAILABLE, message),
+    // busca de CEP, de endereço ou de rota: o serviço de mapas não respondeu
+    geoUnavailable: (message = 'O serviço de mapas não respondeu. Tente de novo em instantes.') =>
+        new AppError(503, ErrorCode.GEO_UNAVAILABLE, message),
     webhookSignatureInvalid: () =>
         new AppError(401, ErrorCode.WEBHOOK_SIGNATURE_INVALID, 'Assinatura do webhook inválida.'),
     payloadTooLarge: () => new AppError(413, ErrorCode.PAYLOAD_TOO_LARGE, 'Requisição muito grande.'),
