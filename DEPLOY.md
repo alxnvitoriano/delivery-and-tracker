@@ -182,6 +182,9 @@ Diferenças em relação ao Render, porque cada requisição roda numa função 
   pode demorar um pouco mais), porque a função pode ser congelada logo depois da resposta.
 - **Limite de tentativas de login:** fica na memória de cada instância, então é menos
   rígido quando o Vercel abre várias ao mesmo tempo.
-- **Região:** as funções rodam em Washington (`iad1`) por padrão; o banco fica em São Paulo.
+- **Região:** o `vercel.json` fixa as funções em São Paulo (`gru1`), perto do banco da
+  Neon. Sem essa linha, o Vercel escolhe a região sozinho (nos testes, rodou nos EUA e
+  cada chamada ao banco atravessava o continente). Ela vale mais que a região escolhida
+  no painel; o plano Hobby aceita uma região só.
 - **Render e Vercel juntos:** os dois publicam a partir da `main`. O webhook do Mercado
   Pago aponta para um só; desligue o deploy automático do que não for usado.
