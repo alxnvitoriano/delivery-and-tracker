@@ -15,6 +15,8 @@ const TO = { name: 'Ana Cliente', email: 'ana@teste.com' }
 const ORDER: OrderMail = {
     number: '#4000C3',
     url: 'http://localhost:5173/orders/abc',
+    store: { name: 'Burguer do Zé', phone: '(73) 99999-0000' },
+    customerName: 'Ana Cliente',
     items: [{ name: 'Banana Prata', unit: 'kg', quantity: 2, totalCents: 1380 }],
     subtotalCents: 1380,
     deliveryFeeCents: 499,
@@ -79,7 +81,7 @@ describe('BrevoMailService', () => {
         const body = JSON.parse(request?.body ?? '{}')
         assert.deepEqual(body.sender, { name: 'MucuriFood', email: 'loja@teste.com' })
         assert.deepEqual(body.to, [{ email: 'ana@teste.com', name: 'Ana Cliente' }])
-        assert.equal(body.subject, 'Pedido #4000C3 recebido')
+        assert.equal(body.subject, 'Pedido #4000C3 recebido em Burguer do Zé')
         assert.match(body.htmlContent, /^<!DOCTYPE html>/)
         assert.match(body.textContent, /Total: R\$\s?18,79/)
         assert.deepEqual(body.tags, ['pedido-received'])
@@ -111,6 +113,8 @@ describe('OrderNotifier', () => {
     // só os campos que o aviso usa
     const order = {
         id: 'pedido-0000-4000c3',
+        storeId: 'loja-1',
+        store: { name: 'Burguer do Zé', phone: '' },
         user: { name: 'Ana Cliente', email: 'ana@teste.com' },
         items: [{ name: 'Banana Prata', unit: 'kg', quantity: 2, priceCents: 690 }],
         subtotalCents: 1380,
@@ -173,6 +177,27 @@ describe('OrderNotifier', () => {
 })
 
 describe('modelos de e-mail', () => {
+    it('pedido novo: para a loja, com o cliente, os itens, o pagamento e o link do painel', () => {
+        const mail = renderOrderUpdate({
+            kind: 'new_order',
+            to: { name: 'Zé Lojista', email: 'ze@teste.com' },
+            order: { ...ORDER, url: 'http://localhost:5173/painel/orders' },
+        })
+        assert.equal(mail.subject, 'Pedido novo #4000C3 em Burguer do Zé')
+        assert.match(mail.text, /^Olá, Zé!\n\nAna fez um pedido de R\$ 18,79 em Burguer do Zé\. Confirme no painel/)
+        assert.match(mail.text, /Pagamento: Dinheiro na entrega, troco para R\$ 50,00/)
+        assert.match(mail.text, /Abra os pedidos: http:\/\/localhost:5173\/painel\/orders/)
+        assert.match(mail.html, /Abrir os pedidos/)
+    })
+
+    it('pedido recebido: o cliente vê a loja e o telefone dela', () => {
+        const mail = renderOrderUpdate(orderMail('received'))
+        assert.match(mail.text, /Burguer do Zé já recebeu o seu pedido/)
+        assert.match(mail.text, /Loja: Burguer do Zé, telefone \(73\) 99999-0000/)
+        const noPhone = renderOrderUpdate(orderMail('received', { store: { name: 'Burguer do Zé', phone: '' } }))
+        assert.match(noPhone.text, /Loja: Burguer do Zé\n/)
+    })
+
     it('escapa o que vem do cliente e da loja', () => {
         const html = renderOrderUpdate(
             orderMail('cancelled', {
@@ -215,7 +240,7 @@ describe('modelos de e-mail', () => {
         const refunded = renderOrderUpdate(
             orderMail('cancelled', { cancelledBy: 'store', cancelReason: 'Sem estoque', paymentMethod: PaymentMethod.PIX, refund: 'done' })
         )
-        assert.match(refunded.text, /A loja cancelou o seu pedido\.\nMotivo: Sem estoque/)
+        assert.match(refunded.text, /Burguer do Zé cancelou o seu pedido\.\nMotivo: Sem estoque/)
         assert.match(refunded.text, /Devolvemos R\$\s?18,79 para a conta que pagou o Pix/)
 
         const pending = renderOrderUpdate(

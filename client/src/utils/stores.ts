@@ -31,3 +31,17 @@ export const deliveryText = ({
 // null quando a loja não tem pedido mínimo
 export const minOrderText = ({ minOrder }: DeliveryInfo) =>
     minOrder > 0 ? `Pedido mínimo ${formatPrice(minOrder)}` : null
+
+// Telefone da loja em link: "tel:" para ligar e "wa.me" para o WhatsApp. O
+// WhatsApp pede o número com o código do país; DDD + número (10 ou 11 dígitos)
+// ganha o 55 do Brasil. null quando não dá para montar o link.
+export const phoneLinks = (phone: string) => {
+    const digits = phone.replace(/\D/g, '')
+    if (digits.length < 10) return null
+    const international =
+        digits.length <= 11 ? `55${digits}` : digits.replace(/^0+/, '')
+    return {
+        call: `tel:+${international}`,
+        whatsapp: `https://wa.me/${international}`,
+    }
+}

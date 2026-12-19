@@ -8,6 +8,7 @@ import {
     MapPinIcon,
     PackageCheckIcon,
     PhoneIcon,
+    StoreIcon,
     TruckIcon,
     Undo2Icon,
 } from 'lucide-react'
@@ -94,6 +95,30 @@ export default function DeliveryOrderCard({
             </div>
 
             <div className="space-y-4 px-5 py-4">
+                {/* Loja: onde o entregador retira */}
+                <div className="flex items-start gap-2 text-sm text-zinc-600">
+                    <StoreIcon className="text-app-green mt-0.5 size-4 shrink-0" />
+                    <p>
+                        <span className="font-medium text-zinc-900">
+                            Retirar em {order.store.name}
+                        </span>
+                        <br />
+                        {order.store.pickupAddress ??
+                            'A loja ainda não cadastrou o endereço'}
+                        {order.store.phone && (
+                            <>
+                                {' · '}
+                                <a
+                                    href={`tel:${order.store.phone}`}
+                                    className="hover:text-app-green"
+                                >
+                                    {order.store.phone}
+                                </a>
+                            </>
+                        )}
+                    </p>
+                </div>
+
                 {/* Cliente */}
                 <div className="flex items-center gap-2 text-sm">
                     <div className="flex-center bg-app-cream size-8 shrink-0 rounded-full">

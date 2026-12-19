@@ -13,7 +13,15 @@ export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrde
     const isOwner = order.userId === viewer.id
     return {
         id: order.id,
-        store: { id: order.store.id, slug: order.store.slug, name: order.store.name },
+        store: {
+            id: order.store.id,
+            slug: order.store.slug,
+            name: order.store.name,
+            phone: order.store.phone,
+            pickupAddress: order.store.address
+                ? `${order.store.address} - ${order.store.city}/${order.store.state}`
+                : null,
+        },
         status: order.status,
         paymentMethod: order.paymentMethod,
         changeFor: order.changeForCents === null ? null : toReais(order.changeForCents),

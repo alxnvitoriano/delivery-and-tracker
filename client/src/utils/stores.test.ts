@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deliveryText, minOrderText } from './stores'
+import { deliveryText, minOrderText, phoneLinks } from './stores'
 
 describe('textos de entrega da loja', () => {
     it('mostra a taxa e quando fica grátis', () => {
@@ -37,5 +37,25 @@ describe('textos de entrega da loja', () => {
                 minOrder: 0,
             })
         ).toBeNull()
+    })
+})
+
+describe('links do telefone da loja', () => {
+    it('celular com DDD ganha o código do Brasil', () => {
+        expect(phoneLinks('(73) 99999-0000')).toEqual({
+            call: 'tel:+5573999990000',
+            whatsapp: 'https://wa.me/5573999990000',
+        })
+    })
+
+    it('número já com o código do país fica como está', () => {
+        expect(phoneLinks('+55 73 3333-0000')?.whatsapp).toBe(
+            'https://wa.me/557333330000'
+        )
+    })
+
+    it('sem telefone ou incompleto, nenhum link', () => {
+        expect(phoneLinks('')).toBeNull()
+        expect(phoneLinks('9999-0000')).toBeNull()
     })
 })

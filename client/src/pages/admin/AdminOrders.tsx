@@ -24,6 +24,7 @@ import Pagination from '../../components/Pagination'
 import ReasonModal from '../../components/ReasonModal'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { usePanelStore } from '../../context/usePanelStore'
+import { notifyOrdersChanged } from '../../hooks/useNewOrderAlert'
 import { errorMessage } from '../../services/api'
 import { cancelOrder, confirmOrder, listOrders } from '../../services/orders'
 import {
@@ -145,13 +146,16 @@ export default function AdminOrders() {
         return () => clearInterval(timer)
     }, [])
 
-    const replaceOrder = (updated: Order) =>
+    const replaceOrder = (updated: Order) => {
+        // o contador do menu "Pedidos" confere de novo na hora
+        notifyOrdersChanged()
         mutate((prev) => ({
             ...prev,
             items: prev.items.map((order) =>
                 order.id === updated.id ? updated : order
             ),
         }))
+    }
 
     const setFilter = (next?: OrderStatus) =>
         setSearchParams(next ? { status: next } : {})

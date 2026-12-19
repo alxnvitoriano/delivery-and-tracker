@@ -162,9 +162,10 @@ export function createApp({
         })
     )
 
-    // e-mails ao cliente nos momentos principais do pedido
+    // e-mails ao cliente nos momentos principais do pedido, e o de pedido novo à loja
     const orderNotifier = new OrderNotifier({
         mail: mailService,
+        users: repositories.users,
         appUrl: config.appUrl,
         waitForDelivery: config.mail.waitForDelivery,
     })

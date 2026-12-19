@@ -335,6 +335,17 @@ export interface OrderEvent {
     createdAt: string
 }
 
+// a loja no pedido
+export interface OrderStore {
+    id: string
+    slug: string
+    name: string
+    // '' quando a loja não informou
+    phone: string
+    // null enquanto a loja não cadastrou o endereço
+    pickupAddress: string | null
+}
+
 export interface Order {
     id: string
     status: OrderStatus
@@ -355,7 +366,8 @@ export interface Order {
         'id' | 'isDefault' | 'createdAt' | 'updatedAt'
     >
     // a loja que vende e entrega
-    store: { id: string; slug: string; name: string }
+    // a loja que vende: o contato do cliente e onde o entregador retira
+    store: OrderStore
     // o e-mail só vem para o próprio cliente e para a plataforma (ADMIN)
     customer: { id: string; name: string; phone: string; email: string | null }
     // id é o do usuário entregador

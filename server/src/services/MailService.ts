@@ -13,7 +13,9 @@ export interface PasswordResetMail {
 }
 
 // os momentos do pedido que viram e-mail para o cliente
-export type OrderMailKind = 'received' | 'out_for_delivery' | 'cancelled'
+// new_order vai para quem cuida da loja (lojistas; sem lojista, os ADMINs); os
+// outros, para o cliente
+export type OrderMailKind = 'received' | 'out_for_delivery' | 'cancelled' | 'new_order'
 
 export interface OrderMailItem {
     name: string
@@ -25,7 +27,11 @@ export interface OrderMailItem {
 // Retrato do pedido para o e-mail: só o que o texto usa, já sem tipos do Prisma
 export interface OrderMail {
     number: string
+    // acompanhar o pedido (cliente) ou a lista de pedidos do painel (loja)
     url: string
+    // a loja que vende: o cliente fala com ela pelo telefone
+    store: { name: string; phone: string }
+    customerName: string
     items: OrderMailItem[]
     subtotalCents: number
     deliveryFeeCents: number

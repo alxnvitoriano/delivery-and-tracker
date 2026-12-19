@@ -68,6 +68,8 @@ export function renderOrderUpdate(mail: OrderUpdateMail): RenderedMail {
             return renderOutForDelivery(mail)
         case 'cancelled':
             return renderCancelled(mail)
+        case 'new_order':
+            return renderNewOrder(mail)
     }
 }
 
@@ -174,10 +176,11 @@ export function renderStoreUpdate(mail: StoreUpdateMail): RenderedMail {
 }
 
 function renderReceived({ to, order }: OrderUpdateMail): RenderedMail {
-    const subject = `Pedido ${order.number} recebido`
+    const store = order.store.name
+    const subject = `Pedido ${order.number} recebido em ${store}`
     const intro = isPaidOnline(order.paymentMethod)
-        ? `Seu pagamento com ${PAYMENT_LABELS[order.paymentMethod].toLowerCase()} foi aprovado e a loja já recebeu o pedido.`
-        : 'A loja já recebeu o seu pedido e vai prepará-lo em breve.'
+        ? `Seu pagamento com ${PAYMENT_LABELS[order.paymentMethod].toLowerCase()} foi aprovado e ${store} já recebeu o pedido.`
+        : `${store} já recebeu o seu pedido e vai prepará-lo em breve.`
     const text = [
         `Olá, ${firstName(to.name)}!`,
         '',
@@ -186,6 +189,7 @@ function renderReceived({ to, order }: OrderUpdateMail): RenderedMail {
         ...itemsText(order),
         `Pagamento: ${paymentText(order)}`,
         `Entrega em: ${order.address}`,
+        `Loja: ${storeContact(order)}`,
         '',
         `Acompanhe o pedido: ${order.url}`,
     ].join('\n')
@@ -196,6 +200,7 @@ function renderReceived({ to, order }: OrderUpdateMail): RenderedMail {
         details([
             ['Pagamento', paymentText(order)],
             ['Entrega em', order.address],
+            ['Loja', storeContact(order)],
         ]),
         button('Acompanhar pedido', order.url),
     ].join('')
@@ -229,7 +234,9 @@ function renderOutForDelivery({ to, order }: OrderUpdateMail): RenderedMail {
 function renderCancelled({ to, order }: OrderUpdateMail): RenderedMail {
     const subject = `Pedido ${order.number} cancelado`
     const intro =
-        order.cancelledBy === 'store' ? 'A loja cancelou o seu pedido.' : 'Seu pedido foi cancelado, como você pediu.'
+        order.cancelledBy === 'store'
+            ? `${order.store.name} cancelou o seu pedido.`
+            : `Seu pedido em ${order.store.name} foi cancelado, como você pediu.`
     const reason = order.cancelledBy === 'store' && order.cancelReason ? `Motivo: ${order.cancelReason}` : null
     const refund = refundText(order)
     const text = [
@@ -249,6 +256,41 @@ function renderCancelled({ to, order }: OrderUpdateMail): RenderedMail {
         refund ? notice(escapeHtml(refund)) : '',
         itemsTable(order),
         button('Ver pedido', order.url),
+    ].join('')
+    return { subject, text, html: layout(subject, body, order.number) }
+}
+
+// "Burguer do Zé, telefone (73) 99999-0000"; sem telefone, só o nome
+function storeContact(order: OrderMail): string {
+    return order.store.phone ? `${order.store.name}, telefone ${order.store.phone}` : order.store.name
+}
+
+// Para quem cuida da loja: chegou um pedido para confirmar no painel
+function renderNewOrder({ to, order }: OrderUpdateMail): RenderedMail {
+    const store = order.store.name
+    const subject = `Pedido novo ${order.number} em ${store}`
+    const customer = firstName(order.customerName)
+    const lead = `${customer} fez um pedido de ${money(order.totalCents)} em ${store}. Confirme no painel para começar a preparar.`
+    const text = [
+        `Olá, ${firstName(to.name)}!`,
+        '',
+        lead,
+        '',
+        ...itemsText(order),
+        `Pagamento: ${paymentText(order)}`,
+        `Entrega em: ${order.address}`,
+        '',
+        `Abra os pedidos: ${order.url}`,
+    ].join('\n')
+    const body = [
+        heading('Pedido novo!'),
+        paragraph(`Olá, ${escapeHtml(firstName(to.name))}! ${escapeHtml(lead)}`),
+        itemsTable(order),
+        details([
+            ['Pagamento', paymentText(order)],
+            ['Entrega em', order.address],
+        ]),
+        button('Abrir os pedidos', order.url),
     ].join('')
     return { subject, text, html: layout(subject, body, order.number) }
 }
