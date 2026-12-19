@@ -23,9 +23,10 @@ export default function AssignPartnerModal({
     onClose,
     onAssigned,
 }: Props) {
+    // só os entregadores da loja do pedido
     const { data, error, reload } = useRemoteData(
-        'assign-partners',
-        listDeliveryPartners
+        `assign-partners:${order.store.id}`,
+        (signal) => listDeliveryPartners(order.store.id, signal)
     )
     const [selectedId, setSelectedId] = useState('')
     const [saving, setSaving] = useState(false)

@@ -205,7 +205,7 @@ export interface SeedOptions {
     password?: string
     isActive?: boolean
     vehicleType?: string
-    // entregador: a loja para a qual entrega (padrão: a loja principal)
+    // entregador ou lojista: a loja em que trabalha (padrão: a loja principal)
     storeId?: string
 }
 
@@ -279,6 +279,7 @@ export class TestContext {
                 role === UserRole.ENTREGADOR
                     ? { vehicleType: options.vehicleType ?? 'bike', storeId: options.storeId ?? PRIMARY_STORE_ID }
                     : undefined,
+            storeManager: role === UserRole.LOJISTA ? { storeId: options.storeId ?? PRIMARY_STORE_ID } : undefined,
         })
         return options.isActive === false ? this.repos.users.setActive(user.id, false) : user
     }

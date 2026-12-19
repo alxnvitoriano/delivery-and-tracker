@@ -14,6 +14,7 @@ const user = (overrides: Partial<User> = {}): User => ({
     createdAt: '',
     updatedAt: '',
     deliveryPartner: null,
+    storeManager: null,
     ...overrides,
 })
 

@@ -16,3 +16,22 @@ export const createStoreRouter = ({ controller, authenticate }: StoreRouterDeps)
     router.put('/', authenticate, authorize(UserRole.ADMIN), controller.save)
     return router
 }
+
+// Montado em /api/stores: o painel das lojas. Todas as rotas exigem login. O
+// ADMIN lista e cria lojas; ler e editar uma loja é do ADMIN ou dos lojistas
+// dela (conferido no StoreService).
+export const createStoresRouter = ({ controller, authenticate }: StoreRouterDeps): Router => {
+    const router = Router()
+    router.use(authenticate)
+
+    const adminOnly = authorize(UserRole.ADMIN)
+    const storeStaff = authorize(UserRole.ADMIN, UserRole.LOJISTA)
+
+    router.get('/', adminOnly, controller.list)
+    router.post('/', adminOnly, controller.create)
+    router.get('/:id', storeStaff, controller.getById)
+    router.patch('/:id', storeStaff, controller.update)
+    router.put('/:id/location', storeStaff, controller.updateLocation)
+
+    return router
+}

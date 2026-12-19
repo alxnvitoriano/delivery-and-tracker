@@ -88,6 +88,7 @@ export const getPaymentStatusLabel = (status: PaymentStatus) =>
 const ACTOR_LABELS: Record<UserRole, string> = {
     CLIENTE: 'Cliente',
     ADMIN: 'Loja',
+    LOJISTA: 'Loja',
     ENTREGADOR: 'Entregador',
 }
 

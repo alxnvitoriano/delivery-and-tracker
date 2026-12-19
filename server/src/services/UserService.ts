@@ -7,13 +7,18 @@ import type { CreateUserData, UserRepository } from '../repositories/UserReposit
 import type { AuthUser, UserWithProfile } from '../types/auth.js'
 import type { Clock } from '../utils/clock.js'
 import { hashPassword } from '../utils/password.js'
+import { managesStore, panelStoreScope } from '../utils/storeAccess.js'
 import type { NewAccountInput } from '../validators/auth.validator.js'
 import type {
     DeliveryPartnerUpdateInput,
     ListUsersQuery,
     NewDeliveryPartnerInput,
+    NewStoreManagerInput,
     ProfileInput,
 } from '../validators/user.validator.js'
+
+const USER_NOT_FOUND_MESSAGE = 'Usuário não encontrado.'
+const PARTNER_NOT_FOUND_MESSAGE = 'Entregador não encontrado.'
 
 export interface UserServiceDeps {
     users: UserRepository
@@ -31,7 +36,8 @@ export interface UserPage {
 }
 
 // Regras de gerenciamento de usuários. O papel de cada conta é decidido aqui,
-// pelo método chamado, e nunca lido da entrada do cliente.
+// pelo método chamado, e nunca lido da entrada do cliente. O ADMIN cuida de
+// todas as contas; o LOJISTA, só dos entregadores da loja dele.
 export class UserService {
     constructor(private readonly deps: UserServiceDeps) {}
 
@@ -40,13 +46,26 @@ export class UserService {
         return this.createAccount(input, UserRole.CLIENTE)
     }
 
-    // só ADMIN (rota protegida). Sem loja informada, entrega para a loja
-    // principal (transição até o painel do lojista).
-    async createDeliveryPartner({ storeId, ...input }: NewDeliveryPartnerInput): Promise<UserWithProfile> {
+    // LOJISTA: sempre na loja dele. ADMIN: na loja informada ou, sem ela, na
+    // loja principal.
+    async createDeliveryPartner(
+        { storeId, ...input }: NewDeliveryPartnerInput,
+        viewer: AuthUser
+    ): Promise<UserWithProfile> {
         const { stores } = this.deps
-        const store = storeId ? await stores.findById(storeId) : await stores.findPrimary()
+        const scoped = panelStoreScope(viewer, storeId)
+        const store = scoped ? await stores.findById(scoped) : await stores.findPrimary()
         if (!store) throw Errors.validation({ storeId: 'Loja não encontrada.' })
-        return this.createAccount(input, UserRole.ENTREGADOR, { vehicleType: input.vehicleType, storeId: store.id })
+        return this.createAccount(input, UserRole.ENTREGADOR, {
+            deliveryPartner: { vehicleType: input.vehicleType, storeId: store.id },
+        })
+    }
+
+    // só ADMIN (rota protegida): login de dono ou atendente de uma loja
+    async createStoreManager({ storeId, ...input }: NewStoreManagerInput): Promise<UserWithProfile> {
+        const store = await this.deps.stores.findById(storeId)
+        if (!store) throw Errors.validation({ storeId: 'Loja não encontrada.' })
+        return this.createAccount(input, UserRole.LOJISTA, { storeManager: { storeId: store.id } })
     }
 
     // só ADMIN (rota protegida) ou o script npm run create-admin
@@ -56,12 +75,24 @@ export class UserService {
 
     async getById(id: string): Promise<UserWithProfile> {
         const user = await this.deps.users.findById(id)
-        if (!user) throw Errors.notFound('Usuário não encontrado.')
+        if (!user) throw Errors.notFound(USER_NOT_FOUND_MESSAGE)
         return user
     }
 
-    async list({ role, isActive, page, limit }: ListUsersQuery): Promise<UserPage> {
-        const { items, total } = await this.deps.users.list({ role, isActive, skip: (page - 1) * limit, take: limit })
+    // ADMIN: qualquer conta (de uma loja, com storeId). LOJISTA: só os
+    // entregadores da loja dele.
+    async list({ role, isActive, storeId, page, limit }: ListUsersQuery, viewer: AuthUser): Promise<UserPage> {
+        let filter = { role, storeId }
+        if (viewer.role === UserRole.LOJISTA) {
+            if (role !== undefined && role !== UserRole.ENTREGADOR) throw Errors.forbidden()
+            filter = { role: UserRole.ENTREGADOR, storeId: panelStoreScope(viewer, storeId) }
+        }
+        const { items, total } = await this.deps.users.list({
+            ...filter,
+            isActive,
+            skip: (page - 1) * limit,
+            take: limit,
+        })
         return { items, total, page, limit }
     }
 
@@ -76,17 +107,29 @@ export class UserService {
         return this.deps.users.setAvailability(userId, isAvailable)
     }
 
-    async updateDeliveryPartner(id: string, input: DeliveryPartnerUpdateInput): Promise<UserWithProfile> {
+    // entregador de outra loja responde como inexistente
+    async updateDeliveryPartner(
+        id: string,
+        input: DeliveryPartnerUpdateInput,
+        viewer: AuthUser
+    ): Promise<UserWithProfile> {
         const user = await this.deps.users.findById(id)
-        if (!user || user.role !== UserRole.ENTREGADOR) throw Errors.notFound('Entregador não encontrado.')
+        const profile = user?.role === UserRole.ENTREGADOR ? user.deliveryPartner : null
+        if (!profile || !managesStore(viewer, profile.storeId)) throw Errors.notFound(PARTNER_NOT_FOUND_MESSAGE)
         return this.deps.users.updateDeliveryPartner(id, input)
     }
 
+    // ADMIN: qualquer conta, menos a própria. LOJISTA: só os entregadores da loja
+    // dele; as outras contas respondem como inexistentes.
     async setActive(actor: AuthUser, targetId: string, isActive: boolean): Promise<UserWithProfile> {
         if (actor.id === targetId && !isActive) {
             throw Errors.invalidOperation('Você não pode desativar a própria conta.')
         }
-        await this.getById(targetId)
+        const target = await this.getById(targetId)
+        if (actor.role !== UserRole.ADMIN) {
+            const profile = target.role === UserRole.ENTREGADOR ? target.deliveryPartner : null
+            if (!profile || !managesStore(actor, profile.storeId)) throw Errors.notFound(USER_NOT_FOUND_MESSAGE)
+        }
 
         const updated = await this.deps.users.setActive(targetId, isActive)
         if (!isActive) {
@@ -100,7 +143,7 @@ export class UserService {
     private async createAccount(
         input: NewAccountInput,
         role: UserRole,
-        deliveryPartner?: CreateUserData['deliveryPartner']
+        profile: Pick<CreateUserData, 'deliveryPartner' | 'storeManager'> = {}
     ): Promise<UserWithProfile> {
         const { users, auth } = this.deps
         if (await users.findByEmail(input.email)) throw Errors.emailAlreadyRegistered()
@@ -113,7 +156,7 @@ export class UserService {
                 passwordHash,
                 role,
                 phone: input.phone,
-                deliveryPartner,
+                ...profile,
             })
         } catch (error) {
             if (error instanceof DuplicateEmailError) throw Errors.emailAlreadyRegistered()

@@ -1,7 +1,8 @@
-import { Suspense } from 'react'
+import { Fragment, Suspense } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
     BarChart3Icon,
+    BuildingIcon,
     LogOutIcon,
     PackageSearchIcon,
     PlusIcon,
@@ -13,15 +14,19 @@ import {
 import Navbar from '../../components/Navbar'
 import CartSidebar from '../../components/CartSidebar'
 import Loading from '../../components/Loading'
+import { PanelStoreProvider } from '../../context/PanelStoreContext'
+import { usePanelStore } from '../../context/usePanelStore'
+import { STORE_STATUS_LABELS } from '../../utils/stores'
 
-const ADMIN_LINKS = [
-    { to: '/admin', label: 'Dashboard', icon: BarChart3Icon },
-    { to: '/admin/products/new', label: 'Novo produto', icon: PlusIcon },
-    { to: '/admin/products', label: 'Produtos', icon: PackageSearchIcon },
-    { to: '/admin/orders', label: 'Pedidos', icon: ShoppingBagIcon },
-    { to: '/admin/delivery-partners', label: 'Entregadores', icon: TruckIcon },
-    { to: '/admin/store', label: 'Endereço da loja', icon: StoreIcon },
-    { to: '/', label: 'Voltar à loja', icon: LogOutIcon },
+// Painel das lojas: o mesmo para o LOJISTA (/painel, só a loja dele) e para o
+// ADMIN da plataforma (/admin, com a escolha da loja e a lista de lojas).
+const PANEL_LINKS = [
+    { to: '', label: 'Dashboard', icon: BarChart3Icon },
+    { to: '/products/new', label: 'Novo produto', icon: PlusIcon },
+    { to: '/products', label: 'Produtos', icon: PackageSearchIcon },
+    { to: '/orders', label: 'Pedidos', icon: ShoppingBagIcon },
+    { to: '/delivery-partners', label: 'Entregadores', icon: TruckIcon },
+    { to: '/store', label: 'Minha loja', icon: StoreIcon },
 ]
 
 const linkClass = (isActive: boolean) =>
@@ -32,11 +37,28 @@ const linkClass = (isActive: boolean) =>
     }`
 
 export default function AdminLayout() {
+    return (
+        <PanelStoreProvider>
+            <PanelShell />
+        </PanelStoreProvider>
+    )
+}
+
+function PanelShell() {
     const { pathname } = useLocation()
+    const { base, isPlatformAdmin, storeId } = usePanelStore()
     // "Produtos" também fica ativo na edição de um produto, mas não em "Novo produto"
     const isProductsSection =
-        pathname.startsWith('/admin/products') &&
-        pathname !== '/admin/products/new'
+        pathname.startsWith(`${base}/products`) &&
+        pathname !== `${base}/products/new`
+
+    const links = [
+        ...PANEL_LINKS.map((link) => ({ ...link, to: `${base}${link.to}` })),
+        ...(isPlatformAdmin
+            ? [{ to: '/admin/stores', label: 'Lojas', icon: BuildingIcon }]
+            : []),
+        { to: '/', label: 'Voltar à vitrine', icon: LogOutIcon },
+    ]
 
     return (
         <div className="bg-app-cream min-h-screen">
@@ -48,22 +70,23 @@ export default function AdminLayout() {
                 {/* SIDEBAR: abas roláveis no celular, menu fixo no desktop */}
                 <aside className="shrink-0 lg:w-64">
                     <div className="border-app-border rounded-2xl border bg-white p-3 lg:sticky lg:top-24 lg:p-4">
-                        <h2 className="border-app-border text-app-green mb-3 flex items-center gap-2 border-b px-2 pb-3 text-lg font-semibold lg:mb-4 lg:pb-4">
+                        <h2 className="text-app-green flex items-center gap-2 px-2 text-lg font-semibold">
                             <ShieldIcon className="size-5 text-green-900" />{' '}
-                            Painel Admin
+                            {isPlatformAdmin ? 'Painel Admin' : 'Painel da loja'}
                         </h2>
+                        <StoreHeader />
                         <nav
                             aria-label="Seções do painel"
                             className="no-scrollbar flex gap-1.5 overflow-x-auto lg:flex-col"
                         >
-                            {ADMIN_LINKS.map((link) => (
+                            {links.map((link) => (
                                 <NavLink
                                     key={link.to}
                                     to={link.to}
                                     end
                                     className={({ isActive }) =>
                                         linkClass(
-                                            link.to === '/admin/products'
+                                            link.to === `${base}/products`
                                                 ? isProductsSection
                                                 : isActive
                                         )
@@ -78,13 +101,64 @@ export default function AdminLayout() {
                 </aside>
 
                 <main className="animate-fade-in min-w-0 flex-1">
+                    {/* trocar de loja recria a página: nada da loja anterior fica na tela */}
                     <Suspense fallback={<Loading />}>
-                        <Outlet />
+                        <Fragment key={storeId}>
+                            <Outlet />
+                        </Fragment>
                     </Suspense>
                 </main>
             </div>
 
             <CartSidebar />
+        </div>
+    )
+}
+
+// A loja aberta: o ADMIN escolhe; o lojista só vê o nome da dele.
+function StoreHeader() {
+    const { isPlatformAdmin, storeId, store, stores, selectStore } = usePanelStore()
+
+    return (
+        <div className="border-app-border mt-3 mb-3 border-b px-2 pb-3 lg:mb-4 lg:pb-4">
+            {isPlatformAdmin ? (
+                <label className="block">
+                    <span className="text-app-text-light text-xs font-medium">
+                        Loja
+                    </span>
+                    <select
+                        value={storeId}
+                        onChange={(event) => selectStore(event.target.value)}
+                        className="border-app-border mt-1 w-full rounded-lg border bg-white px-2.5 py-2 text-sm text-zinc-900"
+                    >
+                        {stores.map((item) => (
+                            <option key={item.id} value={item.id}>
+                                {item.name}
+                                {item.status === 'ACTIVE'
+                                    ? ''
+                                    : ` (${STORE_STATUS_LABELS[item.status]})`}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            ) : (
+                <p className="truncate text-sm font-medium text-zinc-900">
+                    {store?.name ?? '…'}
+                </p>
+            )}
+            {store && (
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs">
+                    <span
+                        aria-hidden
+                        className={`size-2 rounded-full ${store.isOpen ? 'bg-green-500' : 'bg-zinc-400'}`}
+                    />
+                    <span className="text-app-text-light">
+                        {store.isOpen ? 'Aberta' : 'Fechada'}
+                        {store.status !== 'ACTIVE' &&
+                            ` · ${STORE_STATUS_LABELS[store.status]}`}
+                    </span>
+                </p>
+            )}
         </div>
     )
 }

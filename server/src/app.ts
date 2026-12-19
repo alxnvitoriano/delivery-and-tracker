@@ -21,7 +21,7 @@ import { createGeoRouter } from './routes/geo.routes.js'
 import { createOrderRouter } from './routes/order.routes.js'
 import { createPaymentRouter } from './routes/payment.routes.js'
 import { createProductRouter } from './routes/product.routes.js'
-import { createStoreRouter } from './routes/store.routes.js'
+import { createStoreRouter, createStoresRouter } from './routes/store.routes.js'
 import { createUserRouter } from './routes/user.routes.js'
 import { AddressService } from './services/AddressService.js'
 import { AuthService } from './services/AuthService.js'
@@ -32,6 +32,7 @@ import { MercadoPagoGateway } from './services/MercadoPagoGateway.js'
 import { OrderService } from './services/OrderService.js'
 import { PaymentService } from './services/PaymentService.js'
 import { ProductService } from './services/ProductService.js'
+import { StoreService } from './services/StoreService.js'
 import { TokenService } from './services/TokenService.js'
 import { OrderNotifier } from './services/OrderNotifier.js'
 import { UserService } from './services/UserService.js'
@@ -137,7 +138,9 @@ export function createApp({
         store: repositories.store,
         clock,
     })
-    app.use('/api/store', createStoreRouter({ controller: new StoreController(repositories.store), authenticate }))
+    const storeController = new StoreController(new StoreService(repositories.store))
+    app.use('/api/store', createStoreRouter({ controller: storeController, authenticate }))
+    app.use('/api/stores', createStoresRouter({ controller: storeController, authenticate }))
     app.use(
         '/api/geo',
         createGeoRouter({

@@ -18,14 +18,19 @@ export const createUserRouter = ({ controller, authenticate }: UserRouterDeps): 
     router.patch('/me', controller.updateMe)
     router.patch('/me/availability', authorize(UserRole.ENTREGADOR), controller.updateMyAvailability)
 
-    // administração
+    // painel da loja: o LOJISTA só alcança os entregadores da loja dele
+    // (conferido no UserService); o ADMIN, todas as contas
+    const storeStaff = authorize(UserRole.ADMIN, UserRole.LOJISTA)
+    router.get('/', storeStaff, controller.list)
+    router.post('/delivery-partners', storeStaff, controller.createDeliveryPartner)
+    router.patch('/delivery-partners/:id', storeStaff, controller.updateDeliveryPartner)
+    router.patch('/:id/status', storeStaff, controller.setStatus)
+
+    // plataforma
     const adminOnly = authorize(UserRole.ADMIN)
-    router.get('/', adminOnly, controller.list)
-    router.post('/delivery-partners', adminOnly, controller.createDeliveryPartner)
-    router.patch('/delivery-partners/:id', adminOnly, controller.updateDeliveryPartner)
     router.post('/admins', adminOnly, controller.createAdmin)
+    router.post('/store-managers', adminOnly, controller.createStoreManager)
     router.get('/:id', adminOnly, controller.getById)
-    router.patch('/:id/status', adminOnly, controller.setStatus)
 
     return router
 }

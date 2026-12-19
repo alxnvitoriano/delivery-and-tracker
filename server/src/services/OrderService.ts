@@ -21,6 +21,7 @@ import type { OrderPage, OrderRoute, PricedCart, PricedLine } from '../types/ord
 import type { Clock } from '../utils/clock.js'
 import { deliveryCodeMatches, generateDeliveryCode } from '../utils/deliveryCode.js'
 import { deliveryFeeFor, formatReais } from '../utils/pricing.js'
+import { managesStore, panelStoreScope } from '../utils/storeAccess.js'
 import type { GeoService } from './GeoService.js'
 import type { OrderNotifier } from './OrderNotifier.js'
 import type { PaymentService } from './PaymentService.js'
@@ -53,13 +54,14 @@ const CUSTOMER_CANCELLABLE: readonly OrderStatus[] = [
     OrderStatus.CONFIRMED,
 ]
 // a loja cancela em qualquer etapa antes da entrega
-const ADMIN_CANCELLABLE: readonly OrderStatus[] = ORDER_STATUSES.filter((status) => !FINAL_STATUSES.includes(status))
+const STORE_CANCELLABLE: readonly OrderStatus[] = ORDER_STATUSES.filter((status) => !FINAL_STATUSES.includes(status))
 
 type Transition = Omit<StatusChange, 'orderId' | 'from' | 'expectedPartnerId'>
 
 // Pedidos e suas etapas. Quem pode fazer o quê:
 // - CLIENTE: cota o carrinho, faz o pedido e cancela até ele ir para um entregador
-// - ADMIN: confirma, escolhe o entregador e cancela antes da entrega
+// - loja (LOJISTA nos pedidos da loja dele, ADMIN em qualquer loja): confirma,
+//   escolhe o entregador e cancela antes da entrega
 // - ENTREGADOR: embala, sai para entrega, conclui com o código do cliente ou
 //   devolve o pedido para a loja escolher outro entregador
 // Pedido que a pessoa não pode ver responde como inexistente (404).
@@ -231,31 +233,34 @@ export class OrderService {
         return this.page({ partnerUserId, statuses }, page, limit)
     }
 
-    // ADMIN: todos (ou os de uma loja), menos os pagos online que ainda não foram pagos
-    listAll({ storeId, status, page, limit }: OrderListQuery): Promise<OrderPage> {
-        return this.page({ storeId, statuses: status && [status], storeVisible: true }, page, limit)
+    // painel: os da loja (o LOJISTA só vê a dele; o ADMIN, uma ou todas), menos
+    // os pagos online que ainda não foram pagos
+    listForStore({ storeId, status, page, limit }: OrderListQuery, viewer: AuthUser): Promise<OrderPage> {
+        const scoped = panelStoreScope(viewer, storeId)
+        return this.page({ storeId: scoped, statuses: status && [status], storeVisible: true }, page, limit)
     }
 
-    // ADMIN: tenta de novo o estorno automático que falhou
+    // ADMIN: tenta de novo o estorno automático que falhou (o dinheiro online
+    // está na conta da plataforma)
     async retryRefund(id: string): Promise<OrderDetails> {
         return this.deps.payments.retryRefund(await this.findOrFail(id))
     }
 
-    // ADMIN: aceita o pedido
-    async confirm(id: string): Promise<OrderDetails> {
-        const order = await this.findOrFail(id)
+    // loja: aceita o pedido
+    async confirm(id: string, viewer: AuthUser): Promise<OrderDetails> {
+        const order = await this.findForStore(id, viewer)
         return this.move(order, [OrderStatus.PENDING], 'Só pedidos aguardando confirmação podem ser confirmados.', {
             to: OrderStatus.CONFIRMED,
-            actorRole: UserRole.ADMIN,
+            actorRole: viewer.role,
             note: '',
             restoreStock: false,
         })
     }
 
-    // ADMIN: passa o pedido a um entregador disponível da loja do pedido, ou
+    // loja: passa o pedido a um entregador disponível da loja do pedido, ou
     // troca o entregador enquanto o pedido ainda não foi embalado
-    async assign(id: string, partnerUserId: string): Promise<OrderDetails> {
-        const order = await this.findOrFail(id)
+    async assign(id: string, partnerUserId: string, viewer: AuthUser): Promise<OrderDetails> {
+        const order = await this.findForStore(id, viewer)
         const from = [OrderStatus.CONFIRMED, OrderStatus.ASSIGNED]
         const message = 'Só pedidos confirmados e ainda não embalados podem receber um entregador.'
         requireStatus(order, from, message)
@@ -278,7 +283,7 @@ export class OrderService {
         return this.move(order, from, message, {
             to: OrderStatus.ASSIGNED,
             deliveryPartnerId: profile.id,
-            actorRole: UserRole.ADMIN,
+            actorRole: viewer.role,
             note: `Entregador: ${partner.name}`,
             restoreStock: false,
         })
@@ -357,13 +362,14 @@ export class OrderService {
         })
     }
 
-    // CLIENTE (só o dono) ou ADMIN, que precisa informar o motivo.
+    // CLIENTE (só o dono) ou a loja (LOJISTA da loja do pedido ou ADMIN), que
+    // precisa informar o motivo.
     // O estoque baixado pelo pedido volta para a loja. Pedido pago online
     // recebe estorno total; a cobrança ainda não paga é cancelada no Mercado Pago.
     async cancel(id: string, viewer: AuthUser, reason: string): Promise<OrderDetails> {
         let order = await this.getById(id, viewer)
-        const byAdmin = viewer.role === UserRole.ADMIN
-        if (byAdmin && reason === '') throw Errors.validation({ reason: 'Informe o motivo do cancelamento.' })
+        const byStore = viewer.role === UserRole.ADMIN || viewer.role === UserRole.LOJISTA
+        if (byStore && reason === '') throw Errors.validation({ reason: 'Informe o motivo do cancelamento.' })
 
         const { payments } = this.deps
         if (order.status === OrderStatus.AWAITING_PAYMENT) order = await payments.beforeCancel(order)
@@ -372,7 +378,7 @@ export class OrderService {
         const paymentPending = order.payment?.status === PaymentStatus.PENDING
         const cancelled = await this.move(
             order,
-            byAdmin ? ADMIN_CANCELLABLE : CUSTOMER_CANCELLABLE,
+            byStore ? STORE_CANCELLABLE : CUSTOMER_CANCELLABLE,
             'O pedido já está com o entregador e não pode mais ser cancelado. Fale com a loja.',
             {
                 to: OrderStatus.CANCELLED,
@@ -384,7 +390,7 @@ export class OrderService {
         )
         // depois do estorno, para o e-mail dizer se o dinheiro já voltou
         const final = await payments.afterCancel(cancelled)
-        if (seenByStore) await this.deps.notifier.cancelled(final, { by: byAdmin ? 'store' : 'customer', reason })
+        if (seenByStore) await this.deps.notifier.cancelled(final, { by: byStore ? 'store' : 'customer', reason })
         return final
     }
 
@@ -396,6 +402,13 @@ export class OrderService {
     private async findOrFail(id: string): Promise<OrderDetails> {
         const order = await this.deps.orders.findById(id)
         if (!order) throw Errors.notFound(ORDER_NOT_FOUND_MESSAGE)
+        return order
+    }
+
+    // pedido de outra loja responde como inexistente
+    private async findForStore(id: string, viewer: AuthUser): Promise<OrderDetails> {
+        const order = await this.deps.orders.findById(id)
+        if (!order || !managesStore(viewer, order.storeId)) throw Errors.notFound(ORDER_NOT_FOUND_MESSAGE)
         return order
     }
 
@@ -428,7 +441,8 @@ export class OrderService {
 function canView(order: OrderDetails, viewer: AuthUser): boolean {
     switch (viewer.role) {
         case UserRole.ADMIN:
-            return true
+        case UserRole.LOJISTA:
+            return managesStore(viewer, order.storeId)
         case UserRole.CLIENTE:
             return order.userId === viewer.id
         case UserRole.ENTREGADOR:

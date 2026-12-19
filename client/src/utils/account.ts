@@ -8,6 +8,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
     CLIENTE: 'Cliente',
     ENTREGADOR: 'Entregador',
     ADMIN: 'Administrador',
+    LOJISTA: 'Lojista',
 }
 
 const PHONE_PATTERN = /^\+?[\d\s().-]+$/

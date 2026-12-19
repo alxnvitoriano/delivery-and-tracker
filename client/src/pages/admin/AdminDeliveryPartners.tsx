@@ -9,6 +9,7 @@ import {
     getVehicleLabel,
     type VehicleType,
 } from '../../components/Admin/vehicleOptions'
+import { usePanelStore } from '../../context/usePanelStore'
 import { errorMessage } from '../../services/api'
 import {
     createDeliveryPartner,
@@ -50,10 +51,13 @@ export default function AdminDeliveryPartners() {
     const [togglingId, setTogglingId] = useState<string | null>(null)
 
     const activeCount = partners.filter((p) => p.isActive).length
+    const { storeId } = usePanelStore()
 
+    // trocar de loja no painel recria a página (key no layout), então storeId
+    // não muda durante a vida dela
     useEffect(() => {
         const controller = new AbortController()
-        listDeliveryPartners(controller.signal)
+        listDeliveryPartners(storeId, controller.signal)
             .then((page) => {
                 setPartners(page.items)
                 setLoadError(null)
@@ -65,7 +69,7 @@ export default function AdminDeliveryPartners() {
                 if (!controller.signal.aborted) setLoading(false)
             })
         return () => controller.abort()
-    }, [reloadKey])
+    }, [reloadKey, storeId])
 
     const retry = () => {
         setLoading(true)
@@ -83,6 +87,7 @@ export default function AdminDeliveryPartners() {
         try {
             const partner = await createDeliveryPartner({
                 ...form,
+                storeId,
                 name: form.name.trim(),
                 email: form.email.trim(),
                 phone: form.phone.trim(),

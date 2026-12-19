@@ -12,6 +12,7 @@ import type { Product } from '../../types'
 import Loading from '../../components/Loading'
 import LoadError from '../../components/LoadError'
 import Pagination from '../../components/Pagination'
+import { usePanelStore } from '../../context/usePanelStore'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { errorMessage } from '../../services/api'
 import {
@@ -102,10 +103,11 @@ function ProductActions({
     onToggleVisibility,
     onMarkOutOfStock,
 }: ProductActionsProps) {
+    const { base } = usePanelStore()
     return (
         <div className="flex items-center justify-end gap-2">
             <Link
-                to={`/admin/products/${product.id}/edit`}
+                to={`${base}/products/${product.id}/edit`}
                 aria-label={`Editar ${product.name}`}
                 title="Editar"
                 className="hover:text-app-orange rounded-lg bg-zinc-100 p-2 text-zinc-500 transition-colors hover:bg-orange-50"
@@ -151,8 +153,10 @@ export default function AdminProducts() {
         Math.max(1, Math.floor(Number(searchParams.get('page'))) || 1)
     )
 
-    // o admin vê também os ocultos, em ordem alfabética
+    const { base, storeId } = usePanelStore()
+    // o painel vê também os ocultos da loja, em ordem alfabética
     const query: ProductQuery = {
+        storeId,
         includeHidden: true,
         sort: 'name',
         page,
@@ -244,7 +248,7 @@ export default function AdminProducts() {
                     </p>
                 </div>
                 <Link
-                    to="/admin/products/new"
+                    to={`${base}/products/new`}
                     className="bg-app-green flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-950"
                 >
                     <PlusIcon className="size-4" /> Novo produto

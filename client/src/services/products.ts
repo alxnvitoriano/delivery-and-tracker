@@ -20,14 +20,16 @@ export interface ProductQuery {
     organic?: boolean
     inStock?: boolean
     onSale?: boolean
-    // inclui os ocultos; só o ADMIN pode pedir
+    // inclui os ocultos; só quem cuida da loja pode pedir (o lojista, só a dele)
     includeHidden?: boolean
+    // produtos de uma loja
+    storeId?: string
     sort?: ProductSort
     page?: number
     limit?: number
 }
 
-// Campos que o admin envia. Preços em reais; originalPrice null tira a promoção.
+// Campos que o painel envia. Preços em reais; originalPrice null tira a promoção.
 export interface ProductInput {
     name: string
     description: string
@@ -56,10 +58,11 @@ export const getProduct = async (id: string, signal?: AbortSignal) => {
     return data.product
 }
 
-export const createProduct = async (input: ProductInput) => {
+// na loja informada (o lojista só pode criar na dele)
+export const createProduct = async (input: ProductInput, storeId: string) => {
     const data = await request<{ product: Product }>('/products', {
         method: 'POST',
-        body: input,
+        body: { ...input, storeId },
     })
     return data.product
 }

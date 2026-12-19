@@ -60,40 +60,40 @@ export class OrderController {
         sendSuccess(res, 200, { updated })
     }
 
-    // GET /api/orders?status=&page=&limit= (ADMIN)
+    // GET /api/orders?storeId=&status=&page=&limit= (ADMIN ou LOJISTA, só a loja dele)
     list = async (req: Request, res: Response): Promise<void> => {
-        const page = await this.orderService.listAll(validateOrderListQuery(req.query))
+        const page = await this.orderService.listForStore(validateOrderListQuery(req.query), getAuthUser(req))
         sendSuccess(res, 200, toPublicPage(page, getAuthUser(req)))
     }
 
-    // GET /api/orders/:id (dono, ADMIN ou o entregador do pedido)
+    // GET /api/orders/:id (dono, a loja do pedido ou o entregador dele)
     getById = async (req: Request, res: Response): Promise<void> => {
         const viewer = getAuthUser(req)
         const order = await this.orderService.getById(validateOrderId(req.params.id), viewer)
         sendSuccess(res, 200, { order: toPublicOrder(order, viewer) })
     }
 
-    // GET /api/orders/:id/route (dono, ADMIN ou o entregador do pedido)
+    // GET /api/orders/:id/route (dono, a loja do pedido ou o entregador dele)
     // route: null quando não há rota a mostrar
     getRoute = async (req: Request, res: Response): Promise<void> => {
         const route = await this.orderService.getRoute(validateOrderId(req.params.id), getAuthUser(req))
         sendSuccess(res, 200, { route })
     }
 
-    // POST /api/orders/:id/confirm (ADMIN)
+    // POST /api/orders/:id/confirm (loja do pedido)
     confirm = async (req: Request, res: Response): Promise<void> => {
-        const order = await this.orderService.confirm(validateOrderId(req.params.id))
+        const order = await this.orderService.confirm(validateOrderId(req.params.id), getAuthUser(req))
         sendSuccess(res, 200, { order: toPublicOrder(order, getAuthUser(req)) })
     }
 
-    // POST /api/orders/:id/assign { partnerId } (ADMIN)
+    // POST /api/orders/:id/assign { partnerId } (loja do pedido)
     assign = async (req: Request, res: Response): Promise<void> => {
         const id = validateOrderId(req.params.id)
-        const order = await this.orderService.assign(id, validateAssign(req.body).partnerId)
+        const order = await this.orderService.assign(id, validateAssign(req.body).partnerId, getAuthUser(req))
         sendSuccess(res, 200, { order: toPublicOrder(order, getAuthUser(req)) })
     }
 
-    // POST /api/orders/:id/cancel { reason? } (dono ou ADMIN)
+    // POST /api/orders/:id/cancel { reason? } (dono ou loja do pedido)
     cancel = async (req: Request, res: Response): Promise<void> => {
         const viewer = getAuthUser(req)
         const id = validateOrderId(req.params.id)

@@ -23,6 +23,7 @@ const user: User = {
     createdAt: '',
     updatedAt: '',
     deliveryPartner: null,
+    storeManager: null,
 }
 
 let updateUser: ReturnType<typeof vi.fn<AuthContextType['updateUser']>>

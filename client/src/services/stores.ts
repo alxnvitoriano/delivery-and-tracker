@@ -1,0 +1,59 @@
+import type { PanelStore, StoreLocation } from '../types'
+import { request } from './api'
+
+// Lojas do painel (/api/stores). O ADMIN lista e cria lojas; ler e editar uma
+// loja é do ADMIN ou dos lojistas dela. Valores em reais.
+
+export interface NewStoreInput {
+    name: string
+    phone: string
+    deliveryFee: number
+    // null: a entrega nunca é grátis
+    freeDeliveryAbove: number | null
+    minOrder: number
+}
+
+// o que o lojista muda na loja; a situação na vitrine e o link não mudam por aqui
+export type StoreChange = Partial<
+    Pick<PanelStore, 'name' | 'description' | 'phone' | 'deliveryFee' | 'freeDeliveryAbove' | 'minOrder' | 'isOpen'>
+>
+
+const storePath = (id: string, action?: string) =>
+    `/stores/${encodeURIComponent(id)}${action ? `/${action}` : ''}`
+
+// só ADMIN: todas, da mais antiga para a mais nova
+export const listStores = async (signal?: AbortSignal) => {
+    const data = await request<{ stores: PanelStore[] }>('/stores', { signal })
+    return data.stores
+}
+
+// só ADMIN: a loja nasce fechada e fora da vitrine, até a aprovação
+export const createStore = async (input: NewStoreInput) => {
+    const data = await request<{ store: PanelStore }>('/stores', {
+        method: 'POST',
+        body: input,
+    })
+    return data.store
+}
+
+export const getStore = async (id: string, signal?: AbortSignal) => {
+    const data = await request<{ store: PanelStore }>(storePath(id), { signal })
+    return data.store
+}
+
+export const updateStore = async (id: string, change: StoreChange) => {
+    const data = await request<{ store: PanelStore }>(storePath(id), {
+        method: 'PATCH',
+        body: change,
+    })
+    return data.store
+}
+
+// endereço da loja, com o ponto confirmado no mapa: de onde saem as rotas
+export const saveStoreLocation = async (id: string, location: StoreLocation) => {
+    const data = await request<{ store: PanelStore }>(storePath(id, 'location'), {
+        method: 'PUT',
+        body: location,
+    })
+    return data.store
+}

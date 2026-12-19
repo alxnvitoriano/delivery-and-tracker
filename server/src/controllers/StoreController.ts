@@ -1,26 +1,68 @@
 import type { Request, Response } from 'express'
 import { Errors } from '../errors/AppError.js'
-import { locationOf, type StoreLocationData, type StoreRepository } from '../repositories/StoreRepository.js'
+import { getAuthUser } from '../middlewares/authenticate.js'
+import { locationOf, type StoreLocationData } from '../repositories/StoreRepository.js'
+import type { StoreService } from '../services/StoreService.js'
 import { sendSuccess } from '../utils/response.js'
-import { validateStoreLocation } from '../validators/store.validator.js'
+import { toPanelStore } from '../utils/storeMapper.js'
+import {
+    validateCreateStore,
+    validateStoreId,
+    validateStoreLocation,
+    validateUpdateStore,
+} from '../validators/store.validator.js'
 
-// Endereço da loja principal: ponto de partida das rotas e centro da busca de
-// endereços. Transição até o painel do lojista, quando cada loja cuida do seu.
 export class StoreController {
-    constructor(private readonly stores: StoreRepository) {}
+    constructor(private readonly storeService: StoreService) {}
 
-    // GET /api/store (público): store null enquanto o ADMIN não cadastrou
+    // ---- /api/store: endereço da loja principal (transição) ----
+
+    // GET /api/store (público): store null enquanto o endereço não foi cadastrado
     get = async (_req: Request, res: Response): Promise<void> => {
-        const store = await this.stores.findPrimary()
+        const store = await this.storeService.getPrimary()
         sendSuccess(res, 200, { store: store && locationOf(store) })
     }
 
     // PUT /api/store (ADMIN)
     save = async (req: Request, res: Response): Promise<void> => {
         const data: StoreLocationData = validateStoreLocation(req.body)
-        const store = await this.stores.findPrimary()
+        const store = await this.storeService.getPrimary()
         if (!store) throw Errors.notFound('Nenhuma loja cadastrada.')
-        const updated = await this.stores.updateLocation(store.id, data)
+        const updated = await this.storeService.updateLocation(store.id, data, getAuthUser(req))
         sendSuccess(res, 200, { store: locationOf(updated) })
+    }
+
+    // ---- /api/stores: painel das lojas ----
+
+    // GET /api/stores (ADMIN)
+    list = async (_req: Request, res: Response): Promise<void> => {
+        const stores = await this.storeService.list()
+        sendSuccess(res, 200, { stores: stores.map(toPanelStore) })
+    }
+
+    // POST /api/stores (ADMIN): loja nova, fechada e fora da vitrine
+    create = async (req: Request, res: Response): Promise<void> => {
+        const store = await this.storeService.create(validateCreateStore(req.body))
+        sendSuccess(res, 201, { store: toPanelStore(store) })
+    }
+
+    // GET /api/stores/:id (ADMIN ou LOJISTA da loja)
+    getById = async (req: Request, res: Response): Promise<void> => {
+        const store = await this.storeService.getForPanel(validateStoreId(req.params.id), getAuthUser(req))
+        sendSuccess(res, 200, { store: toPanelStore(store) })
+    }
+
+    // PATCH /api/stores/:id (ADMIN ou LOJISTA da loja): nome, contato, entrega, aberta
+    update = async (req: Request, res: Response): Promise<void> => {
+        const id = validateStoreId(req.params.id)
+        const store = await this.storeService.update(id, validateUpdateStore(req.body), getAuthUser(req))
+        sendSuccess(res, 200, { store: toPanelStore(store) })
+    }
+
+    // PUT /api/stores/:id/location (ADMIN ou LOJISTA da loja): endereço e ponto no mapa
+    updateLocation = async (req: Request, res: Response): Promise<void> => {
+        const id = validateStoreId(req.params.id)
+        const store = await this.storeService.updateLocation(id, validateStoreLocation(req.body), getAuthUser(req))
+        sendSuccess(res, 200, { store: toPanelStore(store) })
     }
 }
