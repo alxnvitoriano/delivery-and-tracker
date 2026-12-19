@@ -1,7 +1,9 @@
+import { StoreStatus } from '../enums/StoreStatus.js'
 import type { Prisma, PrismaClient, Product } from '../generated/prisma/client.js'
 import type { ProductSort } from '../validators/product.validator.js'
 
 export interface CreateProductData {
+    storeId: string
     name: string
     description: string
     priceCents: number
@@ -15,7 +17,7 @@ export interface CreateProductData {
     searchText: string
 }
 
-export type ProductUpdate = Partial<CreateProductData>
+export type ProductUpdate = Partial<Omit<CreateProductData, 'storeId'>>
 
 // Uma palavra da busca, já normalizada. O produto casa com ela se a palavra
 // aparece no searchText dele ou se ele é de uma das categorias listadas.
@@ -25,6 +27,7 @@ export interface SearchTerm {
 }
 
 export interface ProductListFilter {
+    storeId?: string
     category?: string
     // o produto precisa casar com todas as palavras
     searchTerms: SearchTerm[]
@@ -33,6 +36,7 @@ export interface ProductListFilter {
     isOrganic?: boolean
     inStock?: boolean
     onSale?: boolean
+    // inclui os produtos ocultos e os das lojas fora da vitrine (pendentes, suspensas)
     includeHidden: boolean
     sort: ProductSort
     skip: number
@@ -103,12 +107,16 @@ function toSearchCondition({ text, categories }: SearchTerm): Prisma.ProductWher
 
 function toWhere(filter: Omit<ProductListFilter, 'sort' | 'skip' | 'take'>): Prisma.ProductWhereInput {
     const where: Prisma.ProductWhereInput = {
+        storeId: filter.storeId,
         category: filter.category,
         isOrganic: filter.isOrganic,
         priceCents: { gte: filter.minPriceCents, lte: filter.maxPriceCents },
         AND: filter.searchTerms.map(toSearchCondition),
     }
-    if (!filter.includeHidden) where.isActive = true
+    if (!filter.includeHidden) {
+        where.isActive = true
+        where.store = { status: StoreStatus.ACTIVE }
+    }
     if (filter.inStock !== undefined) where.stock = filter.inStock ? { gt: 0 } : 0
     if (filter.onSale !== undefined) where.originalPriceCents = filter.onSale ? { not: null } : null
     return where

@@ -9,6 +9,7 @@ export const discountPercent = (priceCents: number, originalPriceCents: number |
 // O banco guarda centavos e o texto de busca; a resposta usa reais e não expõe searchText
 export const toPublicProduct = (product: Product): PublicProduct => ({
     id: product.id,
+    storeId: product.storeId,
     name: product.name,
     description: product.description,
     price: toReais(product.priceCents),

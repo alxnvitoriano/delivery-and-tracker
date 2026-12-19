@@ -14,6 +14,7 @@ import {
     type Session,
     type TestContext,
 } from './support/testApp.js'
+import { PRIMARY_STORE_ID } from './support/inMemoryRepositories.js'
 
 interface OrderBody {
     id: string
@@ -79,6 +80,7 @@ afterEach(async () => {
 
 const seedProduct = (name: string, priceCents: number, stock: number, overrides: Partial<CreateProductData> = {}) =>
     ctx.repos.products.create({
+        storeId: PRIMARY_STORE_ID,
         name,
         description: '',
         priceCents,

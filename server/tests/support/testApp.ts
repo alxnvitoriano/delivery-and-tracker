@@ -17,7 +17,7 @@ import { hashPassword } from '../../src/utils/password.js'
 import { REFRESH_COOKIE_NAME } from '../../src/utils/refreshCookie.js'
 import { FakeGeoProvider } from './fakeGeoProvider.js'
 import { FakePaymentGateway } from './fakePaymentGateway.js'
-import { createInMemoryRepositories, type InMemoryRepositories } from './inMemoryRepositories.js'
+import { createInMemoryRepositories, PRIMARY_STORE_ID, type InMemoryRepositories } from './inMemoryRepositories.js'
 
 export const TEST_PASSWORD = 'Senha123'
 export const MINUTE_MS = 60_000
@@ -170,8 +170,6 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
         ...overrides.rateLimit,
     },
     orders: {
-        deliveryFeeCents: 499,
-        freeDeliveryAboveCents: 6000,
         deliveryCodeMaxAttempts: 5,
         deliveryCodeLockMs: 15 * MINUTE_MS,
     },
@@ -207,6 +205,8 @@ export interface SeedOptions {
     password?: string
     isActive?: boolean
     vehicleType?: string
+    // entregador: a loja para a qual entrega (padrão: a loja principal)
+    storeId?: string
 }
 
 export interface RequestOptions {
@@ -275,7 +275,10 @@ export class TestContext {
             passwordHash: await hashPassword(options.password ?? TEST_PASSWORD, this.config.auth.bcryptRounds),
             role,
             phone: '(33) 99999-0000',
-            deliveryPartner: role === UserRole.ENTREGADOR ? { vehicleType: options.vehicleType ?? 'bike' } : undefined,
+            deliveryPartner:
+                role === UserRole.ENTREGADOR
+                    ? { vehicleType: options.vehicleType ?? 'bike', storeId: options.storeId ?? PRIMARY_STORE_ID }
+                    : undefined,
         })
         return options.isActive === false ? this.repos.users.setActive(user.id, false) : user
     }

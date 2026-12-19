@@ -52,6 +52,8 @@ export interface CreateOrderInput {
 }
 
 export interface OrderListQuery {
+    // pedidos de uma loja
+    storeId?: string
     status?: OrderStatus
     page: number
     limit: number
@@ -103,10 +105,11 @@ export const validateCreateOrder = (body: unknown): CreateOrderInput => {
     return input
 }
 
-// GET /api/orders e /api/orders/mine ?status=&page=&limit=
+// GET /api/orders e /api/orders/mine ?storeId=&status=&page=&limit=
 export const validateOrderListQuery = (query: unknown): OrderListQuery => {
-    const reader = new InputReader(query, ['status', 'page', 'limit'])
+    const reader = new InputReader(query, ['storeId', 'status', 'page', 'limit'])
     const input: OrderListQuery = {
+        storeId: reader.optionalString('storeId', ID_RULE),
         status: reader.optionalOneOf('status', ORDER_STATUSES),
         page: reader.optionalIntegerString('page', PAGE_RANGE) ?? 1,
         limit: reader.optionalIntegerString('limit', LIMIT_RANGE) ?? 20,

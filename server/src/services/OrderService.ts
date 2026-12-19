@@ -8,6 +8,7 @@ import {
     WITH_PARTNER_STATUSES,
     isOnlinePayment,
 } from '../enums/OrderStatus.js'
+import { StoreStatus } from '../enums/StoreStatus.js'
 import { UserRole } from '../enums/UserRole.js'
 import { Errors, OrderItemChangedError, type ErrorDetails } from '../errors/AppError.js'
 import type { AddressRepository } from '../repositories/AddressRepository.js'
@@ -65,30 +66,47 @@ type Transition = Omit<StatusChange, 'orderId' | 'from' | 'expectedPartnerId'>
 export class OrderService {
     constructor(private readonly deps: OrderServiceDeps) {}
 
-    // Preços atuais do carrinho, sem gravar nada. Item que saiu da loja ou não
-    // tem estoque suficiente vira 409, com o motivo por produto.
+    // Preços atuais do carrinho, sem gravar nada, com as regras de entrega da
+    // loja. O carrinho é de uma loja só. Item que saiu da loja (ou de loja fora
+    // da vitrine) ou sem estoque suficiente vira 409, com o motivo por produto;
+    // loja fechada também é 409.
     async quote(items: CartItemInput[]): Promise<PricedCart> {
         const products = await this.deps.products.findManyByIds(items.map((item) => item.productId))
         const byId = new Map(products.map((product) => [product.id, product]))
+
+        const storeIds = new Set(products.map((product) => product.storeId))
+        if (storeIds.size > 1) {
+            throw Errors.validation({ items: 'O carrinho só pode ter itens de uma loja. Faça um pedido para cada loja.' })
+        }
+        const [storeId] = storeIds
+        const store = storeId === undefined ? null : await this.deps.store.findById(storeId)
+        const storeActive = store?.status === StoreStatus.ACTIVE
 
         const problems: ErrorDetails = {}
         const lines: PricedLine[] = []
         for (const { productId, quantity } of items) {
             const product = byId.get(productId)
-            if (!product || !product.isActive) problems[productId] = 'Produto indisponível.'
+            if (!product || !product.isActive || !storeActive) problems[productId] = 'Produto indisponível.'
             else if (product.stock < quantity) problems[productId] = stockMessage(product.stock)
             else lines.push({ product, quantity })
         }
-        if (Object.keys(problems).length > 0) throw Errors.itemsUnavailable(problems)
+        if (Object.keys(problems).length > 0 || !store) throw Errors.itemsUnavailable(problems)
+        if (!store.isOpen) throw Errors.storeClosed(store.name)
 
         const subtotalCents = lines.reduce((sum, { product, quantity }) => sum + product.priceCents * quantity, 0)
-        const deliveryFeeCents = deliveryFeeFor(subtotalCents, this.deps.config)
+        if (subtotalCents < store.minOrderCents) {
+            throw Errors.validation({
+                items: `O pedido mínimo de ${store.name} é R$ ${formatReais(store.minOrderCents)}, sem a entrega.`,
+            })
+        }
+        const deliveryFeeCents = deliveryFeeFor(subtotalCents, store)
         return {
+            store,
             lines,
             subtotalCents,
             deliveryFeeCents,
             totalCents: subtotalCents + deliveryFeeCents,
-            freeDeliveryAboveCents: this.deps.config.freeDeliveryAboveCents,
+            freeDeliveryAboveCents: store.freeDeliveryAboveCents,
         }
     }
 
@@ -123,6 +141,7 @@ export class OrderService {
         try {
             order = await this.deps.orders.create({
                 userId: customer.id,
+                storeId: cart.store.id,
                 // online: a loja só vê o pedido depois de pago
                 status: online ? OrderStatus.AWAITING_PAYMENT : OrderStatus.PENDING,
                 paymentMethod: input.paymentMethod,
@@ -178,7 +197,7 @@ export class OrderService {
     }
 
     // Rota até a casa do cliente: do entregador, quando ele saiu e a posição chegou;
-    // antes disso, da loja. null quando não há rota a mostrar (pedido encerrado,
+    // antes disso, da loja do pedido. null quando não há rota a mostrar (pedido encerrado,
     // endereço sem ponto, loja sem endereço ou nenhum caminho por ruas).
     async getRoute(id: string, viewer: AuthUser): Promise<OrderRoute | null> {
         const order = await this.deps.orders.findById(id)
@@ -193,17 +212,17 @@ export class OrderService {
         if (partnerOnTheWay) {
             from = { lat: order.partnerLat!, lng: order.partnerLng! }
         } else {
-            const store = await this.deps.store.find()
-            if (!store) return null
-            from = { lat: store.lat, lng: store.lng }
+            const { lat, lng } = order.store
+            if (lat === null || lng === null) return null
+            from = { lat, lng }
         }
         const route = await this.deps.geo.route(from, to)
         return route && { from: partnerOnTheWay ? 'partner' : 'store', ...route }
     }
 
-    // CLIENTE: os próprios pedidos
-    listMine(customerId: string, { status, page, limit }: OrderListQuery): Promise<OrderPage> {
-        return this.page({ userId: customerId, statuses: status && [status] }, page, limit)
+    // CLIENTE: os próprios pedidos (de todas as lojas, ou de uma)
+    listMine(customerId: string, { storeId, status, page, limit }: OrderListQuery): Promise<OrderPage> {
+        return this.page({ userId: customerId, storeId, statuses: status && [status] }, page, limit)
     }
 
     // ENTREGADOR: os pedidos que estão ou estiveram com ele
@@ -212,9 +231,9 @@ export class OrderService {
         return this.page({ partnerUserId, statuses }, page, limit)
     }
 
-    // ADMIN: todos, menos os pagos online que ainda não foram pagos
-    listAll({ status, page, limit }: OrderListQuery): Promise<OrderPage> {
-        return this.page({ statuses: status && [status], storeVisible: true }, page, limit)
+    // ADMIN: todos (ou os de uma loja), menos os pagos online que ainda não foram pagos
+    listAll({ storeId, status, page, limit }: OrderListQuery): Promise<OrderPage> {
+        return this.page({ storeId, statuses: status && [status], storeVisible: true }, page, limit)
     }
 
     // ADMIN: tenta de novo o estorno automático que falhou
@@ -233,8 +252,8 @@ export class OrderService {
         })
     }
 
-    // ADMIN: passa o pedido a um entregador disponível, ou troca o entregador
-    // enquanto o pedido ainda não foi embalado
+    // ADMIN: passa o pedido a um entregador disponível da loja do pedido, ou
+    // troca o entregador enquanto o pedido ainda não foi embalado
     async assign(id: string, partnerUserId: string): Promise<OrderDetails> {
         const order = await this.findOrFail(id)
         const from = [OrderStatus.CONFIRMED, OrderStatus.ASSIGNED]
@@ -243,7 +262,14 @@ export class OrderService {
 
         const partner = await this.deps.users.findById(partnerUserId)
         const profile = partner?.deliveryPartner
-        if (!partner || !profile || partner.role !== UserRole.ENTREGADOR || !partner.isActive) {
+        // entregador de outra loja responde como inexistente
+        if (
+            !partner ||
+            !profile ||
+            partner.role !== UserRole.ENTREGADOR ||
+            !partner.isActive ||
+            profile.storeId !== order.storeId
+        ) {
             throw Errors.validation({ partnerId: 'Entregador não encontrado.' })
         }
         if (!profile.isAvailable) throw Errors.validation({ partnerId: 'Este entregador está indisponível no momento.' })

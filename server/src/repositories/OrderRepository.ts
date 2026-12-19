@@ -4,8 +4,10 @@ import { OrderItemChangedError } from '../errors/AppError.js'
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js'
 
 // O pedido com tudo que as respostas mostram: itens na ordem do carrinho,
-// linha do tempo, cliente e entregador
+// linha do tempo, loja, cliente e entregador
 export const ORDER_DETAILS = {
+    // o ponto da loja é a partida da rota até o cliente
+    store: { select: { id: true, slug: true, name: true, lat: true, lng: true } },
     items: { orderBy: { id: 'asc' } },
     statusHistory: { orderBy: { id: 'asc' } },
     user: { select: { id: true, name: true, email: true, phone: true } },
@@ -57,6 +59,7 @@ export interface PaymentUpdate {
 
 export interface NewOrderData {
     userId: string
+    storeId: string
     // PENDING (na entrega) ou AWAITING_PAYMENT (online)
     status: OrderStatus
     paymentMethod: PaymentMethod
@@ -73,6 +76,8 @@ export interface NewOrderData {
 }
 
 export interface OrderListFilter {
+    // pedidos de uma loja
+    storeId?: string
     // pedidos de um cliente
     userId?: string
     // entregas de um entregador (id do usuário)
@@ -290,8 +295,15 @@ export class PrismaOrderRepository implements OrderRepository {
 const byProductId = (a: NewOrderItem, b: NewOrderItem): number =>
     a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0
 
-function toWhere({ userId, partnerUserId, statuses, storeVisible }: Omit<OrderListFilter, 'skip' | 'take'>): Prisma.OrderWhereInput {
+function toWhere({
+    storeId,
+    userId,
+    partnerUserId,
+    statuses,
+    storeVisible,
+}: Omit<OrderListFilter, 'skip' | 'take'>): Prisma.OrderWhereInput {
     return {
+        storeId,
         userId,
         // na entrega aparece logo; online, só com o pagamento aprovado
         OR: storeVisible ? [{ paymentMethod: { in: [...OFFLINE_PAYMENT_METHODS] } }, { paidAt: { not: null } }] : undefined,

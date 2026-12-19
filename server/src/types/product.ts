@@ -3,6 +3,8 @@ import type { Product } from '../generated/prisma/client.js'
 // Formato das respostas: valores em reais, como o front exibe
 export interface PublicProduct {
     id: string
+    // a loja dona do produto
+    storeId: string
     name: string
     description: string
     price: number

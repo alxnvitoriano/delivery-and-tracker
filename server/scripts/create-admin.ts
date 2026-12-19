@@ -28,6 +28,7 @@ async function main(): Promise<void> {
     const userService = new UserService({
         users: repositories.users,
         refreshTokens: repositories.refreshTokens,
+        stores: repositories.store,
         auth: config.auth,
         clock: systemClock,
     })

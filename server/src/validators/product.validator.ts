@@ -2,7 +2,7 @@ import { PRODUCT_CATEGORIES, type ProductCategory } from '../enums/ProductCatego
 import { Errors } from '../errors/AppError.js'
 import { toSearchTerms } from '../utils/search.js'
 import { InputReader, type MoneyRange, type StringRule } from './InputReader.js'
-import { IMAGE_URL_RULE, UUID_PATTERN } from './rules.js'
+import { ID_RULE, IMAGE_URL_RULE, UUID_PATTERN } from './rules.js'
 
 const PRODUCT_NAME_RULE: StringRule = { min: 2, max: 120, collapseSpaces: true }
 const DESCRIPTION_RULE: StringRule = { max: 1000, allowEmpty: true }
@@ -34,6 +34,8 @@ const PRODUCT_FIELDS = [
 ] as const
 
 export interface ListProductsQuery {
+    // cardápio de uma loja; ausente lista todas as lojas ativas
+    storeId?: string
     category?: ProductCategory
     // palavras da busca já normalizadas (sem acentos, minúsculas, no singular)
     searchTerms: string[]
@@ -50,6 +52,8 @@ export interface ListProductsQuery {
 }
 
 export interface CreateProductInput {
+    // ausente: a loja principal (transição até o painel do lojista)
+    storeId?: string
     name: string
     description: string
     priceCents: number
@@ -62,17 +66,19 @@ export interface CreateProductInput {
     isActive: boolean
 }
 
-// originalPriceCents: null tira o produto da promoção; ausente mantém o atual
-export type UpdateProductInput = Partial<CreateProductInput>
+// originalPriceCents: null tira o produto da promoção; ausente mantém o atual.
+// O produto não muda de loja.
+export type UpdateProductInput = Partial<Omit<CreateProductInput, 'storeId'>>
 
 export const validateProductId = (id: unknown): string => {
     if (typeof id !== 'string' || !UUID_PATTERN.test(id)) throw Errors.notFound('Produto não encontrado.')
     return id
 }
 
-// GET /api/products?category=&search=&minPrice=&maxPrice=&organic=&inStock=&onSale=&includeHidden=&sort=&page=&limit=
+// GET /api/products?storeId=&category=&search=&minPrice=&maxPrice=&organic=&inStock=&onSale=&includeHidden=&sort=&page=&limit=
 export const validateListProductsQuery = (query: unknown): ListProductsQuery => {
     const reader = new InputReader(query, [
+        'storeId',
         'category',
         'search',
         'minPrice',
@@ -97,6 +103,7 @@ export const validateListProductsQuery = (query: unknown): ListProductsQuery => 
     }
 
     const input: ListProductsQuery = {
+        storeId: reader.optionalString('storeId', ID_RULE),
         category: reader.optionalOneOf('category', PRODUCT_CATEGORIES),
         searchTerms,
         minPriceCents,
@@ -115,8 +122,9 @@ export const validateListProductsQuery = (query: unknown): ListProductsQuery => 
 
 // POST /api/products: preços em reais no corpo (12.9 = R$ 12,90)
 export const validateCreateProduct = (body: unknown): CreateProductInput => {
-    const reader = new InputReader(body, PRODUCT_FIELDS)
+    const reader = new InputReader(body, [...PRODUCT_FIELDS, 'storeId'])
     const input: CreateProductInput = {
+        storeId: reader.optionalString('storeId', ID_RULE),
         name: reader.requiredString('name', PRODUCT_NAME_RULE),
         description: reader.optionalString('description', DESCRIPTION_RULE) ?? '',
         priceCents: reader.requiredMoney('price', PRICE_RANGE),

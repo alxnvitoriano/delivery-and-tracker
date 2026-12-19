@@ -34,11 +34,8 @@ export interface CookieConfig {
     sameSite: SameSiteOption
 }
 
-// Regras dos pedidos. Valores em centavos.
+// Regras dos pedidos. A taxa de entrega e o pedido mínimo são de cada loja.
 export interface OrdersConfig {
-    deliveryFeeCents: number
-    // frete grátis quando o subtotal passa deste valor
-    freeDeliveryAboveCents: number
     // código de entrega: tentativas erradas seguidas até o bloqueio, e quanto ele dura
     deliveryCodeMaxAttempts: number
     deliveryCodeLockMs: number
@@ -180,8 +177,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             geoSearchPerMinute: 40,
         },
         orders: {
-            deliveryFeeCents: parseMoney(env.DELIVERY_FEE, 499, 'DELIVERY_FEE', errors),
-            freeDeliveryAboveCents: parseMoney(env.FREE_DELIVERY_ABOVE, 6000, 'FREE_DELIVERY_ABOVE', errors),
             deliveryCodeMaxAttempts: 5,
             deliveryCodeLockMs: 15 * MINUTE_MS,
         },
@@ -244,16 +239,6 @@ function parseInteger(
         return fallback
     }
     return parsed
-}
-
-// Valor em reais ("4.99"); devolve centavos
-function parseMoney(value: string | undefined, fallbackCents: number, name: string, errors: string[]): number {
-    if (value === undefined || value === '') return fallbackCents
-    if (!/^\d{1,6}(\.\d{1,2})?$/.test(value)) {
-        errors.push(`${name} deve ser um valor em reais, como 4.99`)
-        return fallbackCents
-    }
-    return Math.round(Number(value) * 100)
 }
 
 const MERCADO_PAGO_API_URL = 'https://api.mercadopago.com'

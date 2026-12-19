@@ -2,6 +2,7 @@ import type { AuthConfig } from '../config/env.js'
 import { UserRole } from '../enums/UserRole.js'
 import { DuplicateEmailError, Errors } from '../errors/AppError.js'
 import type { RefreshTokenRepository } from '../repositories/RefreshTokenRepository.js'
+import type { StoreRepository } from '../repositories/StoreRepository.js'
 import type { CreateUserData, UserRepository } from '../repositories/UserRepository.js'
 import type { AuthUser, UserWithProfile } from '../types/auth.js'
 import type { Clock } from '../utils/clock.js'
@@ -17,6 +18,7 @@ import type {
 export interface UserServiceDeps {
     users: UserRepository
     refreshTokens: RefreshTokenRepository
+    stores: StoreRepository
     auth: AuthConfig
     clock: Clock
 }
@@ -38,9 +40,13 @@ export class UserService {
         return this.createAccount(input, UserRole.CLIENTE)
     }
 
-    // só ADMIN (rota protegida)
-    createDeliveryPartner(input: NewDeliveryPartnerInput): Promise<UserWithProfile> {
-        return this.createAccount(input, UserRole.ENTREGADOR, { vehicleType: input.vehicleType })
+    // só ADMIN (rota protegida). Sem loja informada, entrega para a loja
+    // principal (transição até o painel do lojista).
+    async createDeliveryPartner({ storeId, ...input }: NewDeliveryPartnerInput): Promise<UserWithProfile> {
+        const { stores } = this.deps
+        const store = storeId ? await stores.findById(storeId) : await stores.findPrimary()
+        if (!store) throw Errors.validation({ storeId: 'Loja não encontrada.' })
+        return this.createAccount(input, UserRole.ENTREGADOR, { vehicleType: input.vehicleType, storeId: store.id })
     }
 
     // só ADMIN (rota protegida) ou o script npm run create-admin

@@ -1,10 +1,13 @@
-import type { OrdersConfig } from '../config/env.js'
+import type { Store } from '../generated/prisma/client.js'
 
-type DeliveryPricing = Pick<OrdersConfig, 'deliveryFeeCents' | 'freeDeliveryAboveCents'>
+type DeliveryPricing = Pick<Store, 'deliveryFeeCents' | 'freeDeliveryAboveCents'>
 
-// Frete do pedido: grátis quando o subtotal passa do limite (a mesma regra que o front mostra)
+// Frete do pedido, pelas regras da loja: grátis quando o subtotal passa do
+// limite (a mesma regra que o front mostra); sem limite, nunca grátis
 export const deliveryFeeFor = (subtotalCents: number, pricing: DeliveryPricing): number =>
-    subtotalCents > pricing.freeDeliveryAboveCents ? 0 : pricing.deliveryFeeCents
+    pricing.freeDeliveryAboveCents !== null && subtotalCents > pricing.freeDeliveryAboveCents
+        ? 0
+        : pricing.deliveryFeeCents
 
 export const toReais = (cents: number): number => cents / 100
 

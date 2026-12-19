@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { OFFLINE_PAYMENT_METHODS, OrderStatus, PaymentMethod, PaymentStatus } from '../../src/enums/OrderStatus.js'
+import { StoreStatus } from '../../src/enums/StoreStatus.js'
 import { UserRole } from '../../src/enums/UserRole.js'
 import { DuplicateEmailError, OrderItemChangedError } from '../../src/errors/AppError.js'
 import type {
@@ -12,12 +13,12 @@ import type {
     Payment,
     Product,
     RefreshToken,
+    Store,
     User,
 } from '../../src/generated/prisma/client.js'
 import type { AddressData, AddressRepository, AddressUpdate } from '../../src/repositories/AddressRepository.js'
 import type { Repositories } from '../../src/repositories/index.js'
 import type { StoreLocationData, StoreRepository } from '../../src/repositories/StoreRepository.js'
-import type { StoreLocation } from '../../src/generated/prisma/client.js'
 import type {
     NewOrderData,
     NewOrderItem,
@@ -92,6 +93,7 @@ export class InMemoryUserRepository implements UserRepository {
             this.profiles.set(user.id, {
                 id: randomUUID(),
                 userId: user.id,
+                storeId: data.deliveryPartner.storeId,
                 vehicleType: data.deliveryPartner.vehicleType,
                 isAvailable: false,
                 createdAt: now,
@@ -265,10 +267,14 @@ export class InMemoryProductRepository implements ProductRepository {
     private readonly products = new Map<string, Product>()
     private lastCreatedAt = 0
 
+    constructor(private readonly stores: InMemoryStoreRepository) {}
+
     async create(data: CreateProductData) {
         // datas sempre crescentes: a ordem "newest" fica previsível nos testes
         this.lastCreatedAt = Math.max(Date.now(), this.lastCreatedAt + 1)
         const now = new Date(this.lastCreatedAt)
+        // como a chave estrangeira do banco
+        if (!this.stores.snapshot(data.storeId)) throw new Error('FOREIGN KEY Product_storeId_fkey')
         const product: Product = { id: randomUUID(), ...data, rating: 0, reviewCount: 0, createdAt: now, updatedAt: now }
         assertProductChecks(product)
         this.products.set(product.id, product)
@@ -290,6 +296,8 @@ export class InMemoryProductRepository implements ProductRepository {
     async list({ sort, skip, take, ...filter }: ProductListFilter) {
         const matches = [...this.products.values()]
             .filter((product) => matchesFilter(product, filter))
+            // fora do ADMIN, só lojas da vitrine
+            .filter((product) => filter.includeHidden || this.stores.snapshot(product.storeId)?.status === StoreStatus.ACTIVE)
             .sort(PRODUCT_COMPARATORS[sort])
         return { items: matches.slice(skip, skip + take).map((product) => ({ ...product })), total: matches.length }
     }
@@ -414,7 +422,8 @@ export class InMemoryOrderRepository implements OrderRepository {
 
     constructor(
         private readonly users: InMemoryUserRepository,
-        private readonly products: InMemoryProductRepository
+        private readonly products: InMemoryProductRepository,
+        private readonly stores: InMemoryStoreRepository
     ) {}
 
     // Para testes: roda uma vez, entre a cotação e a gravação do próximo pedido.
@@ -458,6 +467,7 @@ export class InMemoryOrderRepository implements OrderRepository {
             createdAt: now,
             updatedAt: now,
         }
+        if (!this.stores.snapshot(order.storeId)) throw new Error('FOREIGN KEY Order_storeId_fkey')
         assertOrderChecks(order)
         this.orders.set(order.id, order)
         for (const item of items) {
@@ -494,8 +504,9 @@ export class InMemoryOrderRepository implements OrderRepository {
         return order ? this.details(order) : null
     }
 
-    async list({ userId, partnerUserId, statuses, storeVisible, skip, take }: OrderListFilter) {
+    async list({ storeId, userId, partnerUserId, statuses, storeVisible, skip, take }: OrderListFilter) {
         const matches = [...this.orders.values()]
+            .filter((order) => storeId === undefined || order.storeId === storeId)
             .filter((order) => userId === undefined || order.userId === userId)
             .filter((order) => !storeVisible || OFFLINE_PAYMENT_METHODS.includes(order.paymentMethod) || order.paidAt !== null)
             .filter((order) => statuses === undefined || statuses.includes(order.status))
@@ -619,8 +630,11 @@ export class InMemoryOrderRepository implements OrderRepository {
         const customer = this.users.snapshot(order.userId)
         const partner = order.deliveryPartnerId ? this.users.partnerByProfileId(order.deliveryPartnerId) : null
         const payment = this.payments.get(order.id)
+        const store = this.stores.snapshot(order.storeId)
+        if (!store) throw new Error(`Loja ${order.storeId} não existe`)
         return {
             ...order,
+            store: { id: store.id, slug: store.slug, name: store.name, lat: store.lat, lng: store.lng },
             payment: payment ? { ...payment } : null,
             items: this.items.filter((item) => item.orderId === order.id).map((item) => ({ ...item })),
             statusHistory: this.events.filter((event) => event.orderId === order.id).map((event) => ({ ...event })),
@@ -701,6 +715,7 @@ function assertProductChecks(product: Product): void {
 
 function matchesFilter(product: Product, filter: Omit<ProductListFilter, 'sort' | 'skip' | 'take'>): boolean {
     if (!filter.includeHidden && !product.isActive) return false
+    if (filter.storeId !== undefined && product.storeId !== filter.storeId) return false
     if (filter.category !== undefined && product.category !== filter.category) return false
     if (filter.isOrganic !== undefined && product.isOrganic !== filter.isOrganic) return false
     if (filter.minPriceCents !== undefined && product.priceCents < filter.minPriceCents) return false
@@ -723,18 +738,93 @@ const PRODUCT_COMPARATORS: Record<ProductListFilter['sort'], (a: Product, b: Pro
     name: (a, b) => (a.searchText < b.searchText ? -1 : a.searchText > b.searchText ? 1 : 0) || byId(a, b),
 }
 
-// a loja tem um endereço só
+// a loja 1 da migration 20261219120000_multi_store, que todo teste já encontra
+export const PRIMARY_STORE_ID = '09a09842-af75-454d-8d3f-809dad4e53da'
+
+export type NewStore = Pick<Store, 'slug' | 'name'> & Partial<Omit<Store, 'id' | 'createdAt' | 'updatedAt'>>
+
 export class InMemoryStoreRepository implements StoreRepository {
-    location: StoreLocation | null = null
+    private readonly stores = new Map<string, Store>()
+    private lastCreatedAt = 0
 
-    async find(): Promise<StoreLocation | null> {
-        return this.location && { ...this.location }
+    constructor() {
+        // como a migration: ativa, aberta, R$ 4,99 de entrega e grátis acima de R$ 60, sem endereço
+        this.add({ slug: 'mucurifood', name: 'MucuriFood', status: StoreStatus.ACTIVE, isOpen: true }, PRIMARY_STORE_ID)
     }
 
-    async save(data: StoreLocationData): Promise<StoreLocation> {
-        this.location = { id: 1, ...data, updatedAt: new Date() }
-        return { ...this.location }
+    async findById(id: string) {
+        return this.snapshot(id)
     }
+
+    async findPrimary() {
+        const [first] = [...this.stores.values()].sort(
+            (a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1)
+        )
+        return first ? { ...first } : null
+    }
+
+    async updateLocation(id: string, data: StoreLocationData) {
+        return this.set(id, data)
+    }
+
+    // para os testes: uma loja a mais (ativa e aberta, salvo o que vier)
+    add(data: NewStore, id: string = randomUUID()): Store {
+        if ([...this.stores.values()].some((store) => store.slug === data.slug)) throw new Error('UNIQUE Store_slug_key')
+        this.lastCreatedAt = Math.max(Date.now(), this.lastCreatedAt + 1)
+        const now = new Date(this.lastCreatedAt)
+        const store: Store = {
+            id,
+            description: '',
+            phone: '',
+            logo: '',
+            status: StoreStatus.ACTIVE,
+            isOpen: true,
+            address: null,
+            city: null,
+            state: null,
+            zip: null,
+            lat: null,
+            lng: null,
+            deliveryFeeCents: 499,
+            freeDeliveryAboveCents: 6000,
+            minOrderCents: 0,
+            ...data,
+            createdAt: now,
+            updatedAt: now,
+        }
+        assertStoreChecks(store)
+        this.stores.set(id, store)
+        return { ...store }
+    }
+
+    // para os testes: muda campos que ainda não têm rota (situação, aberta, taxas)
+    set(id: string, changes: Partial<Omit<Store, 'id'>>): Store {
+        const current = this.stores.get(id)
+        if (!current) throw new Error(`Loja ${id} não existe`)
+        const store: Store = { ...current, ...changes, updatedAt: new Date() }
+        assertStoreChecks(store)
+        this.stores.set(id, store)
+        return { ...store }
+    }
+
+    snapshot(id: string): Store | null {
+        const store = this.stores.get(id)
+        return store ? { ...store } : null
+    }
+}
+
+// mesmos CHECKs da migration 20261219120000_multi_store
+function assertStoreChecks(store: Store): void {
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(store.slug) || store.slug.length > 60) throw new Error('CHECK Store_slug_format')
+    if (store.name.trim() === '') throw new Error('CHECK Store_name_not_blank')
+    if (store.deliveryFeeCents < 0) throw new Error('CHECK Store_deliveryFeeCents_not_negative')
+    if (store.freeDeliveryAboveCents !== null && store.freeDeliveryAboveCents <= 0) {
+        throw new Error('CHECK Store_freeDeliveryAboveCents_positive')
+    }
+    if (store.minOrderCents < 0) throw new Error('CHECK Store_minOrderCents_not_negative')
+    const location = [store.address, store.city, store.state, store.zip, store.lat, store.lng]
+    const missing = location.filter((value) => value === null).length
+    if (missing !== 0 && missing !== location.length) throw new Error('CHECK Store_location_complete')
 }
 
 export interface InMemoryRepositories extends Repositories {
@@ -749,15 +839,16 @@ export interface InMemoryRepositories extends Repositories {
 
 export const createInMemoryRepositories = (): InMemoryRepositories => {
     const users = new InMemoryUserRepository()
-    const products = new InMemoryProductRepository()
+    const store = new InMemoryStoreRepository()
+    const products = new InMemoryProductRepository(store)
     return {
         users,
         refreshTokens: new InMemoryRefreshTokenRepository(),
         passwordResetTokens: new InMemoryPasswordResetTokenRepository(),
         products,
         addresses: new InMemoryAddressRepository(),
-        orders: new InMemoryOrderRepository(users, products),
-        store: new InMemoryStoreRepository(),
+        orders: new InMemoryOrderRepository(users, products, store),
+        store,
     }
 }
 

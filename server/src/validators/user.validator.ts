@@ -3,7 +3,7 @@ import { VEHICLE_TYPES, type VehicleType } from '../enums/VehicleType.js'
 import { Errors } from '../errors/AppError.js'
 import type { NewAccountInput } from './auth.validator.js'
 import { InputReader } from './InputReader.js'
-import { AVATAR_RULE, NAME_RULE, PHONE_RULE, UUID_PATTERN } from './rules.js'
+import { AVATAR_RULE, ID_RULE, NAME_RULE, PHONE_RULE, UUID_PATTERN } from './rules.js'
 
 export interface ProfileInput {
     name?: string
@@ -14,6 +14,8 @@ export interface ProfileInput {
 export interface NewDeliveryPartnerInput extends NewAccountInput {
     phone: string
     vehicleType: VehicleType
+    // a loja para a qual ele entrega; ausente: a loja principal (transição)
+    storeId?: string
 }
 
 export interface DeliveryPartnerUpdateInput {
@@ -58,13 +60,14 @@ export const validateSetStatus = (body: unknown): { isActive: boolean } => {
 }
 
 export const validateCreateDeliveryPartner = (body: unknown): NewDeliveryPartnerInput => {
-    const reader = new InputReader(body, ['name', 'email', 'password', 'phone', 'vehicleType'])
+    const reader = new InputReader(body, ['name', 'email', 'password', 'phone', 'vehicleType', 'storeId'])
     const input: NewDeliveryPartnerInput = {
         name: reader.requiredString('name', NAME_RULE),
         email: reader.requiredEmail('email'),
         password: reader.requiredPassword('password', { enforcePolicy: true }),
         phone: reader.requiredString('phone', PHONE_RULE),
         vehicleType: reader.requiredOneOf('vehicleType', VEHICLE_TYPES),
+        storeId: reader.optionalString('storeId', ID_RULE),
     }
     reader.finish()
     return input

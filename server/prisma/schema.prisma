@@ -97,12 +97,14 @@ model Address {
   @@index([userId])
 }
 
-// Catálogo da loja. Valores em centavos (Int), porque Float acumula erro de
+// Cardápio de uma loja. Valores em centavos (Int), porque Float acumula erro de
 // arredondamento em somas de dinheiro; a API recebe e devolve reais.
 // A migration também cria CHECKs: preço > 0, estoque >= 0, nota entre 0 e 5 e
 // preço "de" maior que o de venda.
 model Product {
   id                 String      @id @default(uuid())
+  storeId            String
+  store              Store       @relation(fields: [storeId], references: [id], onDelete: Restrict)
   name               String
   description        String      @default("")
   priceCents         Int
@@ -124,6 +126,7 @@ model Product {
   updatedAt          DateTime    @updatedAt
 
   @@index([isActive, category])
+  @@index([storeId, isActive])
 }
 
 // Etapas do pedido, na ordem. Cancelado pode vir de qualquer etapa antes de
@@ -163,10 +166,13 @@ enum PaymentStatus {
 // A migration também cria CHECKs: total = subtotal + entrega, troco só em
 // dinheiro e acima do total, e código de entrega com 6 dígitos.
 model Order {
-  id     String @id @default(uuid())
-  userId String
+  id      String @id @default(uuid())
+  userId  String
   // pedidos são registro de venda: um usuário com pedidos não pode ser apagado
-  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user    User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  // a loja que vende e entrega; todos os itens são dela
+  storeId String
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Restrict)
 
   status           OrderStatus   @default(PENDING)
   paymentMethod    PaymentMethod
@@ -212,6 +218,7 @@ model Order {
   @@index([userId, createdAt])
   @@index([status, createdAt])
   @@index([deliveryPartnerId, status])
+  @@index([storeId, status, createdAt])
 }
 
 // Item do pedido, com nome, foto e preço do momento da compra.
@@ -282,27 +289,66 @@ model OrderStatusEvent {
   @@index([orderId])
 }
 
-// Perfil operacional do entregador. Login, contato e status ficam no User.
-// Endereço fixo da loja, cadastrado pelo ADMIN: ponto de partida das rotas até
-// os clientes e centro da busca de endereços. Uma linha só (id 1).
-model StoreLocation {
-  id        Int      @id @default(1)
-  address   String // rua, número e bairro
-  city      String
-  state     String // UF em maiúsculas
-  zip       String // CEP só com os dígitos
-  lat       Float
-  lng       Float
-  updatedAt DateTime @updatedAt
+enum StoreStatus {
+  PENDING // cadastrada, esperando a aprovação da plataforma
+  ACTIVE // aparece na vitrine
+  SUSPENDED // tirada da vitrine pela plataforma; pedidos antigos continuam
 }
 
+// Loja (lanchonete, restaurante) da vitrine. Cada uma tem cardápio, pedidos e
+// entregadores próprios, e recebe o pagamento na entrega. O endereço é o ponto
+// de partida das rotas até os clientes.
+// A migration também cria CHECKs: slug em minúsculas com hífens, valores em
+// centavos não negativos, UF com 2 letras, CEP com 8 dígitos e endereço
+// completo (com o ponto) ou nenhum.
+model Store {
+  id          String      @id @default(uuid())
+  // pedaço do link da loja: /loja/x-burguer
+  slug        String      @unique
+  name        String
+  description String      @default("")
+  phone       String      @default("")
+  logo        String      @default("")
+  status      StoreStatus @default(PENDING)
+  // aberta agora, decidido pelo lojista: fechada não recebe pedidos
+  isOpen      Boolean     @default(false)
+
+  // endereço e ponto no mapa; nulos até o lojista cadastrar
+  address String?
+  city    String?
+  state   String?
+  zip     String?
+  lat     Float?
+  lng     Float?
+
+  // entrega, em centavos: grátis quando o subtotal passa do limite (nulo: nunca grátis)
+  deliveryFeeCents       Int
+  freeDeliveryAboveCents Int?
+  minOrderCents          Int  @default(0)
+
+  products         Product[]
+  orders           Order[]
+  deliveryPartners DeliveryPartner[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+}
+
+// Perfil operacional do entregador. Login, contato e status ficam no User.
+// Cada entregador trabalha para uma loja e só recebe pedidos dela.
 model DeliveryPartner {
   id          String   @id @default(uuid())
   userId      String   @unique
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storeId     String
+  store       Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
   vehicleType String   @default("bike") // bike | scooter | car
   isAvailable Boolean  @default(false)
   orders      Order[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([storeId])
 }
