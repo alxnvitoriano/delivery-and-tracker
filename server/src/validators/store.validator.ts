@@ -12,7 +12,7 @@ import {
 import { InputReader, type MoneyRange, type StringRule } from './InputReader.js'
 import { StoreStatus } from '../enums/StoreStatus.js'
 import type { NewAccountInput } from './auth.validator.js'
-import { LATITUDE_RANGE, LONGITUDE_RANGE, NAME_RULE, PHONE_RULE, UUID_PATTERN } from './rules.js'
+import { IMAGE_URL_RULE, LATITUDE_RANGE, LONGITUDE_RANGE, NAME_RULE, PHONE_RULE, UUID_PATTERN } from './rules.js'
 
 const STORE_FIELDS = ['address', 'city', 'state', 'zip', 'lat', 'lng'] as const
 
@@ -20,6 +20,8 @@ const STORE_NAME_RULE: StringRule = { min: 2, max: 80, collapseSpaces: true }
 const STORE_DESCRIPTION_RULE: StringRule = { max: 300, allowEmpty: true }
 // telefone de contato da loja; "" apaga
 const STORE_PHONE_RULE: StringRule = { ...PHONE_RULE, allowEmpty: true }
+// logo da loja na vitrine: link de imagem, como a foto do produto; "" apaga
+const STORE_LOGO_RULE: StringRule = { ...IMAGE_URL_RULE, allowEmpty: true }
 // taxa de entrega: de grátis (0) a R$ 100
 const DELIVERY_FEE_RANGE: MoneyRange = { minCents: 0, maxCents: 10_000 }
 // entrega grátis acima de / pedido mínimo: até R$ 1.000
@@ -32,6 +34,7 @@ export interface StoreSettingsInput {
     name?: string
     description?: string
     phone?: string
+    logo?: string
     deliveryFeeCents?: number
     freeDeliveryAboveCents?: number | null
     minOrderCents?: number
@@ -66,13 +69,14 @@ export const validateCreateStore = (body: unknown): NewStoreInput => {
 // PATCH /api/stores/:id: só o que veio muda. A situação (vitrine) e o link não
 // mudam por aqui.
 export const validateUpdateStore = (body: unknown): StoreSettingsInput => {
-    const fields = ['name', 'description', 'phone', 'deliveryFee', 'freeDeliveryAbove', 'minOrder', 'isOpen'] as const
+    const fields = ['name', 'description', 'phone', 'logo', 'deliveryFee', 'freeDeliveryAbove', 'minOrder', 'isOpen'] as const
     const reader = new InputReader(body, fields)
     reader.requireAtLeastOne(fields)
     const input: StoreSettingsInput = {
         name: reader.optionalString('name', STORE_NAME_RULE),
         description: reader.optionalString('description', STORE_DESCRIPTION_RULE),
         phone: reader.optionalString('phone', STORE_PHONE_RULE),
+        logo: reader.optionalString('logo', STORE_LOGO_RULE),
         deliveryFeeCents: reader.optionalMoney('deliveryFee', DELIVERY_FEE_RANGE),
         freeDeliveryAboveCents: reader.nullableMoney('freeDeliveryAbove', FREE_DELIVERY_RANGE),
         minOrderCents: reader.optionalMoney('minOrder', MIN_ORDER_RANGE),
@@ -135,6 +139,15 @@ export const validateStoreStatus = (body: unknown): StoreStatusInput => {
     }
     reader.finish()
     return { status, reason }
+}
+
+// Link da loja na vitrine: malformado responde 404, como um link inexistente
+// (mesmo formato do CHECK Store_slug_format)
+export const validateStoreSlug = (slug: unknown): string => {
+    if (typeof slug !== 'string' || slug.length > 60 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) {
+        throw Errors.notFound(STORE_NOT_FOUND_MESSAGE)
+    }
+    return slug
 }
 
 // Id malformado responde 404, como um id inexistente.

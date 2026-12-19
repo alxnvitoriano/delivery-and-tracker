@@ -36,3 +36,11 @@ export const createStoresRouter = ({ controller, authenticate }: StoreRouterDeps
 
     return router
 }
+
+// Montado em /api/showcase: a vitrine lê as lojas aprovadas sem login
+export const createShowcaseRouter = ({ controller }: Pick<StoreRouterDeps, 'controller'>): Router => {
+    const router = Router()
+    router.get('/stores', controller.showcaseList)
+    router.get('/stores/:slug', controller.showcaseGet)
+    return router
+}

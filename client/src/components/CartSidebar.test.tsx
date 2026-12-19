@@ -1,13 +1,46 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it, vi } from 'vitest'
-import type { CartItem, Product, User } from '../types'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CartItem, Product, ShowcaseStore, User } from '../types'
 import { AuthContext, type AuthContextType } from '../context/useAuth'
 import { CartContext, type CartContextType } from '../context/useCart'
+import { ApiError } from '../services/api'
+import { getShowcaseStore } from '../services/stores'
 import CartSidebar from './CartSidebar'
+
+// a loja do carrinho vem da vitrine: taxa, entrega grátis, mínimo, aberta
+vi.mock('../services/stores', () => ({ getShowcaseStore: vi.fn() }))
+
+const STORE_SUMMARY = {
+    id: 's1',
+    slug: 'burguer-do-ze',
+    name: 'Burguer do Zé',
+    isOpen: true,
+}
+
+const showcaseStore = (
+    overrides: Partial<ShowcaseStore> = {}
+): ShowcaseStore => ({
+    ...STORE_SUMMARY,
+    description: '',
+    phone: '',
+    logo: '',
+    deliveryFee: 4.99,
+    freeDeliveryAbove: 60,
+    minOrder: 0,
+    address: null,
+    ...overrides,
+})
+
+beforeEach(() => {
+    vi.mocked(getShowcaseStore).mockReset()
+    vi.mocked(getShowcaseStore).mockResolvedValue(showcaseStore())
+})
 
 const product = (overrides: Partial<Product>): Product => ({
     id: 'p1',
+    storeId: STORE_SUMMARY.id,
+    store: STORE_SUMMARY,
     name: 'Maçã',
     description: '',
     price: 12.5,
@@ -35,7 +68,11 @@ const renderCart = (
 ) => {
     const cart: CartContextType = {
         items,
+        cartStore: items[0]?.product.store ?? null,
         addToCart: vi.fn(),
+        pendingStoreSwitch: null,
+        confirmStoreSwitch: vi.fn(),
+        cancelStoreSwitch: vi.fn(),
         removeFromCart: vi.fn(),
         updateQuantity: vi.fn(),
         clearCart: vi.fn(),
@@ -79,7 +116,7 @@ describe('CartSidebar', () => {
         expect(container.innerHTML).toBe('')
     })
 
-    it('mostra preços, subtotal, entrega e total no formato brasileiro', () => {
+    it('mostra preços, subtotal, entrega e total no formato brasileiro', async () => {
         renderCart([
             { product: product({}), quantity: 2 },
             {
@@ -96,16 +133,22 @@ describe('CartSidebar', () => {
         expect(screen.getByText('R$ 12,50 / kg')).toBeTruthy()
         expect(screen.getByText('R$ 25,00')).toBeTruthy()
         expect(row('Subtotal')).toBe('SubtotalR$ 29,99')
+        await screen.findByText(
+            'Entrega grátis para pedidos acima de R$ 60,00!'
+        )
         expect(row('Entrega')).toBe('EntregaR$ 4,99')
         expect(row('Total')).toBe('TotalR$ 34,98')
-        expect(
-            screen.getByText('Entrega grátis para pedidos acima de R$ 60,00!')
-        ).toBeTruthy()
+        expect(screen.getByRole('link', { name: 'Burguer do Zé' })).toBeTruthy()
+        expect(getShowcaseStore).toHaveBeenCalledWith(
+            'burguer-do-ze',
+            expect.anything()
+        )
     })
 
-    it('acima de R$ 60, a entrega é grátis', () => {
+    it('acima do valor da loja, a entrega é grátis', async () => {
         renderCart([{ product: product({ price: 31 }), quantity: 2 }])
         expect(screen.getByText('1 item')).toBeTruthy()
+        await screen.findByText('Grátis')
         expect(row('Entrega')).toBe('EntregaGrátis')
         expect(row('Total')).toBe('TotalR$ 62,00')
         expect(screen.queryByText(/Entrega grátis para pedidos/)).toBeNull()
@@ -144,5 +187,56 @@ describe('CartSidebar', () => {
         expect(
             screen.getByText('Pedidos são feitos com uma conta de cliente.')
         ).toBeTruthy()
+    })
+})
+
+describe('CartSidebar: regras da loja', () => {
+    const checkoutButton = () =>
+        screen.getByRole('button', {
+            name: 'Ir para o pagamento',
+        }) as HTMLButtonElement
+
+    it('usa a taxa da loja e não promete entrega grátis quando a loja não dá', async () => {
+        vi.mocked(getShowcaseStore).mockResolvedValue(
+            showcaseStore({ deliveryFee: 3.5, freeDeliveryAbove: null })
+        )
+        renderCart([{ product: product({ price: 100 }), quantity: 1 }])
+        await screen.findByText('R$ 3,50')
+        expect(row('Total')).toBe('TotalR$ 103,50')
+        expect(screen.queryByText(/Entrega grátis para pedidos/)).toBeNull()
+        expect(checkoutButton().disabled).toBe(false)
+    })
+
+    it('abaixo do pedido mínimo, diz quanto falta e não deixa seguir', async () => {
+        vi.mocked(getShowcaseStore).mockResolvedValue(
+            showcaseStore({ minOrder: 30 })
+        )
+        renderCart([{ product: product({}), quantity: 2 }])
+        expect((await screen.findByRole('alert')).textContent).toBe(
+            'Faltam R$ 5,00 para o pedido mínimo de R$ 30,00.'
+        )
+        expect(checkoutButton().disabled).toBe(true)
+    })
+
+    it('loja fechada não deixa seguir', async () => {
+        vi.mocked(getShowcaseStore).mockResolvedValue(
+            showcaseStore({ isOpen: false })
+        )
+        renderCart([{ product: product({}), quantity: 1 }])
+        expect((await screen.findByRole('alert')).textContent).toBe(
+            'Burguer do Zé está fechada agora. Volte mais tarde.'
+        )
+        expect(checkoutButton().disabled).toBe(true)
+    })
+
+    it('loja que saiu da vitrine não deixa seguir', async () => {
+        vi.mocked(getShowcaseStore).mockRejectedValue(
+            new ApiError(404, 'NOT_FOUND', 'Loja não encontrada.')
+        )
+        renderCart([{ product: product({}), quantity: 1 }])
+        expect((await screen.findByRole('alert')).textContent).toBe(
+            'Esta loja saiu da vitrine. Esvazie o carrinho para pedir em outra.'
+        )
+        expect(checkoutButton().disabled).toBe(true)
     })
 })

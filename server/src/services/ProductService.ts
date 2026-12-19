@@ -5,7 +5,7 @@ import type { Product } from '../generated/prisma/client.js'
 import type { ProductRepository, ProductUpdate } from '../repositories/ProductRepository.js'
 import type { StoreRepository } from '../repositories/StoreRepository.js'
 import type { AuthUser } from '../types/auth.js'
-import type { ProductPage } from '../types/product.js'
+import type { ProductPage, ProductWithStore } from '../types/product.js'
 import { managesStore, panelStoreScope } from '../utils/storeAccess.js'
 import { buildSearchText, categoriesMatching } from '../utils/search.js'
 import {
@@ -42,36 +42,38 @@ export class ProductService {
             skip: (page - 1) * limit,
             take: limit,
         })
-        return { items, total, page, limit }
+        return { items: await this.withStores(items), total, page, limit }
     }
 
     // produto oculto, ou de loja fora da vitrine, só aparece para quem cuida
     // da loja dele; para os demais ele não existe
-    async getById(id: string, viewer?: AuthUser): Promise<Product> {
+    async getById(id: string, viewer?: AuthUser): Promise<ProductWithStore> {
         const product = await this.products.findById(id)
         if (!product) throw Errors.notFound(NOT_FOUND_MESSAGE)
-        if (managesStore(viewer, product.storeId)) return product
-        const store = product.isActive ? await this.stores.findById(product.storeId) : null
-        if (store?.status !== StoreStatus.ACTIVE) throw Errors.notFound(NOT_FOUND_MESSAGE)
-        return product
+        const store = await this.stores.findById(product.storeId)
+        if (!store) throw Errors.notFound(NOT_FOUND_MESSAGE)
+        if (managesStore(viewer, product.storeId)) return { product, store }
+        if (!product.isActive || store.status !== StoreStatus.ACTIVE) throw Errors.notFound(NOT_FOUND_MESSAGE)
+        return { product, store }
     }
 
     // LOJISTA: sempre na loja dele. ADMIN: na loja informada ou, sem ela, na
     // loja principal.
-    async create({ storeId, ...input }: CreateProductInput, viewer: AuthUser): Promise<Product> {
+    async create({ storeId, ...input }: CreateProductInput, viewer: AuthUser): Promise<ProductWithStore> {
         const scoped = panelStoreScope(viewer, storeId)
         const store = scoped ? await this.stores.findById(scoped) : await this.stores.findPrimary()
         if (!store) throw Errors.validation({ storeId: 'Loja não encontrada.' })
-        return this.products.create({
+        const product = await this.products.create({
             ...input,
             storeId: store.id,
             searchText: buildSearchText(input.name, input.description),
         })
+        return { product, store }
     }
 
     // Atualização parcial: o preço "de" é conferido contra o resultado final,
     // juntando o que veio com o que já está salvo.
-    async update(id: string, input: UpdateProductInput, viewer: AuthUser): Promise<Product> {
+    async update(id: string, input: UpdateProductInput, viewer: AuthUser): Promise<ProductWithStore> {
         const current = await this.products.findById(id)
         if (!current || !managesStore(viewer, current.storeId)) throw Errors.notFound(NOT_FOUND_MESSAGE)
 
@@ -86,6 +88,18 @@ export class ProductService {
         if (input.name !== undefined || input.description !== undefined) {
             data.searchText = buildSearchText(input.name ?? current.name, input.description ?? current.description)
         }
-        return this.products.update(id, data)
+        const [product] = await this.withStores([await this.products.update(id, data)])
+        if (!product) throw Errors.notFound(NOT_FOUND_MESSAGE)
+        return product
+    }
+
+    // junta a loja de cada produto (uma consulta para a página toda)
+    private async withStores(products: Product[]): Promise<ProductWithStore[]> {
+        const ids = [...new Set(products.map((product) => product.storeId))]
+        const stores = new Map((await this.stores.findManyByIds(ids)).map((store) => [store.id, store]))
+        return products.flatMap((product) => {
+            const store = stores.get(product.storeId)
+            return store ? [{ product, store }] : []
+        })
     }
 }

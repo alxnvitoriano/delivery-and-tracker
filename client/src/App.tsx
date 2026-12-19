@@ -15,6 +15,8 @@ const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const StoreSignup = lazy(() => import("./pages/StoreSignup"));
 const Products = lazy(() => import("./pages/Products"));
 const ProductsPage = lazy(() => import("./pages/ProductsPage"));
+const Stores = lazy(() => import("./pages/Stores"));
+const StorePage = lazy(() => import("./pages/StorePage"));
 const SearchResults = lazy(() => import("./pages/SearchResults"));
 const FlashDeals = lazy(() => import("./pages/FlashDeals"));
 const Checkout = lazy(() => import("./pages/Checkout"));
@@ -80,6 +82,8 @@ const App = () => {
             <Route index element={<Home />} />
             <Route path="/products" element={<Products />} />
             <Route path="/products/:id" element={<ProductsPage />} />
+            <Route path="/lojas" element={<Stores />} />
+            <Route path="/lojas/:slug" element={<StorePage />} />
             <Route path="/search" element={<SearchResults />} />
             <Route path="/deals" element={<FlashDeals />} />
             {/* pedidos e endereços são só do cliente (a API recusa os outros papéis) */}

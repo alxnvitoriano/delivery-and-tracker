@@ -1,0 +1,71 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it, vi } from 'vitest'
+import type { Product, ProductStore } from '../types'
+import { CartContext, type CartContextType } from '../context/useCart'
+import ProductCard from './ProductCard'
+
+const product = (store: ProductStore): Product => ({
+    id: 'p1',
+    storeId: store.id,
+    store,
+    name: 'X-Burguer',
+    description: '',
+    price: 22,
+    originalPrice: null,
+    discount: 0,
+    image: '',
+    category: 'lanches',
+    unit: 'un',
+    stock: 5,
+    isOrganic: false,
+    isActive: true,
+    rating: 0,
+    reviewCount: 0,
+    createdAt: '',
+    updatedAt: '',
+})
+
+const renderCard = (store: ProductStore) => {
+    const addToCart = vi.fn()
+    const cart = { addToCart } as unknown as CartContextType
+    render(
+        <MemoryRouter>
+            <CartContext.Provider value={cart}>
+                <ProductCard product={product(store)} />
+            </CartContext.Provider>
+        </MemoryRouter>
+    )
+    return addToCart
+}
+
+const STORE = { id: 's1', slug: 'burguer-do-ze', name: 'Burguer do Zé' }
+
+describe('ProductCard', () => {
+    it('mostra a loja, com link para a página dela', () => {
+        renderCard({ ...STORE, isOpen: true })
+        const link = screen.getByRole('link', { name: 'Burguer do Zé' })
+        expect(link.getAttribute('href')).toBe('/lojas/burguer-do-ze')
+    })
+
+    it('loja aberta: o botão põe no carrinho', () => {
+        const addToCart = renderCard({ ...STORE, isOpen: true })
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Adicionar X-Burguer ao carrinho',
+            })
+        )
+        expect(addToCart).toHaveBeenCalledTimes(1)
+    })
+
+    it('loja fechada: o produto aparece, mas o botão fica desligado', () => {
+        const addToCart = renderCard({ ...STORE, isOpen: false })
+        const button = screen.getByRole('button', {
+            name: 'Burguer do Zé está fechada agora',
+        }) as HTMLButtonElement
+        expect(button.disabled).toBe(true)
+        fireEvent.click(button)
+        expect(addToCart).not.toHaveBeenCalled()
+        expect(screen.getByText('Burguer do Zé · fechada')).toBeTruthy()
+    })
+})

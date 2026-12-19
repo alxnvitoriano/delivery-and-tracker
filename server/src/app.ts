@@ -21,7 +21,7 @@ import { createGeoRouter } from './routes/geo.routes.js'
 import { createOrderRouter } from './routes/order.routes.js'
 import { createPaymentRouter } from './routes/payment.routes.js'
 import { createProductRouter } from './routes/product.routes.js'
-import { createStoreRouter, createStoresRouter } from './routes/store.routes.js'
+import { createShowcaseRouter, createStoreRouter, createStoresRouter } from './routes/store.routes.js'
 import { createUserRouter } from './routes/user.routes.js'
 import { AddressService } from './services/AddressService.js'
 import { AuthService } from './services/AuthService.js'
@@ -152,6 +152,7 @@ export function createApp({
     )
     app.use('/api/store', createStoreRouter({ controller: storeController, authenticate }))
     app.use('/api/stores', createStoresRouter({ controller: storeController, authenticate }))
+    app.use('/api/showcase', createShowcaseRouter({ controller: storeController }))
     app.use(
         '/api/geo',
         createGeoRouter({

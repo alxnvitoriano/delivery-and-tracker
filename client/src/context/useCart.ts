@@ -1,11 +1,25 @@
 import { createContext, useContext } from "react";
-import type { CartItem, Product, Quote } from "../types";
+import type { CartItem, Product, ProductStore, Quote } from "../types";
+
+// produto de outra loja: o cliente escolhe se esvazia o carrinho para ele
+export interface PendingStoreSwitch {
+  from: ProductStore;
+  product: Product;
+  quantity: number;
+}
 
 // Fica fora do CartContext.tsx para que aquele arquivo exporte só o
 // componente (exigência do Fast Refresh / react-refresh/only-export-components).
 export interface CartContextType {
   items: CartItem[];
+  // a loja dos itens; null com o carrinho vazio
+  cartStore: ProductStore | null;
+  // de outra loja, não entra: abre a pergunta de trocar de loja
   addToCart: (product: Product, quantity?: number) => void;
+  pendingStoreSwitch: PendingStoreSwitch | null;
+  // esvazia o carrinho e põe o produto que estava esperando
+  confirmStoreSwitch: () => void;
+  cancelStoreSwitch: () => void;
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;

@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import type { Product } from '../types'
 import { Plus, StarIcon } from 'lucide-react'
 import { useCart } from '../context/useCart'
@@ -12,6 +12,8 @@ interface Props {
 const ProductCard = ({ product }: Props) => {
     const { addToCart } = useCart()
     const navigate = useNavigate()
+    // loja fechada: o produto aparece, mas não entra no carrinho
+    const storeOpen = product.store.isOpen
 
     return (
         <div
@@ -37,9 +39,17 @@ const ProductCard = ({ product }: Props) => {
             </div>
             {/* INFO */}
             <div className="p-3.5 text-zinc-700">
-                <h3 className="mb-1.5 line-clamp-2 text-sm leading-snug">
+                <h3 className="line-clamp-2 text-sm leading-snug">
                     {product.name}
                 </h3>
+                <Link
+                    to={`/lojas/${product.store.slug}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="text-app-text-light hover:text-app-green mb-1.5 block truncate text-xs hover:underline"
+                >
+                    {product.store.name}
+                    {!storeOpen && ' · fechada'}
+                </Link>
                 {/* RATING */}
                 {product.rating > 0 && (
                     <div className="mb-2 flex items-center gap-1">
@@ -70,12 +80,18 @@ const ProductCard = ({ product }: Props) => {
                     </div>
                     <button
                         type="button"
-                        aria-label={`Adicionar ${product.name} ao carrinho`}
+                        aria-label={
+                            storeOpen
+                                ? `Adicionar ${product.name} ao carrinho`
+                                : `${product.store.name} está fechada agora`
+                        }
+                        title={storeOpen ? undefined : 'Loja fechada agora'}
+                        disabled={!storeOpen}
                         onClick={(e) => {
                             e.stopPropagation()
                             addToCart(product)
                         }}
-                        className="bg-app-orange flex-center hover:bg-app-orange-dark size-7 shrink-0 rounded-full text-white transition-colors active:scale-95"
+                        className="bg-app-orange flex-center hover:bg-app-orange-dark size-7 shrink-0 rounded-full text-white transition-colors active:scale-95 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:active:scale-100"
                     >
                         <Plus className="size-3.5" />
                     </button>

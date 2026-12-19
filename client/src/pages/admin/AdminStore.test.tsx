@@ -73,8 +73,14 @@ describe('Minha loja', () => {
         renderPage()
 
         expect(screen.getByText(/espera a aprovação/)).toBeTruthy()
-        expect((screen.getByLabelText('Taxa de entrega (R$)') as HTMLInputElement).value).toBe('4,99')
-        expect((screen.getByLabelText('Grátis acima de (R$)') as HTMLInputElement).value).toBe('60,00')
+        expect(
+            (screen.getByLabelText('Taxa de entrega (R$)') as HTMLInputElement)
+                .value
+        ).toBe('4,99')
+        expect(
+            (screen.getByLabelText('Grátis acima de (R$)') as HTMLInputElement)
+                .value
+        ).toBe('60,00')
         expect(screen.getByText('Fechada agora')).toBeTruthy()
     })
 
@@ -85,7 +91,9 @@ describe('Minha loja', () => {
             statusReason: 'Não atendemos esse bairro ainda.',
         })
         expect(screen.getByText(/não foi aprovada/)).toBeTruthy()
-        expect(screen.getByText('Não atendemos esse bairro ainda.')).toBeTruthy()
+        expect(
+            screen.getByText('Não atendemos esse bairro ainda.')
+        ).toBeTruthy()
         unmount()
 
         renderPage({ ...STORE, status: 'SUSPENDED', statusReason: 'Atrasos.' })
@@ -107,10 +115,36 @@ describe('Minha loja', () => {
             name: 'Pão & Cia',
             phone: '',
             description: '',
+            logo: '',
             deliveryFee: 3.5,
             freeDeliveryAbove: null,
             minOrder: 1000,
         })
+    })
+
+    it('salva o logo da loja e recusa um link que não é http(s)', async () => {
+        vi.mocked(updateStore).mockResolvedValue(STORE)
+        renderPage()
+
+        type('Logo (link da imagem)', 'javascript:alert(1)')
+        fireEvent.click(screen.getByText('Salvar dados da loja'))
+        expect(
+            screen.getByText('Informe um link http(s) de imagem.')
+        ).toBeTruthy()
+        expect(updateStore).not.toHaveBeenCalled()
+
+        type('Logo (link da imagem)', ' https://cdn.exemplo.com/logo.png ')
+        expect(screen.getByAltText('Prévia do logo').getAttribute('src')).toBe(
+            'https://cdn.exemplo.com/logo.png'
+        )
+        fireEvent.click(screen.getByText('Salvar dados da loja'))
+        await waitFor(() => expect(storeSaved).toHaveBeenCalled())
+        expect(updateStore).toHaveBeenCalledWith(
+            's2',
+            expect.objectContaining({
+                logo: 'https://cdn.exemplo.com/logo.png',
+            })
+        )
     })
 
     it('não envia um valor que não é dinheiro', () => {

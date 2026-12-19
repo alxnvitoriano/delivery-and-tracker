@@ -34,6 +34,7 @@ const SETTINGS_FIELDS = [
     'name',
     'phone',
     'description',
+    'logo',
     'deliveryFee',
     'freeDeliveryAbove',
     'minOrder',
@@ -49,6 +50,7 @@ const toSettingsDraft = (store: PanelStore): SettingsDraft => ({
     name: store.name,
     phone: store.phone,
     description: store.description,
+    logo: store.logo,
     deliveryFee: toMoneyText(store.deliveryFee),
     freeDeliveryAbove:
         store.freeDeliveryAbove === null
@@ -93,8 +95,12 @@ function SettingsForm({
                 ? null
                 : readMoney(draft.freeDeliveryAbove)
         const found: SettingsErrors = {}
-        if (draft.name.trim().length < 2)
-            found.name = 'Informe o nome da loja.'
+        if (draft.name.trim().length < 2) found.name = 'Informe o nome da loja.'
+        if (
+            draft.logo.trim() !== '' &&
+            !/^https?:\/\/\S+$/i.test(draft.logo.trim())
+        )
+            found.logo = 'Informe um link http(s) de imagem.'
         if (deliveryFee === undefined) found.deliveryFee = MONEY_MESSAGE
         if (minOrder === undefined) found.minOrder = MONEY_MESSAGE
         if (freeDeliveryAbove === undefined)
@@ -111,6 +117,7 @@ function SettingsForm({
                 name: draft.name.trim(),
                 phone: draft.phone.trim(),
                 description: draft.description.trim(),
+                logo: draft.logo.trim(),
                 deliveryFee,
                 freeDeliveryAbove,
                 minOrder,
@@ -147,8 +154,14 @@ function SettingsForm({
         >
             <h2 className="font-semibold text-zinc-900">Dados e entrega</h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="Nome da loja" error={errors.name}>
-                    {textInput('name', { maxLength: 80, autoComplete: 'organization' })}
+                <Field
+                    label="Nome da loja"
+                    error={errors.name}
+                >
+                    {textInput('name', {
+                        maxLength: 80,
+                        autoComplete: 'organization',
+                    })}
                 </Field>
                 <Field
                     label="Telefone"
@@ -178,6 +191,29 @@ function SettingsForm({
                     />
                 )}
             </Field>
+            <div className="flex items-start gap-4">
+                <div className="min-w-0 flex-1">
+                    <Field
+                        label="Logo (link da imagem)"
+                        error={errors.logo}
+                        hint="Opcional: aparece na vitrine. Sem logo, vale a inicial do nome."
+                    >
+                        {textInput('logo', {
+                            type: 'url',
+                            inputMode: 'url',
+                            maxLength: 2048,
+                            placeholder: 'https://...',
+                        })}
+                    </Field>
+                </div>
+                {/^https?:\/\/\S+$/i.test(draft.logo.trim()) && (
+                    <img
+                        src={draft.logo.trim()}
+                        alt="Prévia do logo"
+                        className="border-app-border mt-6 size-14 shrink-0 rounded-2xl border object-cover"
+                    />
+                )}
+            </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <Field
                     label="Taxa de entrega (R$)"
@@ -201,7 +237,11 @@ function SettingsForm({
                     {textInput('minOrder', { inputMode: 'decimal' })}
                 </Field>
             </div>
-            <button type="submit" disabled={saving} className={buttonClass}>
+            <button
+                type="submit"
+                disabled={saving}
+                className={buttonClass}
+            >
                 {saving && <Loader2Icon className="size-4 animate-spin" />}
                 {saving ? 'Salvando...' : 'Salvar dados da loja'}
             </button>
@@ -383,7 +423,11 @@ function LocationForm({
                 errors={errors}
                 showStore={false}
             />
-            <button type="submit" disabled={saving} className={buttonClass}>
+            <button
+                type="submit"
+                disabled={saving}
+                className={buttonClass}
+            >
                 {saving && <Loader2Icon className="size-4 animate-spin" />}
                 {saving ? 'Salvando...' : 'Salvar endereço da loja'}
             </button>
@@ -426,8 +470,8 @@ export default function AdminStore() {
                 >
                     A loja ainda não aparece na vitrine: ela espera a aprovação
                     da plataforma. Enquanto isso, cadastre os produtos, os
-                    entregadores e o endereço (sem o endereço no mapa a loja
-                    não pode ser aprovada).
+                    entregadores e o endereço (sem o endereço no mapa a loja não
+                    pode ser aprovada).
                 </p>
             )}
             {store.status === 'SUSPENDED' && (
@@ -466,7 +510,10 @@ export default function AdminStore() {
                 </div>
             )}
 
-            <OpenToggle store={store} onSaved={storeSaved} />
+            <OpenToggle
+                store={store}
+                onSaved={storeSaved}
+            />
             {/* salvar remonta o formulário com os dados salvos; abrir ou
                 fechar a loja não apaga o que está sendo digitado no outro */}
             <SettingsForm

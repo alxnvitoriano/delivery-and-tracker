@@ -245,8 +245,36 @@ export interface Quote {
     subtotal: number
     deliveryFee: number
     total: number
-    // entrega grátis quando o subtotal passa deste valor
-    freeDeliveryAbove: number
+    // entrega grátis quando o subtotal passa deste valor; null: a loja não dá
+    freeDeliveryAbove: number | null
+    store: { id: string; slug: string; name: string }
+}
+
+// A loja como o cliente vê na vitrine (GET /api/showcase/stores). Valores em reais.
+export interface ShowcaseStore {
+    id: string
+    // pedaço do link: /lojas/:slug
+    slug: string
+    name: string
+    description: string
+    phone: string
+    logo: string
+    // fechada: dá para ver o cardápio, mas não para pedir
+    isOpen: boolean
+    deliveryFee: number
+    // null: a entrega nunca é grátis
+    freeDeliveryAbove: number | null
+    minOrder: number
+    // null enquanto a loja não cadastrou o endereço
+    address: { address: string; city: string; state: string } | null
+}
+
+// a loja, como vem em cada produto
+export interface ProductStore {
+    id: string
+    slug: string
+    name: string
+    isOpen: boolean
 }
 
 export interface Category {
@@ -258,6 +286,9 @@ export interface Category {
 // Mesmo formato que a API devolve (PublicProduct do server). Preços em reais.
 export interface Product {
     id: string
+    // a loja dona do produto: o carrinho é de uma loja só
+    storeId: string
+    store: ProductStore
     name: string
     description: string
     price: number

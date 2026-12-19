@@ -95,16 +95,20 @@ function ProductDetails({ product }: { product: Product }) {
     // quantidade escolhida antes de ir ao carrinho
     const [localQuantity, setLocalQuantity] = useState(1)
 
-    // mais produtos da mesma categoria; se falharem, a seção só não aparece
-    const related = useRemoteData(`related:${product.category}`, (signal) =>
-        listProducts(
-            {
-                category: product.category,
-                inStock: true,
-                limit: RELATED_COUNT + 1,
-            },
-            signal
-        )
+    // mais produtos da mesma categoria, da mesma loja (o carrinho é de uma
+    // loja só); se falharem, a seção só não aparece
+    const related = useRemoteData(
+        `related:${product.storeId}:${product.category}`,
+        (signal) =>
+            listProducts(
+                {
+                    storeId: product.storeId,
+                    category: product.category,
+                    inStock: true,
+                    limit: RELATED_COUNT + 1,
+                },
+                signal
+            )
     )
     const relatedProducts = (related.data?.items ?? [])
         .filter((p) => p.id !== product.id)
@@ -114,6 +118,8 @@ function ProductDetails({ product }: { product: Product }) {
     const inCart = !!cartItem
     const displayQuantity = inCart ? cartItem.quantity : localQuantity
     const inStock = product.stock > 0
+    // loja fechada: dá para ver, não para pedir
+    const storeOpen = product.store.isOpen
 
     const handleMinus = () => {
         if (inCart) {
@@ -218,9 +224,23 @@ function ProductDetails({ product }: { product: Product }) {
                                 {categoryName}
                             </span>
 
-                            <h1 className="text-app-green mb-3 text-2xl font-semibold md:text-3xl">
+                            <h1 className="text-app-green mb-1 text-2xl font-semibold md:text-3xl">
                                 {product.name}
                             </h1>
+                            <p className="text-app-text-light mb-3 text-sm">
+                                de{' '}
+                                <Link
+                                    to={`/lojas/${product.store.slug}`}
+                                    className="text-app-green font-semibold hover:underline"
+                                >
+                                    {product.store.name}
+                                </Link>
+                                {!storeOpen && (
+                                    <span className="ml-2 rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">
+                                        Fechada agora
+                                    </span>
+                                )}
+                            </p>
 
                             {/* RATING */}
                             {product.rating > 0 && (
@@ -320,7 +340,9 @@ function ProductDetails({ product }: { product: Product }) {
                                         if (!inCart)
                                             addToCart(product, localQuantity)
                                     }}
-                                    disabled={!inStock}
+                                    disabled={
+                                        !inStock || (!inCart && !storeOpen)
+                                    }
                                     className={`flex-center flex-1 gap-2 rounded-xl py-3 font-semibold transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
                                         inCart
                                             ? 'bg-app-cream text-app-green border-app-green border'
@@ -330,7 +352,9 @@ function ProductDetails({ product }: { product: Product }) {
                                     <ShoppingCartIcon className="h-4 w-4" />
                                     {inCart
                                         ? 'Adicionado ao carrinho'
-                                        : 'Adicionar ao carrinho'}
+                                        : storeOpen
+                                          ? 'Adicionar ao carrinho'
+                                          : 'Loja fechada agora'}
                                 </button>
                             </div>
                         </div>

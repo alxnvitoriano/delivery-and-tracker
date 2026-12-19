@@ -4,11 +4,12 @@ import { getAuthUser } from '../middlewares/authenticate.js'
 import { locationOf, type StoreLocationData } from '../repositories/StoreRepository.js'
 import type { StoreService } from '../services/StoreService.js'
 import { sendSuccess } from '../utils/response.js'
-import { toAdminStore, toPanelStore } from '../utils/storeMapper.js'
+import { toAdminStore, toPanelStore, toShowcaseStore } from '../utils/storeMapper.js'
 import {
     validateCreateStore,
     validateStoreId,
     validateStoreLocation,
+    validateStoreSlug,
     validateStoreStatus,
     validateUpdateStore,
 } from '../validators/store.validator.js'
@@ -31,6 +32,20 @@ export class StoreController {
         if (!store) throw Errors.notFound('Nenhuma loja cadastrada.')
         const updated = await this.storeService.updateLocation(store.id, data, getAuthUser(req))
         sendSuccess(res, 200, { store: locationOf(updated) })
+    }
+
+    // ---- /api/showcase: lojas da vitrine (público) ----
+
+    // GET /api/showcase/stores: as aprovadas, abertas primeiro
+    showcaseList = async (_req: Request, res: Response): Promise<void> => {
+        const stores = await this.storeService.showcase()
+        sendSuccess(res, 200, { stores: stores.map(toShowcaseStore) })
+    }
+
+    // GET /api/showcase/stores/:slug
+    showcaseGet = async (req: Request, res: Response): Promise<void> => {
+        const store = await this.storeService.showcaseBySlug(validateStoreSlug(req.params.slug))
+        sendSuccess(res, 200, { store: toShowcaseStore(store) })
     }
 
     // ---- /api/stores: painel das lojas ----

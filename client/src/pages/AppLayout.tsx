@@ -5,6 +5,7 @@ import Loading from "../components/Loading";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import CartSidebar from "../components/CartSidebar";
+import CartStoreSwitchModal from "../components/CartStoreSwitchModal";
 
 const AppLayout = () => {
   return (
@@ -18,6 +19,7 @@ const AppLayout = () => {
       </main>
       <Footer />
       <CartSidebar />
+      <CartStoreSwitchModal />
     </>
   );
 };

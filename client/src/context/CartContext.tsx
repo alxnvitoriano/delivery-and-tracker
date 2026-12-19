@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import type { CartItem, Product, Quote } from '../types'
-import { CartContext } from './useCart'
+import type { CartItem, Product, ProductStore, Quote } from '../types'
+import { CartContext, type PendingStoreSwitch } from './useCart'
 
 const CART_KEY = 'app_cart'
 
-// Um carrinho salvo por uma versão antiga (produtos de exemplo com _id) ou
-// corrompido não pode quebrar a loja: itens fora do formato atual saem.
+// Um carrinho salvo por uma versão antiga (produtos de exemplo com _id, ou de
+// antes das lojas, sem a loja do produto) ou corrompido não pode quebrar a
+// loja: itens fora do formato atual saem.
 const isCartItem = (value: unknown): value is CartItem => {
     if (typeof value !== 'object' || value === null) return false
     const { product, quantity } = value as Partial<CartItem>
     return (
         typeof product?.id === 'string' &&
         typeof product.price === 'number' &&
+        typeof product.store?.id === 'string' &&
+        typeof product.store.slug === 'string' &&
         typeof quantity === 'number' &&
         Number.isInteger(quantity) &&
         quantity > 0
@@ -23,7 +26,11 @@ const loadCart = (): CartItem[] => {
         const saved: unknown = JSON.parse(
             localStorage.getItem(CART_KEY) ?? '[]'
         )
-        return Array.isArray(saved) ? saved.filter(isCartItem) : []
+        if (!Array.isArray(saved)) return []
+        // o carrinho é de uma loja só: fica a loja do primeiro item
+        const items = saved.filter(isCartItem)
+        const storeId = items[0]?.product.store.id
+        return items.filter((item) => item.product.store.id === storeId)
     } catch {
         return []
     }
@@ -33,12 +40,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const [items, setItems] = useState<CartItem[]>(loadCart)
 
     const [isCartOpen, setIsCartOpen] = useState(false)
+    // produto de outra loja esperando o cliente decidir se esvazia o carrinho
+    const [pendingStoreSwitch, setPendingStoreSwitch] =
+        useState<PendingStoreSwitch | null>(null)
+
+    const cartStore: ProductStore | null = items[0]?.product.store ?? null
 
     useEffect(() => {
         localStorage.setItem(CART_KEY, JSON.stringify(items))
     }, [items])
 
-    const addToCart = (product: Product, quantity = 1) => {
+    const putInCart = (product: Product, quantity: number) => {
         setItems((prev) => {
             const existing = prev.find((item) => item.product.id === product.id)
             if (existing) {
@@ -52,6 +64,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
         })
         setIsCartOpen(true)
     }
+
+    // O carrinho é de uma loja só (o pedido sai de uma loja, com a entrega
+    // dela). Produto de outra loja pede antes para esvaziar o carrinho.
+    const addToCart = (product: Product, quantity = 1) => {
+        if (cartStore && cartStore.id !== product.store.id) {
+            setPendingStoreSwitch({ from: cartStore, product, quantity })
+            return
+        }
+        putInCart(product, quantity)
+    }
+
+    const confirmStoreSwitch = () => {
+        if (!pendingStoreSwitch) return
+        const { product, quantity } = pendingStoreSwitch
+        setPendingStoreSwitch(null)
+        setItems([{ product, quantity }])
+        setIsCartOpen(true)
+    }
+
+    const cancelStoreSwitch = useCallback(() => setPendingStoreSwitch(null), [])
 
     const removeFromCart = (productId: string) => {
         setItems((prev) => prev.filter((item) => item.product.id !== productId))
@@ -77,7 +109,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
     // O carrinho guarda o produto como estava quando foi adicionado. A cotação
     // traz os valores atuais do catálogo; sem mudança, o estado fica igual.
     const syncWithQuote = useCallback((quote: Quote) => {
-        const latest = new Map(quote.items.map((line) => [line.productId, line]))
+        const latest = new Map(
+            quote.items.map((line) => [line.productId, line])
+        )
         setItems((prev) => {
             let changed = false
             const next = prev.map((item) => {
@@ -95,7 +129,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
                 }
                 changed = true
                 const { price, stock, name, image, unit } = fresh
-                return { ...item, product: { ...product, price, stock, name, image, unit } }
+                return {
+                    ...item,
+                    product: { ...product, price, stock, name, image, unit },
+                }
             })
             return changed ? next : prev
         })
@@ -111,7 +148,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
         <CartContext.Provider
             value={{
                 items,
+                cartStore,
                 addToCart,
+                pendingStoreSwitch,
+                confirmStoreSwitch,
+                cancelStoreSwitch,
                 removeFromCart,
                 clearCart,
                 syncWithQuote,
