@@ -18,6 +18,12 @@ export interface NewDeliveryPartnerInput extends NewAccountInput {
     storeId?: string
 }
 
+// conta de lojista, criada pelo ADMIN para uma loja
+export interface NewStoreManagerInput extends NewAccountInput {
+    phone: string
+    storeId: string
+}
+
 export interface DeliveryPartnerUpdateInput {
     name?: string
     phone?: string
@@ -27,6 +33,8 @@ export interface DeliveryPartnerUpdateInput {
 export interface ListUsersQuery {
     role?: UserRole
     isActive?: boolean
+    // entregadores e lojistas de uma loja
+    storeId?: string
     page: number
     limit: number
 }
@@ -73,6 +81,19 @@ export const validateCreateDeliveryPartner = (body: unknown): NewDeliveryPartner
     return input
 }
 
+export const validateCreateStoreManager = (body: unknown): NewStoreManagerInput => {
+    const reader = new InputReader(body, ['name', 'email', 'password', 'phone', 'storeId'])
+    const input: NewStoreManagerInput = {
+        name: reader.requiredString('name', NAME_RULE),
+        email: reader.requiredEmail('email'),
+        password: reader.requiredPassword('password', { enforcePolicy: true }),
+        phone: reader.requiredString('phone', PHONE_RULE),
+        storeId: reader.requiredString('storeId', ID_RULE),
+    }
+    reader.finish()
+    return input
+}
+
 export const validateUpdateDeliveryPartner = (body: unknown): DeliveryPartnerUpdateInput => {
     const fields = ['name', 'phone', 'vehicleType'] as const
     const reader = new InputReader(body, fields)
@@ -98,10 +119,11 @@ export const validateCreateAdmin = (body: unknown): NewAccountInput => {
 }
 
 export const validateListUsersQuery = (query: unknown): ListUsersQuery => {
-    const reader = new InputReader(query, ['role', 'isActive', 'page', 'limit'])
+    const reader = new InputReader(query, ['role', 'isActive', 'storeId', 'page', 'limit'])
     const input: ListUsersQuery = {
         role: reader.optionalOneOf('role', USER_ROLES),
         isActive: reader.optionalBooleanString('isActive'),
+        storeId: reader.optionalString('storeId', ID_RULE),
         page: reader.optionalIntegerString('page', { min: 1, max: 10_000 }) ?? 1,
         limit: reader.optionalIntegerString('limit', { min: 1, max: 100 }) ?? 20,
     }

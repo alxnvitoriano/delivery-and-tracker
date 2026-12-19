@@ -6,6 +6,7 @@ import { DuplicateEmailError, OrderItemChangedError } from '../../src/errors/App
 import type {
     Address,
     DeliveryPartner,
+    StoreManager,
     Order,
     OrderItem,
     OrderStatusEvent,
@@ -18,7 +19,12 @@ import type {
 } from '../../src/generated/prisma/client.js'
 import type { AddressData, AddressRepository, AddressUpdate } from '../../src/repositories/AddressRepository.js'
 import type { Repositories } from '../../src/repositories/index.js'
-import type { StoreLocationData, StoreRepository } from '../../src/repositories/StoreRepository.js'
+import type {
+    NewStoreData,
+    StoreLocationData,
+    StoreRepository,
+    StoreSettingsUpdate,
+} from '../../src/repositories/StoreRepository.js'
 import type {
     NewOrderData,
     NewOrderItem,
@@ -57,6 +63,7 @@ import type { UserWithProfile } from '../../src/types/auth.js'
 export class InMemoryUserRepository implements UserRepository {
     private readonly users = new Map<string, User>()
     private readonly profiles = new Map<string, DeliveryPartner>()
+    private readonly managers = new Map<string, StoreManager>()
 
     async findById(id: string) {
         const user = this.users.get(id)
@@ -100,12 +107,27 @@ export class InMemoryUserRepository implements UserRepository {
                 updatedAt: now,
             })
         }
+        if (data.storeManager) {
+            this.managers.set(user.id, {
+                id: randomUUID(),
+                userId: user.id,
+                storeId: data.storeManager.storeId,
+                createdAt: now,
+            })
+        }
         return this.withProfile(user)
     }
 
-    async list({ role, isActive, skip, take }: UserListFilter) {
+    async list({ role, isActive, storeId, skip, take }: UserListFilter) {
+        const worksAt = (user: User): boolean =>
+            this.profiles.get(user.id)?.storeId === storeId || this.managers.get(user.id)?.storeId === storeId
         const matches = [...this.users.values()]
-            .filter((user) => (role === undefined || user.role === role) && (isActive === undefined || user.isActive === isActive))
+            .filter(
+                (user) =>
+                    (role === undefined || user.role === role) &&
+                    (isActive === undefined || user.isActive === isActive) &&
+                    (storeId === undefined || worksAt(user))
+            )
             .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
         return { items: matches.slice(skip, skip + take).map((user) => this.withProfile(user)), total: matches.length }
     }
@@ -190,7 +212,8 @@ export class InMemoryUserRepository implements UserRepository {
 
     private withProfile(user: User): UserWithProfile {
         const profile = this.profiles.get(user.id)
-        return { ...user, deliveryPartner: profile ? { ...profile } : null }
+        const manager = this.managers.get(user.id)
+        return { ...user, deliveryPartner: profile ? { ...profile } : null, storeManager: manager ? { ...manager } : null }
     }
 }
 
@@ -754,6 +777,25 @@ export class InMemoryStoreRepository implements StoreRepository {
 
     async findById(id: string) {
         return this.snapshot(id)
+    }
+
+    async findBySlug(slug: string) {
+        const store = [...this.stores.values()].find((candidate) => candidate.slug === slug)
+        return store ? { ...store } : null
+    }
+
+    async list() {
+        return [...this.stores.values()]
+            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
+            .map((store) => ({ ...store }))
+    }
+
+    async create(data: NewStoreData) {
+        return this.add(data)
+    }
+
+    async update(id: string, data: StoreSettingsUpdate) {
+        return this.set(id, definedOnly(data))
     }
 
     async findPrimary() {

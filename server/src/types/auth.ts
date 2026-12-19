@@ -1,13 +1,15 @@
-import type { DeliveryPartner, User } from '../generated/prisma/client.js'
+import type { DeliveryPartner, StoreManager, User } from '../generated/prisma/client.js'
 import type { UserRole } from '../enums/UserRole.js'
 
-// Usuário como vem do banco, com o perfil de entregador quando existir.
-export type UserWithProfile = User & { deliveryPartner: DeliveryPartner | null }
+// Usuário como vem do banco, com o perfil de entregador ou de lojista quando existir.
+export type UserWithProfile = User & { deliveryPartner: DeliveryPartner | null; storeManager: StoreManager | null }
 
-// O que os middlewares anexam em req.user. O papel vem do banco, não do token.
+// O que os middlewares anexam em req.user. O papel e a loja vêm do banco, não do token.
 export interface AuthUser {
     id: string
     role: UserRole
+    // a loja em que a pessoa trabalha: a do lojista ou a do entregador; null para os outros
+    storeId: string | null
 }
 
 export interface PublicDeliveryProfile {
@@ -31,4 +33,6 @@ export interface PublicUser {
     createdAt: Date
     updatedAt: Date
     deliveryPartner: PublicDeliveryProfile | null
+    // só do LOJISTA: a loja que ele administra
+    storeManager: { storeId: string } | null
 }

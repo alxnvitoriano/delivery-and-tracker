@@ -6,6 +6,7 @@ import type { ProductRepository, ProductUpdate } from '../repositories/ProductRe
 import type { StoreRepository } from '../repositories/StoreRepository.js'
 import type { AuthUser } from '../types/auth.js'
 import type { ProductPage } from '../types/product.js'
+import { managesStore, panelStoreScope } from '../utils/storeAccess.js'
 import { buildSearchText, categoriesMatching } from '../utils/search.js'
 import {
     ORIGINAL_PRICE_MESSAGE,
@@ -17,7 +18,8 @@ import {
 const NOT_FOUND_MESSAGE = 'Produto não encontrado.'
 
 // viewer: quem faz a requisição; ausente nas rotas públicas sem login.
-// A vitrine mostra só produtos ativos de lojas ativas; o ADMIN vê todos.
+// A vitrine mostra só produtos ativos de lojas ativas. No painel, o ADMIN vê e
+// edita os de qualquer loja; o LOJISTA, só os da loja dele.
 export class ProductService {
     constructor(
         private readonly products: ProductRepository,
@@ -25,12 +27,16 @@ export class ProductService {
     ) {}
 
     async list({ page, limit, searchTerms, ...filter }: ListProductsQuery, viewer?: AuthUser): Promise<ProductPage> {
+        let { storeId } = filter
         if (filter.includeHidden) {
             if (!viewer) throw Errors.unauthenticated()
-            if (viewer.role !== UserRole.ADMIN) throw Errors.forbidden()
+            if (viewer.role !== UserRole.ADMIN && viewer.role !== UserRole.LOJISTA) throw Errors.forbidden()
+            // o lojista só enxerga os ocultos da própria loja
+            storeId = panelStoreScope(viewer, storeId)
         }
         const { items, total } = await this.products.list({
             ...filter,
+            storeId,
             // cada palavra vale também pelo nome da categoria: "bebidas" acha os sucos
             searchTerms: searchTerms.map((text) => ({ text, categories: categoriesMatching(text) })),
             skip: (page - 1) * limit,
@@ -39,20 +45,22 @@ export class ProductService {
         return { items, total, page, limit }
     }
 
-    // produto oculto, ou de loja fora da vitrine, só aparece para ADMIN;
-    // para os demais ele não existe
+    // produto oculto, ou de loja fora da vitrine, só aparece para quem cuida
+    // da loja dele; para os demais ele não existe
     async getById(id: string, viewer?: AuthUser): Promise<Product> {
         const product = await this.products.findById(id)
         if (!product) throw Errors.notFound(NOT_FOUND_MESSAGE)
-        if (viewer?.role === UserRole.ADMIN) return product
+        if (managesStore(viewer, product.storeId)) return product
         const store = product.isActive ? await this.stores.findById(product.storeId) : null
         if (store?.status !== StoreStatus.ACTIVE) throw Errors.notFound(NOT_FOUND_MESSAGE)
         return product
     }
 
-    // sem loja informada, vai para a loja principal (transição até o painel do lojista)
-    async create({ storeId, ...input }: CreateProductInput): Promise<Product> {
-        const store = storeId ? await this.stores.findById(storeId) : await this.stores.findPrimary()
+    // LOJISTA: sempre na loja dele. ADMIN: na loja informada ou, sem ela, na
+    // loja principal.
+    async create({ storeId, ...input }: CreateProductInput, viewer: AuthUser): Promise<Product> {
+        const scoped = panelStoreScope(viewer, storeId)
+        const store = scoped ? await this.stores.findById(scoped) : await this.stores.findPrimary()
         if (!store) throw Errors.validation({ storeId: 'Loja não encontrada.' })
         return this.products.create({
             ...input,
@@ -63,9 +71,9 @@ export class ProductService {
 
     // Atualização parcial: o preço "de" é conferido contra o resultado final,
     // juntando o que veio com o que já está salvo.
-    async update(id: string, input: UpdateProductInput): Promise<Product> {
+    async update(id: string, input: UpdateProductInput, viewer: AuthUser): Promise<Product> {
         const current = await this.products.findById(id)
-        if (!current) throw Errors.notFound(NOT_FOUND_MESSAGE)
+        if (!current || !managesStore(viewer, current.storeId)) throw Errors.notFound(NOT_FOUND_MESSAGE)
 
         const priceCents = input.priceCents ?? current.priceCents
         const originalPriceCents =

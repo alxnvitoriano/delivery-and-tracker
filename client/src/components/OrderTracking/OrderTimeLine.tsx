@@ -24,6 +24,7 @@ const STEP_ICONS: Record<OrderStatus, LucideIcon> = {
 const CANCELLED_BY: Partial<Record<string, string>> = {
     CLIENTE: 'Você cancelou o pedido.',
     ADMIN: 'A loja cancelou o pedido.',
+    LOJISTA: 'A loja cancelou o pedido.',
 }
 
 // a mudança mais recente para a etapa (um pedido devolvido à loja volta a "Confirmado")

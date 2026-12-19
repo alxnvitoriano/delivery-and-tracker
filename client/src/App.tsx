@@ -32,8 +32,22 @@ const AdminProducts = lazy(() => import("./pages/admin/AdminProducts"));
 const AdminProductForm = lazy(() => import("./pages/admin/AdminProductForm"));
 const AdminOrders = lazy(() => import("./pages/admin/AdminOrders"));
 const AdminStore = lazy(() => import("./pages/admin/AdminStore"));
+const AdminStores = lazy(() => import("./pages/admin/AdminStores"));
 const AdminDeliveryPartners = lazy(
   () => import("./pages/admin/AdminDeliveryPartners"),
+);
+
+// as telas de uma loja, iguais em /admin e em /painel
+const storePanelRoutes = (
+  <>
+    <Route index element={<AdminDashboard />} />
+    <Route path="products" element={<AdminProducts />} />
+    <Route path="products/new" element={<AdminProductForm />} />
+    <Route path="products/:id/edit" element={<AdminProductForm />} />
+    <Route path="orders" element={<AdminOrders />} />
+    <Route path="delivery-partners" element={<AdminDeliveryPartners />} />
+    <Route path="store" element={<AdminStore />} />
+  </>
 );
 
 const App = () => {
@@ -78,16 +92,17 @@ const App = () => {
               <Route path="/account" element={<Account />} />
             </Route>
           </Route>
-          {/* Admin Pages - own layout (Navbar + sidebar, no Footer) */}
+          {/* Painel das lojas - own layout (Navbar + sidebar, no Footer).
+              ADMIN: /admin, escolhendo a loja; LOJISTA: /painel, só a dele */}
           <Route element={<ProtectedRoute roles={["ADMIN"]} />}>
             <Route path="/admin" element={<AdminLayout />}>
-              <Route index element={<AdminDashboard />} />
-              <Route path="products" element={<AdminProducts />} />
-              <Route path="products/new" element={<AdminProductForm />} />
-              <Route path="products/:id/edit" element={<AdminProductForm />} />
-              <Route path="orders" element={<AdminOrders />} />
-              <Route path="delivery-partners" element={<AdminDeliveryPartners />} />
-              <Route path="store" element={<AdminStore />} />
+              {storePanelRoutes}
+              <Route path="stores" element={<AdminStores />} />
+            </Route>
+          </Route>
+          <Route element={<ProtectedRoute roles={["LOJISTA"]} />}>
+            <Route path="/painel" element={<AdminLayout />}>
+              {storePanelRoutes}
             </Route>
           </Route>
           {/* Delivery Partner Pages - own layout, no Navbar and Footer */}

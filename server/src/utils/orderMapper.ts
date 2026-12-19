@@ -44,6 +44,7 @@ export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrde
             id: order.user.id,
             name: order.user.name,
             phone: order.user.phone ?? '',
+            // a loja precisa só de nome e telefone para a entrega; o e-mail fica com a plataforma
             email: isOwner || viewer.role === UserRole.ADMIN ? order.user.email : null,
         },
         deliveryPartner: order.deliveryPartner

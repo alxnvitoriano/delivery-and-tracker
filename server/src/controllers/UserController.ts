@@ -7,6 +7,7 @@ import {
     validateAvailability,
     validateCreateAdmin,
     validateCreateDeliveryPartner,
+    validateCreateStoreManager,
     validateListUsersQuery,
     validateSetStatus,
     validateUpdateDeliveryPartner,
@@ -30,9 +31,10 @@ export class UserController {
         sendSuccess(res, 200, { user: toPublicUser(user) })
     }
 
-    // GET /api/users?role=&isActive=&page=&limit= (ADMIN)
+    // GET /api/users?role=&isActive=&storeId=&page=&limit= (ADMIN; LOJISTA só
+    // os entregadores da loja dele)
     list = async (req: Request, res: Response): Promise<void> => {
-        const result = await this.userService.list(validateListUsersQuery(req.query))
+        const result = await this.userService.list(validateListUsersQuery(req.query), getAuthUser(req))
         sendSuccess(res, 200, { ...result, items: result.items.map(toPublicUser) })
     }
 
@@ -42,20 +44,29 @@ export class UserController {
         sendSuccess(res, 200, { user: toPublicUser(user) })
     }
 
-    // POST /api/users/delivery-partners (ADMIN)
+    // POST /api/users/delivery-partners (ADMIN ou LOJISTA, na loja dele)
     createDeliveryPartner = async (req: Request, res: Response): Promise<void> => {
-        const user = await this.userService.createDeliveryPartner(validateCreateDeliveryPartner(req.body))
+        const input = validateCreateDeliveryPartner(req.body)
+        const user = await this.userService.createDeliveryPartner(input, getAuthUser(req))
         sendSuccess(res, 201, { user: toPublicUser(user) })
     }
 
-    // PATCH /api/users/delivery-partners/:id (ADMIN)
+    // PATCH /api/users/delivery-partners/:id (ADMIN ou LOJISTA da loja do entregador)
     updateDeliveryPartner = async (req: Request, res: Response): Promise<void> => {
         const id = validateUserId(req.params.id)
-        const user = await this.userService.updateDeliveryPartner(id, validateUpdateDeliveryPartner(req.body))
+        const input = validateUpdateDeliveryPartner(req.body)
+        const user = await this.userService.updateDeliveryPartner(id, input, getAuthUser(req))
         sendSuccess(res, 200, { user: toPublicUser(user) })
     }
 
-    // PATCH /api/users/:id/status (ADMIN): ativar ou desativar qualquer conta, menos a própria
+    // POST /api/users/store-managers (ADMIN): login de lojista para uma loja
+    createStoreManager = async (req: Request, res: Response): Promise<void> => {
+        const user = await this.userService.createStoreManager(validateCreateStoreManager(req.body))
+        sendSuccess(res, 201, { user: toPublicUser(user) })
+    }
+
+    // PATCH /api/users/:id/status: ADMIN ativa ou desativa qualquer conta, menos a
+    // própria; LOJISTA, só os entregadores da loja dele
     setStatus = async (req: Request, res: Response): Promise<void> => {
         const id = validateUserId(req.params.id)
         const { isActive } = validateSetStatus(req.body)

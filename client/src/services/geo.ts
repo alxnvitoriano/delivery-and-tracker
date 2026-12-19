@@ -36,15 +36,6 @@ export const getStoreLocation = async (signal?: AbortSignal) => {
     return data.store
 }
 
-// só ADMIN
-export const saveStoreLocation = async (input: StoreLocation) => {
-    const data = await request<{ store: StoreLocation }>('/store', {
-        method: 'PUT',
-        body: input,
-    })
-    return data.store
-}
-
 // null quando não há rota a mostrar (pedido encerrado, endereço sem ponto, loja
 // sem endereço ou nenhum caminho por ruas)
 export const getOrderRoute = async (orderId: string, signal?: AbortSignal) => {

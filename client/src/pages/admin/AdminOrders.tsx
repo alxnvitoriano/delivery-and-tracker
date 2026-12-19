@@ -23,6 +23,7 @@ import OrderStatusBadge from '../../components/OrderStatusBadge'
 import Pagination from '../../components/Pagination'
 import ReasonModal from '../../components/ReasonModal'
 import { useRemoteData } from '../../hooks/useRemoteData'
+import { usePanelStore } from '../../context/usePanelStore'
 import { errorMessage } from '../../services/api'
 import { cancelOrder, confirmOrder, listOrders } from '../../services/orders'
 import {
@@ -125,9 +126,11 @@ export default function AdminOrders() {
     const status = parseStatus(searchParams.get('status'))
     const page = Math.max(1, Number(searchParams.get('page')) || 1)
 
+    const { storeId } = usePanelStore()
     const { data, error, reload, lastData, mutate } = useRemoteData(
-        `admin-orders|${status ?? ''}|${page}`,
-        (signal) => listOrders({ status, page, limit: PAGE_SIZE }, signal)
+        `panel-orders|${storeId}|${status ?? ''}|${page}`,
+        (signal) =>
+            listOrders({ storeId, status, page, limit: PAGE_SIZE }, signal)
     )
     const shown = data ?? lastData
     const [dialog, setDialog] = useState<Dialog>(null)

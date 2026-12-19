@@ -8,12 +8,13 @@ datasource db {
 }
 
 enum UserRole {
-  ADMIN
+  ADMIN // plataforma: vê e cuida de todas as lojas
   CLIENTE
   ENTREGADOR
+  LOJISTA // dono ou atendente de uma loja: só a dele
 }
 
-// Única fonte de identidade e credenciais para os três papéis.
+// Única fonte de identidade e credenciais para os quatro papéis.
 model User {
   id       String   @id @default(uuid())
   name     String
@@ -33,6 +34,7 @@ model User {
   addresses           Address[]
   orders              Order[]
   deliveryPartner     DeliveryPartner?
+  storeManager        StoreManager?
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
 
@@ -279,7 +281,7 @@ model OrderStatusEvent {
   orderId   String
   order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
   status    OrderStatus
-  // papel de quem fez a mudança: cliente, loja (ADMIN) ou entregador;
+  // papel de quem fez a mudança: cliente, loja (LOJISTA ou ADMIN) ou entregador;
   // nulo quando foi automática (pagamento aprovado, Pix vencido)
   actorRole UserRole?
   // motivo do cancelamento ou da devolução, entregador atribuído etc.
@@ -329,6 +331,7 @@ model Store {
   products         Product[]
   orders           Order[]
   deliveryPartners DeliveryPartner[]
+  managers         StoreManager[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -349,6 +352,19 @@ model DeliveryPartner {
   orders      Order[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([storeId])
+}
+
+// Perfil do lojista: a loja que ele administra. Uma loja pode ter mais de um
+// login (dono e atendentes), todos com as mesmas permissões.
+model StoreManager {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
 
   @@index([storeId])
 }

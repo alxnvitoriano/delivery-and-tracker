@@ -11,11 +11,15 @@ export interface CreateUserData {
     phone?: string
     // presente só para entregadores: cria o perfil, ligado à loja, na mesma operação
     deliveryPartner?: { vehicleType: string; storeId: string }
+    // presente só para lojistas: a loja que ele administra
+    storeManager?: { storeId: string }
 }
 
 export interface UserListFilter {
     role?: UserRole
     isActive?: boolean
+    // quem trabalha na loja: entregadores e lojistas dela
+    storeId?: string
     skip: number
     take: number
 }
@@ -50,7 +54,7 @@ export interface UserRepository {
     updatePassword(id: string, passwordHash: string): Promise<void>
 }
 
-const withProfile = { deliveryPartner: true } as const
+const withProfile = { deliveryPartner: true, storeManager: true } as const
 
 export class PrismaUserRepository implements UserRepository {
     constructor(private readonly prisma: PrismaClient) {}
@@ -75,6 +79,7 @@ export class PrismaUserRepository implements UserRepository {
                     deliveryPartner: data.deliveryPartner
                         ? { create: data.deliveryPartner }
                         : undefined,
+                    storeManager: data.storeManager ? { create: data.storeManager } : undefined,
                 },
                 include: withProfile,
             })
@@ -86,8 +91,9 @@ export class PrismaUserRepository implements UserRepository {
         }
     }
 
-    async list({ role, isActive, skip, take }: UserListFilter) {
-        const where = { role, isActive }
+    async list({ role, isActive, storeId, skip, take }: UserListFilter) {
+        const where: Prisma.UserWhereInput = { role, isActive }
+        if (storeId !== undefined) where.OR = [{ deliveryPartner: { storeId } }, { storeManager: { storeId } }]
         const [items, total] = await this.prisma.$transaction([
             this.prisma.user.findMany({ where, include: withProfile, orderBy: { createdAt: 'desc' }, skip, take }),
             this.prisma.user.count({ where }),

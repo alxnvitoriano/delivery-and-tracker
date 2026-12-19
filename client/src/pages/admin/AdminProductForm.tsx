@@ -6,6 +6,7 @@ import type { Product } from '../../types'
 import Loading from '../../components/Loading'
 import LoadError from '../../components/LoadError'
 import { categoriesData } from '../../assets/assets'
+import { usePanelStore } from '../../context/usePanelStore'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { ApiError, errorMessage } from '../../services/api'
 import {
@@ -97,6 +98,7 @@ const FieldError = ({ id, message }: { id: string; message?: string }) =>
 
 // "novo" e "editar" usam o mesmo componente; ao editar, o produto vem da API
 export default function AdminProductForm() {
+    const { base } = usePanelStore()
     const { id } = useParams()
     const isEdit = id !== undefined
     const {
@@ -120,7 +122,7 @@ export default function AdminProductForm() {
                         O link pode estar incorreto.
                     </p>
                     <Link
-                        to="/admin/products"
+                        to={`${base}/products`}
                         className="bg-app-green hover:bg-app-green-light inline-block rounded-xl px-5 py-2 text-sm font-medium text-white transition-colors"
                     >
                         Voltar para produtos
@@ -150,7 +152,7 @@ export default function AdminProductForm() {
         <div className="border-app-border overflow-hidden rounded-2xl border bg-white shadow-sm">
             <div className="border-app-border flex items-center gap-4 border-b px-6 py-5">
                 <Link
-                    to="/admin/products"
+                    to={`${base}/products`}
                     aria-label="Voltar para produtos"
                     className="rounded-lg bg-zinc-100 p-2 text-zinc-500 transition-colors hover:bg-zinc-200"
                 >
@@ -167,6 +169,7 @@ export default function AdminProductForm() {
 
 function ProductForm({ product }: { product?: Product }) {
     const navigate = useNavigate()
+    const { base, storeId } = usePanelStore()
     const [formData, setFormData] = useState<ProductFormData>(() =>
         product ? toFormData(product) : EMPTY_FORM
     )
@@ -207,11 +210,11 @@ function ProductForm({ product }: { product?: Product }) {
         setSaving(true)
         try {
             if (product) await updateProduct(product.id, input)
-            else await createProduct(input)
+            else await createProduct(input, storeId)
             toast.success(
                 product ? 'Produto atualizado!' : 'Produto cadastrado!'
             )
-            navigate('/admin/products')
+            navigate(`${base}/products`)
         } catch (error) {
             setFieldErrors(
                 error instanceof ApiError ? (error.details ?? {}) : {}
@@ -484,7 +487,7 @@ function ProductForm({ product }: { product?: Product }) {
 
             <div className="border-app-border flex justify-end gap-3 border-t pt-6">
                 <Link
-                    to="/admin/products"
+                    to={`${base}/products`}
                     className="rounded-lg bg-zinc-100 px-6 py-2.5 font-medium text-zinc-600 transition-colors hover:bg-zinc-200"
                 >
                     Cancelar

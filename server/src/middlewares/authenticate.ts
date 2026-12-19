@@ -28,7 +28,11 @@ export const createAuthenticate =
         if (!user.isActive) throw Errors.userInactive()
         if (user.tokenVersion !== payload.tokenVersion) throw Errors.tokenRevoked()
 
-        req.user = { id: user.id, role: user.role }
+        req.user = {
+            id: user.id,
+            role: user.role,
+            storeId: user.storeManager?.storeId ?? user.deliveryPartner?.storeId ?? null,
+        }
         next()
     }
 

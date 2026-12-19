@@ -9,6 +9,7 @@ import {
   SearchIcon,
   ShieldIcon,
   ShoppingCartIcon,
+  StoreIcon,
   UserIcon,
   UserRoundCogIcon,
   XIcon,
@@ -188,6 +189,17 @@ const Navbar = () => {
                         <Link to="/delivery" className="dropdown-link">
                           <BikeIcon size={16} />
                           Minhas entregas
+                        </Link>
+                      )}
+                      {user?.role === "LOJISTA" && (
+                        <Link to="/painel" className="dropdown-link">
+                          <StoreIcon
+                            size={16}
+                            className="text-app-orange-dark"
+                          />
+                          <span className="text-app-orange-dark">
+                            Painel da loja
+                          </span>
                         </Link>
                       )}
                       {user?.role === "ADMIN" && (

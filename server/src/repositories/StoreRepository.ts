@@ -1,4 +1,5 @@
 import type { PrismaClient, Store } from '../generated/prisma/client.js'
+import type { StoreStatus } from '../enums/StoreStatus.js'
 
 export interface StoreLocationData {
     address: string
@@ -21,8 +22,29 @@ export const locationOf = (store: Store): StoreLocationData | null =>
         ? { address: store.address, city: store.city, state: store.state, zip: store.zip, lat: store.lat, lng: store.lng }
         : null
 
+export interface NewStoreData {
+    slug: string
+    name: string
+    description: string
+    phone: string
+    status: StoreStatus
+    isOpen: boolean
+    deliveryFeeCents: number
+    freeDeliveryAboveCents: number | null
+    minOrderCents: number
+}
+
+export type StoreSettingsUpdate = Partial<
+    Pick<Store, 'name' | 'description' | 'phone' | 'deliveryFeeCents' | 'freeDeliveryAboveCents' | 'minOrderCents' | 'isOpen'>
+>
+
 export interface StoreRepository {
     findById(id: string): Promise<Store | null>
+    findBySlug(slug: string): Promise<Store | null>
+    // todas, da mais antiga para a mais nova
+    list(): Promise<Store[]>
+    create(data: NewStoreData): Promise<Store>
+    update(id: string, data: StoreSettingsUpdate): Promise<Store>
     // Loja principal: a mais antiga, que é a loja 1 criada pela migration de
     // várias lojas. Transição: até existir o painel do lojista, o painel atual
     // (ADMIN) cadastra produtos, entregadores e o endereço nela.
@@ -37,8 +59,24 @@ export class PrismaStoreRepository implements StoreRepository {
         return this.prisma.store.findUnique({ where: { id } })
     }
 
+    findBySlug(slug: string) {
+        return this.prisma.store.findUnique({ where: { slug } })
+    }
+
     findPrimary() {
         return this.prisma.store.findFirst({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    }
+
+    list() {
+        return this.prisma.store.findMany({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    }
+
+    create(data: NewStoreData) {
+        return this.prisma.store.create({ data })
+    }
+
+    update(id: string, data: StoreSettingsUpdate) {
+        return this.prisma.store.update({ where: { id }, data })
     }
 
     updateLocation(id: string, data: StoreLocationData) {

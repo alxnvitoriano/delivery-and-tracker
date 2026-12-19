@@ -29,6 +29,7 @@ export function useAuth() {
 // Página inicial de cada papel, para onde vai quem acabou de entrar
 export const homePathFor = (role: UserRole) => {
     if (role === 'ADMIN') return '/admin'
+    if (role === 'LOJISTA') return '/painel'
     if (role === 'ENTREGADOR') return '/delivery'
     return '/'
 }

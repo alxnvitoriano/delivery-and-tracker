@@ -3,13 +3,14 @@ import {
     ClockIcon,
     PackageIcon,
     ShoppingBagIcon,
-    UsersIcon,
+    TruckIcon,
     type LucideIcon,
 } from 'lucide-react'
 import LoadError from '../../components/LoadError'
 import Loading from '../../components/Loading'
 import { OrderCustomer, OrderTotal } from '../../components/Admin/OrderParts'
 import OrderStatusBadge from '../../components/OrderStatusBadge'
+import { usePanelStore } from '../../context/usePanelStore'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { errorMessage } from '../../services/api'
 import { listOrders } from '../../services/orders'
@@ -19,16 +20,16 @@ import { formatDate, formatOrderId } from '../../utils/orders'
 
 const RECENT_ORDERS = 5
 
-// Números do painel. Nas contagens, limit 1: só o total importa.
-const loadDashboard = async (signal: AbortSignal) => {
-    const [orders, pending, customers, products, outOfStock] =
+// Números da loja aberta no painel. Nas contagens, limit 1: só o total importa.
+const loadDashboard = async (storeId: string, signal: AbortSignal) => {
+    const [orders, pending, partners, products, outOfStock] =
         await Promise.all([
-            listOrders({ limit: RECENT_ORDERS }, signal),
-            listOrders({ status: 'PENDING', limit: 1 }, signal),
-            countUsers('CLIENTE', signal),
-            listProducts({ includeHidden: true, limit: 1 }, signal),
+            listOrders({ storeId, limit: RECENT_ORDERS }, signal),
+            listOrders({ storeId, status: 'PENDING', limit: 1 }, signal),
+            countUsers('ENTREGADOR', storeId, signal),
+            listProducts({ storeId, includeHidden: true, limit: 1 }, signal),
             listProducts(
-                { includeHidden: true, inStock: false, limit: 1 },
+                { storeId, includeHidden: true, inStock: false, limit: 1 },
                 signal
             ),
         ])
@@ -36,7 +37,7 @@ const loadDashboard = async (signal: AbortSignal) => {
         totalOrders: orders.total,
         recentOrders: orders.items,
         pendingOrders: pending.total,
-        customers,
+        partners,
         products: products.total,
         outOfStock: outOfStock.total,
     }
@@ -51,9 +52,10 @@ interface Card {
 }
 
 export default function AdminDashboard() {
+    const { base, storeId } = usePanelStore()
     const { data, error, reload } = useRemoteData(
-        'admin-dashboard',
-        loadDashboard
+        `panel-dashboard:${storeId}`,
+        (signal) => loadDashboard(storeId, signal)
     )
 
     if (error) {
@@ -71,16 +73,21 @@ export default function AdminDashboard() {
         {
             label: 'Pedidos',
             value: data.totalOrders,
-            to: '/admin/orders',
+            to: `${base}/orders`,
             icon: ShoppingBagIcon,
         },
         {
             label: 'Aguardando confirmação',
             value: data.pendingOrders,
-            to: '/admin/orders?status=PENDING',
+            to: `${base}/orders?status=PENDING`,
             icon: ClockIcon,
         },
-        { label: 'Clientes', value: data.customers, icon: UsersIcon },
+        {
+            label: 'Entregadores',
+            value: data.partners,
+            to: `${base}/delivery-partners`,
+            icon: TruckIcon,
+        },
         {
             label: 'Produtos',
             value: data.products,
@@ -88,7 +95,7 @@ export default function AdminDashboard() {
                 data.outOfStock > 0
                     ? `${data.outOfStock} sem estoque`
                     : 'Todos com estoque',
-            to: '/admin/products',
+            to: `${base}/products`,
             icon: PackageIcon,
         },
     ]
@@ -146,7 +153,7 @@ export default function AdminDashboard() {
                         Pedidos recentes
                     </h2>
                     <Link
-                        to="/admin/orders"
+                        to={`${base}/orders`}
                         className="text-app-orange hover:text-app-orange-dark text-sm font-medium transition-colors"
                     >
                         Ver todos →

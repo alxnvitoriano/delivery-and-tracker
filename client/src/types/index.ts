@@ -1,11 +1,14 @@
 // --- Usuário e sessão: mesmo formato que a API devolve (PublicUser do server) ---
 
-export type UserRole = 'ADMIN' | 'CLIENTE' | 'ENTREGADOR'
+// LOJISTA: dono ou atendente de uma loja; ADMIN: a plataforma (todas as lojas)
+export type UserRole = 'ADMIN' | 'CLIENTE' | 'ENTREGADOR' | 'LOJISTA'
 
 export type VehicleType = 'bike' | 'scooter' | 'car'
 
 export interface DeliveryProfile {
     id: string
+    // a loja para a qual entrega
+    storeId: string
     vehicleType: VehicleType
     isAvailable: boolean
 }
@@ -22,6 +25,8 @@ export interface User {
     createdAt: string
     updatedAt: string
     deliveryPartner: DeliveryProfile | null
+    // só do LOJISTA: a loja que ele administra
+    storeManager: { storeId: string } | null
 }
 
 export interface AuthSession {
@@ -107,6 +112,34 @@ export interface StoreLocation extends GeoPoint {
     city: string
     state: string
     zip: string
+}
+
+// --- Lojas: /api/stores (painel) ---
+
+// PENDING: esperando a aprovação da plataforma; ACTIVE: na vitrine;
+// SUSPENDED: tirada da vitrine
+export type StoreStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED'
+
+// a loja como o painel vê (ADMIN e o lojista dela); valores em reais
+export interface PanelStore {
+    id: string
+    // pedaço do link da loja
+    slug: string
+    name: string
+    description: string
+    phone: string
+    logo: string
+    status: StoreStatus
+    // aberta agora: fechada não recebe pedidos
+    isOpen: boolean
+    // null enquanto o endereço não foi cadastrado
+    location: StoreLocation | null
+    deliveryFee: number
+    // null: a entrega nunca é grátis
+    freeDeliveryAbove: number | null
+    minOrder: number
+    createdAt: string
+    updatedAt: string
 }
 
 export interface OrderRoute {
@@ -276,7 +309,9 @@ export interface Order {
         Address,
         'id' | 'isDefault' | 'createdAt' | 'updatedAt'
     >
-    // o e-mail só vem para o próprio cliente e para a loja
+    // a loja que vende e entrega
+    store: { id: string; slug: string; name: string }
+    // o e-mail só vem para o próprio cliente e para a plataforma (ADMIN)
     customer: { id: string; name: string; phone: string; email: string | null }
     // id é o do usuário entregador
     deliveryPartner: {

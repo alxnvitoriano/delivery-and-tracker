@@ -41,6 +41,8 @@ export interface NewOrderInput {
 }
 
 export interface OrderListQuery {
+    // painel: os pedidos de uma loja (o lojista só pode pedir a dele)
+    storeId?: string
     status?: OrderStatus
     page?: number
     limit?: number

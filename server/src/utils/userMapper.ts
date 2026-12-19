@@ -19,4 +19,5 @@ export const toPublicUser = (user: UserWithProfile): PublicUser => ({
               isAvailable: user.deliveryPartner.isAvailable,
           }
         : null,
+    storeManager: user.storeManager ? { storeId: user.storeManager.storeId } : null,
 })
