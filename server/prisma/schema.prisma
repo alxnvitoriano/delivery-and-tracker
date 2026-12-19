@@ -31,6 +31,13 @@ model User {
   lockedUntil         DateTime?
   lastLoginAt         DateTime?
 
+  // LGPD: aceite dos Termos de Uso e da Política de Privacidade no cadastro
+  // público (null nas contas criadas pela loja ou pela plataforma, e nas antigas)
+  termsAcceptedAt DateTime?
+  termsVersion    String?
+  // conta excluída a pedido do titular: nome, e-mail e telefone já foram trocados
+  deletedAt       DateTime?
+
   addresses           Address[]
   orders              Order[]
   deliveryPartner     DeliveryPartner?

@@ -17,6 +17,13 @@ import type {
     Store,
     User,
 } from '../../src/generated/prisma/client.js'
+import {
+    ERASED_ADDRESS,
+    ERASED_NAME,
+    erasedEmail,
+    type AccountErasure,
+    type AccountRepository,
+} from '../../src/repositories/AccountRepository.js'
 import type { AddressData, AddressRepository, AddressUpdate } from '../../src/repositories/AddressRepository.js'
 import type { Repositories } from '../../src/repositories/index.js'
 import type {
@@ -106,6 +113,9 @@ export class InMemoryUserRepository implements UserRepository {
             failedLoginAttempts: 0,
             lockedUntil: null,
             lastLoginAt: null,
+            termsAcceptedAt: data.terms?.acceptedAt ?? null,
+            termsVersion: data.terms?.version ?? null,
+            deletedAt: null,
             createdAt: now,
             updatedAt: now,
         }
@@ -220,6 +230,24 @@ export class InMemoryUserRepository implements UserRepository {
         const user = this.users.get(id)
         if (!user) throw new Error(`Usuário ${id} não existe`)
         return user
+    }
+
+    // a parte da conta na exclusão (InMemoryAccountRepository)
+    erase({ userId, passwordHash, at }: AccountErasure): void {
+        const user = this.get(userId)
+        this.update(userId, {
+            name: ERASED_NAME,
+            email: erasedEmail(userId),
+            password: passwordHash,
+            phone: '',
+            avatar: '',
+            isActive: false,
+            tokenVersion: user.tokenVersion + 1,
+            failedLoginAttempts: 0,
+            lockedUntil: null,
+            lastLoginAt: null,
+            deletedAt: at,
+        })
     }
 
     private update(id: string, changes: Partial<User>): UserWithProfile {
@@ -392,6 +420,10 @@ export class InMemoryAddressRepository implements AddressRepository {
     private readonly addresses = new Map<string, Address>()
     private lastCreatedAt = 0
 
+    deleteAllOfUser(userId: string): void {
+        for (const address of this.ofUser(userId)) this.addresses.delete(address.id)
+    }
+
     async listByUser(userId: string) {
         return this.ofUser(userId).sort(byAddressListOrder)
     }
@@ -474,6 +506,21 @@ export class InMemoryOrderRepository implements OrderRepository {
     private lastItemId = 0
     private lastEventId = 0
     private lastCreatedAt = 0
+
+    // conta excluída: os pedidos ficam, sem o endereço de entrega
+    eraseShippingOfUser(userId: string): void {
+        for (const order of this.orders.values()) {
+            if (order.userId !== userId) continue
+            this.orders.set(order.id, {
+                ...order,
+                shippingLabel: '',
+                shippingAddress: ERASED_ADDRESS,
+                shippingZip: '',
+                shippingLat: null,
+                shippingLng: null,
+            })
+        }
+    }
     private beforeCreate: (() => Promise<void>) | undefined
 
     constructor(
@@ -946,6 +993,29 @@ function assertStoreChecks(store: Store): void {
     if (missing !== 0 && missing !== location.length) throw new Error('CHECK Store_location_complete')
 }
 
+// como a transação do Prisma: cada repositório apaga a sua parte
+export class InMemoryAccountRepository implements AccountRepository {
+    constructor(
+        private readonly repos: {
+            users: InMemoryUserRepository
+            addresses: InMemoryAddressRepository
+            orders: InMemoryOrderRepository
+            refreshTokens: InMemoryRefreshTokenRepository
+            passwordResetTokens: InMemoryPasswordResetTokenRepository
+        }
+    ) {}
+
+    async erase(erasure: AccountErasure): Promise<void> {
+        const { users, addresses, orders, refreshTokens, passwordResetTokens } = this.repos
+        users.erase(erasure)
+        addresses.deleteAllOfUser(erasure.userId)
+        orders.eraseShippingOfUser(erasure.userId)
+        for (const [id, token] of refreshTokens.tokens) if (token.userId === erasure.userId) refreshTokens.tokens.delete(id)
+        for (const [id, token] of passwordResetTokens.tokens)
+            if (token.userId === erasure.userId) passwordResetTokens.tokens.delete(id)
+    }
+}
+
 export interface InMemoryRepositories extends Repositories {
     users: InMemoryUserRepository
     refreshTokens: InMemoryRefreshTokenRepository
@@ -954,6 +1024,7 @@ export interface InMemoryRepositories extends Repositories {
     addresses: InMemoryAddressRepository
     orders: InMemoryOrderRepository
     store: InMemoryStoreRepository
+    accounts: InMemoryAccountRepository
 }
 
 export const createInMemoryRepositories = (): InMemoryRepositories => {
@@ -961,14 +1032,19 @@ export const createInMemoryRepositories = (): InMemoryRepositories => {
     const users = new InMemoryUserRepository(store)
     const products = new InMemoryProductRepository(store)
     store.countWith(products, users)
+    const refreshTokens = new InMemoryRefreshTokenRepository()
+    const passwordResetTokens = new InMemoryPasswordResetTokenRepository()
+    const addresses = new InMemoryAddressRepository()
+    const orders = new InMemoryOrderRepository(users, products, store)
     return {
         users,
-        refreshTokens: new InMemoryRefreshTokenRepository(),
-        passwordResetTokens: new InMemoryPasswordResetTokenRepository(),
+        refreshTokens,
+        passwordResetTokens,
         products,
-        addresses: new InMemoryAddressRepository(),
-        orders: new InMemoryOrderRepository(users, products, store),
+        addresses,
+        orders,
         store,
+        accounts: new InMemoryAccountRepository({ users, addresses, orders, refreshTokens, passwordResetTokens }),
     }
 }
 

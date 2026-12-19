@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test'
 import jwt from 'jsonwebtoken'
 import { UserRole } from '../src/enums/UserRole.js'
 import { ErrorCode } from '../src/errors/AppError.js'
+import { TERMS_VERSION } from '../src/services/UserService.js'
 import { generateOpaqueToken } from '../src/utils/token.js'
 import {
     DAY_MS,
@@ -26,7 +27,9 @@ afterEach(async () => {
     await ctx.close()
 })
 
-const register = (body: unknown) => ctx.request('POST', '/api/auth/register', { body })
+// o cadastro pede o aceite dos termos; os testes do aceite mandam o corpo cru
+const registerRaw = (body: unknown) => ctx.request('POST', '/api/auth/register', { body })
+const register = (body: Record<string, unknown>) => registerRaw({ acceptTerms: true, ...body })
 const login = (email: string, password: string) => ctx.request('POST', '/api/auth/login', { body: { email, password } })
 const me = (token: string) => ctx.request('GET', '/api/auth/me', { token })
 const refresh = (refreshToken?: string) => ctx.request('POST', '/api/auth/refresh', { refreshToken })
@@ -89,6 +92,25 @@ describe('cadastro de clientes: POST /api/auth/register', () => {
             ErrorCode.VALIDATION_ERROR
         )
         assert.equal(error.details?.password, 'A senha deve conter letras e números.')
+    })
+
+    it('exige o aceite dos termos e guarda quando e qual versão foi aceita', async () => {
+        const body = { name: 'Maria', email: 'maria@exemplo.com', password: 'Senha123' }
+        for (const acceptTerms of [undefined, false]) {
+            const error = expectError(await registerRaw({ ...body, acceptTerms }), 400, ErrorCode.VALIDATION_ERROR)
+            assert.ok(error.details?.acceptTerms)
+        }
+        assert.equal(
+            expectError(await registerRaw({ ...body, acceptTerms: false }), 400, ErrorCode.VALIDATION_ERROR).details
+                ?.acceptTerms,
+            'Para criar a conta, aceite os Termos de Uso e a Política de Privacidade.'
+        )
+        assert.equal(await ctx.repos.users.findByEmail('maria@exemplo.com'), null)
+
+        expectSuccess(await register(body), 201)
+        const stored = await ctx.repos.users.findByEmail('maria@exemplo.com')
+        assert.equal(stored?.termsVersion, TERMS_VERSION)
+        assert.ok(stored?.termsAcceptedAt instanceof Date)
     })
 
     it('avisa quando faltam campos obrigatórios', async () => {

@@ -22,6 +22,9 @@ export const createAuthRouter = ({ controller, authenticate, limiters }: AuthRou
     router.get('/me', authenticate, controller.me)
     // authenticate antes do limite, que conta por usuário
     router.post('/change-password', authenticate, limiters.passwordChange, controller.changePassword)
+    // LGPD: baixar os dados e excluir a conta (pede a senha: mesmo limite da troca de senha)
+    router.get('/my-data', authenticate, controller.myData)
+    router.post('/delete-account', authenticate, limiters.passwordChange, controller.deleteAccount)
 
     return router
 }

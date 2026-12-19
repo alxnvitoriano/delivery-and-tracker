@@ -5,6 +5,9 @@ import { Loader2Icon } from 'lucide-react'
 import AuthCard from '../components/AuthCard'
 import { Field, type FieldInputProps } from '../components/FormField'
 import Loading from '../components/Loading'
+import TermsCheckbox, {
+    TERMS_REQUIRED_MESSAGE,
+} from '../components/TermsCheckbox'
 import { homePathFor, useAuth } from '../context/useAuth'
 import { errorMessage } from '../services/api'
 import { fieldErrorsFrom, inputClass } from '../utils/form'
@@ -38,9 +41,16 @@ export default function StoreSignup() {
         {}
     )
     const [busy, setBusy] = useState(false)
+    const [acceptTerms, setAcceptTerms] = useState(false)
 
     if (status === 'loading') return <Loading />
-    if (user?.role === 'LOJISTA') return <Navigate to="/painel" replace />
+    if (user?.role === 'LOJISTA')
+        return (
+            <Navigate
+                to="/painel"
+                replace
+            />
+        )
 
     if (user) {
         return (
@@ -80,6 +90,11 @@ export default function StoreSignup() {
 
     const handleSubmit = async (e: React.SubmitEvent) => {
         e.preventDefault()
+        // o navegador já cobra a caixa (required); aqui, por garantia
+        if (!acceptTerms) {
+            toast.error(TERMS_REQUIRED_MESSAGE)
+            return
+        }
         setBusy(true)
         try {
             const storePhone = form.storePhone.trim()
@@ -90,6 +105,7 @@ export default function StoreSignup() {
                 email: form.email.trim(),
                 phone: form.phone.trim(),
                 password: form.password,
+                acceptTerms,
             })
             toast.success(
                 `Inscrição recebida, ${owner.name}! Complete a loja enquanto a plataforma analisa.`
@@ -142,7 +158,10 @@ export default function StoreSignup() {
                     <legend className="text-app-green mb-1 text-sm font-semibold">
                         A loja
                     </legend>
-                    <Field label="Nome da loja" error={errors.storeName}>
+                    <Field
+                        label="Nome da loja"
+                        error={errors.storeName}
+                    >
                         {input('storeName', {
                             type: 'text',
                             required: true,
@@ -167,7 +186,10 @@ export default function StoreSignup() {
                     <legend className="text-app-green mb-1 text-sm font-semibold">
                         Quem cuida da loja
                     </legend>
-                    <Field label="Seu nome" error={errors.name}>
+                    <Field
+                        label="Seu nome"
+                        error={errors.name}
+                    >
                         {input('name', {
                             type: 'text',
                             required: true,
@@ -213,6 +235,10 @@ export default function StoreSignup() {
                         })}
                     </Field>
                 </fieldset>
+                <TermsCheckbox
+                    checked={acceptTerms}
+                    onChange={setAcceptTerms}
+                />
                 <button
                     type="submit"
                     disabled={busy}

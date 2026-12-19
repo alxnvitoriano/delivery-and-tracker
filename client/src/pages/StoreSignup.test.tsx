@@ -57,6 +57,7 @@ const fillForm = () => {
     type('Seu telefone', '(73) 98888-1111')
     type('E-mail', ' carla@pastelaria.com ')
     type('Senha', 'Senha1234')
+    fireEvent.click(screen.getByRole('checkbox'))
 }
 
 describe('Inscrição da loja', () => {
@@ -78,7 +79,29 @@ describe('Inscrição da loja', () => {
             email: 'carla@pastelaria.com',
             phone: '(73) 98888-1111',
             password: 'Senha1234',
+            acceptTerms: true,
         })
+    })
+
+    it('sem marcar o aceite dos termos, não envia', async () => {
+        renderPage()
+        fillForm()
+        // desmarca o aceite
+        fireEvent.click(screen.getByRole('checkbox'))
+        fireEvent.click(screen.getByText('Inscrever a loja'))
+
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(registerStore).not.toHaveBeenCalled()
+        expect(
+            screen
+                .getByRole('link', { name: 'Termos de Uso' })
+                .getAttribute('href')
+        ).toBe('/termos')
+        expect(
+            screen
+                .getByRole('link', { name: 'Política de Privacidade' })
+                .getAttribute('href')
+        ).toBe('/privacidade')
     })
 
     it('mostra no campo o erro que a API devolve', async () => {

@@ -4,12 +4,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '../types'
 import { AuthContext, type AuthContextType } from '../context/useAuth'
 import { ApiError } from '../services/api'
-import { changePassword } from '../services/auth'
+import { changePassword, deleteMyAccount, getMyData } from '../services/auth'
 import { updateMyProfile } from '../services/users'
+import { downloadJson } from '../utils/account'
 import Account from './Account'
 
 vi.mock('../services/users', () => ({ updateMyProfile: vi.fn() }))
-vi.mock('../services/auth', () => ({ changePassword: vi.fn() }))
+vi.mock('../services/auth', () => ({
+    changePassword: vi.fn(),
+    getMyData: vi.fn(),
+    deleteMyAccount: vi.fn(),
+}))
+// o arquivo baixado: só confere o nome e o conteúdo
+vi.mock('../utils/account', async (original) => ({
+    ...(await original<typeof import('../utils/account')>()),
+    downloadJson: vi.fn(),
+}))
 
 const user: User = {
     id: 'u1',
@@ -27,16 +37,18 @@ const user: User = {
 }
 
 let updateUser: ReturnType<typeof vi.fn<AuthContextType['updateUser']>>
+let logout: ReturnType<typeof vi.fn<AuthContextType['logout']>>
 
 const renderAccount = (current: User = user) => {
     updateUser = vi.fn<AuthContextType['updateUser']>()
+    logout = vi.fn<AuthContextType['logout']>().mockResolvedValue(undefined)
     const auth: AuthContextType = {
         user: current,
         status: 'authenticated',
         login: vi.fn(),
         register: vi.fn(),
         registerStore: vi.fn(),
-        logout: vi.fn(),
+        logout,
         updateUser,
     }
     return render(
@@ -150,5 +162,70 @@ describe('Minha conta', () => {
 
         expect(screen.getByText('As senhas não conferem.')).toBeTruthy()
         expect(changePassword).not.toHaveBeenCalled()
+    })
+})
+
+describe('Minha conta: privacidade e dados', () => {
+    beforeEach(() => {
+        vi.mocked(getMyData).mockReset()
+        vi.mocked(deleteMyAccount).mockReset()
+        vi.mocked(downloadJson).mockReset()
+    })
+
+    it('baixa a cópia dos dados num arquivo .json', async () => {
+        vi.mocked(getMyData).mockResolvedValue({ account: { id: 'u1' } })
+        renderAccount()
+        fireEvent.click(screen.getByText('Baixar meus dados'))
+
+        await waitFor(() => expect(downloadJson).toHaveBeenCalled())
+        const [fileName, data] = vi.mocked(downloadJson).mock.calls[0]!
+        expect(fileName).toMatch(
+            /^meus-dados-mucurifood-\d{4}-\d{2}-\d{2}\.json$/
+        )
+        expect(data).toEqual({ account: { id: 'u1' } })
+    })
+
+    it('exclui a conta com a senha e encerra a sessão', async () => {
+        vi.mocked(deleteMyAccount).mockResolvedValue(undefined)
+        renderAccount()
+        fireEvent.click(screen.getByText('Excluir minha conta'))
+        type('Sua senha', 'Senha123')
+        fireEvent.click(screen.getByText('Excluir conta'))
+
+        await waitFor(() => expect(logout).toHaveBeenCalled())
+        expect(deleteMyAccount).toHaveBeenCalledWith('Senha123')
+    })
+
+    it('senha errada ou pedido em andamento: mostra o motivo e não sai', async () => {
+        vi.mocked(deleteMyAccount).mockRejectedValueOnce(
+            new ApiError(400, 'VALIDATION_ERROR', 'Dados inválidos.', {
+                password: 'Senha incorreta.',
+            })
+        )
+        renderAccount()
+        fireEvent.click(screen.getByText('Excluir minha conta'))
+        type('Sua senha', 'Errada123')
+        fireEvent.click(screen.getByText('Excluir conta'))
+        expect(await screen.findByText('Senha incorreta.')).toBeTruthy()
+
+        vi.mocked(deleteMyAccount).mockRejectedValueOnce(
+            new ApiError(
+                409,
+                'ACTIVE_ORDERS',
+                'Você tem um pedido em andamento.'
+            )
+        )
+        type('Sua senha', 'Senha123')
+        fireEvent.click(screen.getByText('Excluir conta'))
+        expect(
+            await screen.findByText('Você tem um pedido em andamento.')
+        ).toBeTruthy()
+        expect(logout).not.toHaveBeenCalled()
+    })
+
+    it('loja e entregador não excluem a conta por aqui', () => {
+        renderAccount({ ...user, role: 'LOJISTA' })
+        expect(screen.getByText('Baixar meus dados')).toBeTruthy()
+        expect(screen.queryByText('Excluir minha conta')).toBeNull()
     })
 })

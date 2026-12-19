@@ -68,3 +68,25 @@ export const passwordErrors = (
 
     return errors
 }
+
+// "meus-dados-mucurifood-2026-12-19.json", com a data local de hoje
+export const myDataFileName = (now = new Date()) => {
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+    return `meus-dados-mucurifood-${day}.json`
+}
+
+// salva um objeto como arquivo .json no aparelho
+export const downloadJson = (fileName: string, data: unknown) => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: 'application/json',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    document.body.append(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+}

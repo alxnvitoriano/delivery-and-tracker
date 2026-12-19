@@ -15,6 +15,8 @@ export interface CreateUserData {
     // presente só para lojistas: a loja que ele administra, já existente ou criada
     // junto com a conta (inscrição pela própria loja), na mesma operação
     storeManager?: { storeId: string } | { newStore: NewStoreData }
+    // cadastro público: quando e qual versão dos Termos e da Política foi aceita
+    terms?: { acceptedAt: Date; version: string }
 }
 
 export interface UserListFilter {
@@ -78,6 +80,8 @@ export class PrismaUserRepository implements UserRepository {
                     password: data.passwordHash,
                     role: data.role,
                     phone: data.phone ?? '',
+                    termsAcceptedAt: data.terms?.acceptedAt ?? null,
+                    termsVersion: data.terms?.version ?? null,
                     deliveryPartner: data.deliveryPartner
                         ? { create: data.deliveryPartner }
                         : undefined,

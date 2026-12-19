@@ -25,6 +25,10 @@ const USER_NOT_FOUND_MESSAGE = 'Usuário não encontrado.'
 const PARTNER_NOT_FOUND_MESSAGE = 'Entregador não encontrado.'
 // taxa de entrega inicial da loja inscrita; o lojista muda em "Minha loja"
 const SIGNUP_DELIVERY_FEE_CENTS = 499
+// a data da versão em vigor dos Termos de Uso e da Política de Privacidade (a
+// mesma "Última atualização" das páginas /termos e /privacidade do front).
+// Mudou o texto: mude aqui também.
+export const TERMS_VERSION = '2026-12-19'
 
 export interface UserServiceDeps {
     users: UserRepository
@@ -49,7 +53,7 @@ export class UserService {
 
     // cadastro público
     registerCustomer(input: NewAccountInput): Promise<UserWithProfile> {
-        return this.createAccount(input, UserRole.CLIENTE)
+        return this.createAccount(input, UserRole.CLIENTE, { terms: this.termsAccepted() })
     }
 
     // inscrição pública de uma loja: a loja (fechada, esperando a aprovação) e o
@@ -57,6 +61,7 @@ export class UserService {
     // loja sem dono.
     async registerStoreOwner({ store, owner }: StoreSignupInput): Promise<{ user: UserWithProfile; store: Store }> {
         const user = await this.createAccount(owner, UserRole.LOJISTA, {
+            terms: this.termsAccepted(),
             storeManager: {
                 newStore: {
                     slug: await freeSlug(this.deps.stores, store.name),
@@ -156,6 +161,9 @@ export class UserService {
             throw Errors.invalidOperation('Você não pode desativar a própria conta.')
         }
         const target = await this.getById(targetId)
+        if (isActive && target.deletedAt) {
+            throw Errors.invalidOperation('Esta conta foi excluída a pedido do titular e não pode ser reativada.')
+        }
         if (actor.role !== UserRole.ADMIN) {
             const profile = target.role === UserRole.ENTREGADOR ? target.deliveryPartner : null
             if (!profile || !managesStore(actor, profile.storeId)) throw Errors.notFound(USER_NOT_FOUND_MESSAGE)
@@ -170,10 +178,15 @@ export class UserService {
         return updated
     }
 
+    // o cadastro público só passa da validação com a caixa de aceite marcada
+    private termsAccepted(): CreateUserData['terms'] {
+        return { acceptedAt: this.deps.clock(), version: TERMS_VERSION }
+    }
+
     private async createAccount(
         input: NewAccountInput,
         role: UserRole,
-        profile: Pick<CreateUserData, 'deliveryPartner' | 'storeManager'> = {}
+        profile: Pick<CreateUserData, 'deliveryPartner' | 'storeManager' | 'terms'> = {}
     ): Promise<UserWithProfile> {
         const { users, auth } = this.deps
         if (await users.findByEmail(input.email)) throw Errors.emailAlreadyRegistered()

@@ -18,6 +18,7 @@ export const ErrorCode = {
     STORE_CLOSED: 'STORE_CLOSED',
     PRICE_CHANGED: 'PRICE_CHANGED',
     ORDER_STATUS_CONFLICT: 'ORDER_STATUS_CONFLICT',
+    ACTIVE_ORDERS: 'ACTIVE_ORDERS',
     DELIVERY_CODE_INVALID: 'DELIVERY_CODE_INVALID',
     DELIVERY_CODE_LOCKED: 'DELIVERY_CODE_LOCKED',
     PAYMENT_REJECTED: 'PAYMENT_REJECTED',
@@ -109,6 +110,20 @@ export const Errors = {
     payloadTooLarge: () => new AppError(413, ErrorCode.PAYLOAD_TOO_LARGE, 'Requisição muito grande.'),
     rateLimited: () =>
         new AppError(429, ErrorCode.RATE_LIMITED, 'Muitas requisições. Tente novamente mais tarde.'),
+    // exclusão da conta: um pedido ainda em andamento precisa do contato do cliente
+    accountHasActiveOrders: () =>
+        new AppError(
+            409,
+            ErrorCode.ACTIVE_ORDERS,
+            'Você tem um pedido em andamento. Espere a entrega (ou cancele o pedido) para excluir a conta.'
+        ),
+    // lojistas, entregadores e administradores são excluídos pela plataforma
+    accountManagedByPlatform: () =>
+        new AppError(
+            403,
+            ErrorCode.FORBIDDEN,
+            'Contas de loja, de entregador e de administrador são excluídas pela plataforma. Fale com o suporte.'
+        ),
     internal: () => new AppError(500, ErrorCode.INTERNAL_ERROR, 'Erro interno do servidor.'),
 }
 

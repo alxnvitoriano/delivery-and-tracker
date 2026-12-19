@@ -1,15 +1,26 @@
 import { randomUUID } from 'node:crypto'
 import type { AuthConfig } from '../config/env.js'
+import { FINAL_STATUSES, ORDER_STATUSES } from '../enums/OrderStatus.js'
+import { UserRole } from '../enums/UserRole.js'
 import { Errors } from '../errors/AppError.js'
+import type { AccountRepository } from '../repositories/AccountRepository.js'
+import type { AddressRepository } from '../repositories/AddressRepository.js'
+import type { OrderDetails, OrderRepository } from '../repositories/OrderRepository.js'
 import type { PasswordResetTokenRepository } from '../repositories/PasswordResetTokenRepository.js'
 import type { RefreshTokenRepository } from '../repositories/RefreshTokenRepository.js'
 import type { UserRepository } from '../repositories/UserRepository.js'
-import type { UserWithProfile } from '../types/auth.js'
+import type { AuthUser, PublicUser, UserWithProfile } from '../types/auth.js'
+import type { PublicAddress } from '../types/address.js'
+import type { PublicOrder } from '../types/order.js'
+import { toPublicAddress } from '../utils/addressMapper.js'
+import { toPublicOrder } from '../utils/orderMapper.js'
+import { toPublicUser } from '../utils/userMapper.js'
 import type { Clock } from '../utils/clock.js'
 import { hashPassword, verifyPassword } from '../utils/password.js'
 import { generateOpaqueToken, hashToken } from '../utils/token.js'
 import type {
     ChangePasswordInput,
+    DeleteAccountInput,
     LoginInput,
     NewAccountInput,
     ResetPasswordInput,
@@ -33,7 +44,24 @@ export interface AuthServiceDeps {
     clock: Clock
     // avisa a plataforma quando uma loja se inscreve
     storeNotifier?: StoreNotifier
+    // LGPD: cópia dos dados e exclusão da conta
+    accounts: AccountRepository
+    addresses: AddressRepository
+    orders: OrderRepository
 }
+
+// a cópia dos dados pessoais que o titular baixa em "Minha conta"
+export interface AccountDataExport {
+    exportedAt: Date
+    account: PublicUser & { termsAcceptedAt: Date | null; termsVersion: string | null }
+    addresses: PublicAddress[]
+    orders: PublicOrder[]
+}
+
+// pedidos lidos por vez na cópia dos dados
+const EXPORT_PAGE_SIZE = 100
+// um pedido nessas etapas ainda precisa do contato do cliente
+const OPEN_ORDER_STATUSES = ORDER_STATUSES.filter((status) => !FINAL_STATUSES.includes(status))
 
 export interface AuthSession {
     user: UserWithProfile
@@ -127,6 +155,49 @@ export class AuthService {
         if (!rawToken) return
         const stored = await this.deps.refreshTokens.findByHash(hashToken(rawToken))
         if (stored) await this.deps.refreshTokens.revokeFamily(stored.familyId, this.deps.clock())
+    }
+
+    // LGPD (art. 18, II e V): a conta, os endereços e todos os pedidos, como a API os mostra
+    async exportData(viewer: AuthUser): Promise<AccountDataExport> {
+        const { users, addresses, orders } = this.deps
+        const user = await users.findById(viewer.id)
+        if (!user) throw Errors.unauthenticated()
+
+        const placed: OrderDetails[] = []
+        for (;;) {
+            const page = await orders.list({ userId: user.id, skip: placed.length, take: EXPORT_PAGE_SIZE })
+            placed.push(...page.items)
+            if (page.items.length === 0 || placed.length >= page.total) break
+        }
+        return {
+            exportedAt: this.deps.clock(),
+            account: { ...toPublicUser(user), termsAcceptedAt: user.termsAcceptedAt, termsVersion: user.termsVersion },
+            addresses: (await addresses.listByUser(user.id)).map(toPublicAddress),
+            orders: placed.map((order) => toPublicOrder(order, viewer)),
+        }
+    }
+
+    // LGPD (art. 18, VI): o cliente exclui a própria conta, confirmando com a
+    // senha. Os pedidos ficam para a loja, sem os dados pessoais (ver
+    // AccountRepository). Senha errada é 400, como na troca de senha.
+    async deleteAccount(userId: string, { password }: DeleteAccountInput): Promise<void> {
+        const { users, orders, accounts, auth } = this.deps
+        const user = await users.findById(userId)
+        if (!user) throw Errors.unauthenticated()
+        if (!user.isActive) throw Errors.userInactive()
+        if (user.role !== UserRole.CLIENTE) throw Errors.accountManagedByPlatform()
+        if (!(await verifyPassword(password, user.password))) {
+            throw Errors.validation({ password: 'Senha incorreta.' })
+        }
+
+        const open = await orders.list({ userId, statuses: OPEN_ORDER_STATUSES, skip: 0, take: 1 })
+        if (open.total > 0) throw Errors.accountHasActiveOrders()
+
+        await accounts.erase({
+            userId,
+            passwordHash: await hashPassword(generateOpaqueToken(), auth.bcryptRounds),
+            at: this.deps.clock(),
+        })
     }
 
     getCurrentUser(userId: string): Promise<UserWithProfile> {

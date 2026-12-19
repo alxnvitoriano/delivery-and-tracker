@@ -1,6 +1,14 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { HomeIcon, MapPinIcon, PhoneIcon, SearchIcon } from 'lucide-react'
+import toast from 'react-hot-toast'
+import {
+    HomeIcon,
+    MapPinIcon,
+    MessageCircleIcon,
+    PhoneIcon,
+    SearchIcon,
+    Share2Icon,
+} from 'lucide-react'
 import type { Product, ShowcaseStore } from '../types'
 import { categoriesData } from '../assets/assets'
 import ProductCard from '../components/ProductCard'
@@ -135,6 +143,7 @@ function StoreHeader({ store }: { store: ShowcaseStore }) {
                         </span>
                     )}
                 </div>
+                <ShareStore store={store} />
             </div>
             <div className="bg-app-cream/60 rounded-xl p-3 text-xs sm:text-right">
                 <p className="text-app-text font-medium">
@@ -143,6 +152,53 @@ function StoreHeader({ store }: { store: ShowcaseStore }) {
                 {minOrder && <p className="text-app-text-light">{minOrder}</p>}
             </div>
         </header>
+    )
+}
+
+// O link da loja para divulgar: o menu de compartilhar do celular (ou copiar o
+// link, no computador) e o WhatsApp direto.
+function ShareStore({ store }: { store: ShowcaseStore }) {
+    const url = `${window.location.origin}/lojas/${store.slug}`
+    const text = `Cardápio de ${store.name}`
+
+    const share = async () => {
+        if (navigator.share) {
+            // cancelar o menu do celular também cai no catch: nada a avisar
+            await navigator
+                .share({ title: store.name, text, url })
+                .catch(() => undefined)
+            return
+        }
+        try {
+            await navigator.clipboard.writeText(url)
+            toast.success('Link da loja copiado.')
+        } catch {
+            toast.error(`Não deu para copiar. O link é ${url}`)
+        }
+    }
+
+    const buttonClass =
+        'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors'
+    return (
+        <div className="mt-3 flex flex-wrap gap-2">
+            <button
+                type="button"
+                onClick={share}
+                className={`${buttonClass} bg-app-cream text-app-green hover:bg-app-cream-dark`}
+            >
+                <Share2Icon className="size-3.5" />
+                Compartilhar loja
+            </button>
+            <a
+                href={`https://wa.me/?text=${encodeURIComponent(`${text}: ${url}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${buttonClass} bg-green-50 text-green-800 hover:bg-green-100`}
+            >
+                <MessageCircleIcon className="size-3.5" />
+                Enviar no WhatsApp
+            </a>
+        </div>
     )
 }
 

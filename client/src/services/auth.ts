@@ -9,6 +9,8 @@ export interface RegisterInput {
     email: string
     password: string
     phone?: string
+    // a caixa "Li e aceito os Termos de Uso e a Política de Privacidade"
+    acceptTerms: boolean
 }
 
 // inscrição de uma loja: cria a loja (aguardando aprovação) e o login do dono
@@ -19,6 +21,7 @@ export interface StoreSignupInput {
     email: string
     password: string
     phone: string
+    acceptTerms: boolean
 }
 
 export const login = async (email: string, password: string): Promise<User> => {
@@ -59,6 +62,18 @@ export const logout = async () => {
     } finally {
         endSession()
     }
+}
+
+// LGPD: a cópia dos dados da conta (conta, endereços e pedidos)
+export const getMyData = () => request<unknown>('/auth/my-data')
+
+// LGPD: o cliente exclui a própria conta, confirmando com a senha. Quem chama
+// encerra a sessão no AuthContext em seguida.
+export const deleteMyAccount = async (password: string) => {
+    await request('/auth/delete-account', {
+        method: 'POST',
+        body: { password },
+    })
 }
 
 export const requestPasswordReset = async (email: string) => {

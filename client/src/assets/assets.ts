@@ -128,8 +128,8 @@ export const footerData = {
   bottom: {
     copyright: "© 2026 MucuriFoods. Todos os direitos reservados.",
     links: [
-      { label: "Politica de privacidade", href: "#" },
-      { label: "Termos de serviço", href: "#" },
+      { label: "Política de Privacidade", to: "/privacidade" },
+      { label: "Termos de Uso", to: "/termos" },
     ],
   },
 };

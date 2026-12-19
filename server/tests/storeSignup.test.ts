@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test'
 import { StoreStatus } from '../src/enums/StoreStatus.js'
 import { UserRole } from '../src/enums/UserRole.js'
 import { ErrorCode } from '../src/errors/AppError.js'
+import { TERMS_VERSION } from '../src/services/UserService.js'
 import type { Store } from '../src/generated/prisma/client.js'
 import { PRIMARY_STORE_ID } from './support/inMemoryRepositories.js'
 import {
@@ -68,6 +69,7 @@ const signupBody = (extra: Record<string, unknown> = {}) => ({
     email: 'carla@pastelaria.com',
     password: TEST_PASSWORD,
     phone: '(73) 98888-1111',
+    acceptTerms: true,
     ...extra,
 })
 
@@ -142,6 +144,16 @@ describe('inscrição de loja', () => {
         assert.equal(store.location, null)
     })
 
+    it('exige o aceite dos termos e guarda a versão aceita pelo dono', async () => {
+        const error = expectError(await signup(signupBody({ acceptTerms: false })), 400, ErrorCode.VALIDATION_ERROR)
+        assert.ok(error.details?.acceptTerms)
+        assert.equal((await ctx.repos.store.list()).length, 1, 'nenhuma loja nova')
+
+        const { owner } = await signedUpStore()
+        const stored = await ctx.repos.users.findById(owner.user.id)
+        assert.equal(stored?.termsVersion, TERMS_VERSION)
+    })
+
     it('nome repetido ganha outro link', async () => {
         await signedUpStore()
         const { store } = await signedUpStore({ email: 'outra@pastelaria.com' })
@@ -199,7 +211,7 @@ describe('inscrição de loja', () => {
             const body = (email: string) => ({ ...signupBody({ email }) })
             expectSuccess(
                 await limited.request('POST', '/api/auth/register', {
-                    body: { name: 'Cliente', email: 'cli@teste.com', password: TEST_PASSWORD },
+                    body: { name: 'Cliente', email: 'cli@teste.com', password: TEST_PASSWORD, acceptTerms: true },
                 }),
                 201
             )
