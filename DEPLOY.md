@@ -115,7 +115,13 @@ para ela não ficar no histórico do terminal.
 
 ## 4. Endereço da loja
 
-No painel do admin, **Endereço da loja** (`/admin/store`): busque a rua, confira o
+A plataforma tem várias lojas. A migration `20261219120000_multi_store` cria a loja 1
+(MucuriFood: ativa, aberta, entrega de R$ 4,99 e grátis acima de R$ 60) e passa para ela
+os produtos, pedidos e entregadores que já existiam. Cada loja tem a própria taxa de
+entrega, o valor para o frete grátis e o pedido mínimo; o carrinho é de uma loja só.
+
+Enquanto não existe o painel do lojista, o painel do admin cuida da loja 1 (a loja
+principal). Em **Endereço da loja** (`/admin/store`): busque a rua, confira o
 número e arraste o alfinete até a porta. As rotas até os clientes saem desse ponto, e
 a busca de ruas do cadastro de endereço procura primeiro em volta dele. Sem o endereço
 da loja, o cliente não vê a rota antes de o entregador sair.

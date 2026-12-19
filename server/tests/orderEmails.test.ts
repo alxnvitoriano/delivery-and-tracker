@@ -5,6 +5,7 @@ import type { Product } from '../src/generated/prisma/client.js'
 import type { OrderUpdateMail } from '../src/services/MailService.js'
 import { GatewayError } from '../src/types/payment.js'
 import { MINUTE_MS, expectSuccess, startTestApp, type ApiResponse, type Session, type TestContext } from './support/testApp.js'
+import { PRIMARY_STORE_ID } from './support/inMemoryRepositories.js'
 
 interface OrderBody {
     id: string
@@ -36,6 +37,7 @@ beforeEach(async () => {
     })
     addressId = expectSuccess<{ address: { id: string } }>(res, 201).address.id
     banana = await ctx.repos.products.create({
+        storeId: PRIMARY_STORE_ID,
         name: 'Banana Prata',
         description: '',
         priceCents: 690,

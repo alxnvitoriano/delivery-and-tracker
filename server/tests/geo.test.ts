@@ -4,6 +4,7 @@ import { UserRole } from '../src/enums/UserRole.js'
 import { ErrorCode } from '../src/errors/AppError.js'
 import type { Product } from '../src/generated/prisma/client.js'
 import { expectError, expectSuccess, startTestApp, type Session, type TestContext } from './support/testApp.js'
+import { PRIMARY_STORE_ID } from './support/inMemoryRepositories.js'
 
 type Login = Session & { record: { id: string } }
 
@@ -46,6 +47,7 @@ beforeEach(async () => {
     })
     addressId = expectSuccess<{ address: { id: string } }>(res, 201).address.id
     banana = await ctx.repos.products.create({
+        storeId: PRIMARY_STORE_ID,
         name: 'Banana Prata',
         description: '',
         priceCents: 690,
@@ -103,10 +105,10 @@ describe('endereço da loja', () => {
         const after = await ctx.request('GET', '/api/store')
         assert.deepEqual(expectSuccess<{ store: StoreBody }>(after, 200).store, saved)
 
-        // salvar de novo troca o endereço (continua um só)
+        // salvar de novo troca o endereço da loja principal
         const moved = await saveStore({ ...LOJA, lat: -18.09, lng: -39.55 })
         assert.equal(moved.lat, -18.09)
-        assert.equal((await ctx.repos.store.find())?.id, 1)
+        assert.equal((await ctx.repos.store.findById(PRIMARY_STORE_ID))?.lat, -18.09)
     })
 
     it('só o ADMIN muda, e com o ponto no mapa', async () => {
@@ -120,7 +122,7 @@ describe('endereço da loja', () => {
         const error = expectError(res, 400, ErrorCode.VALIDATION_ERROR)
         assert.equal(error.details?.lat, 'Campo obrigatório.')
         assert.equal(error.details?.state, 'Estado inválido.')
-        assert.equal(await ctx.repos.store.find(), null)
+        assert.equal((await ctx.repos.store.findById(PRIMARY_STORE_ID))?.address, null)
     })
 })
 

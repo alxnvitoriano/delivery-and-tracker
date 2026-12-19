@@ -14,6 +14,7 @@ export const toPublicUser = (user: UserWithProfile): PublicUser => ({
     deliveryPartner: user.deliveryPartner
         ? {
               id: user.deliveryPartner.id,
+              storeId: user.deliveryPartner.storeId,
               vehicleType: user.deliveryPartner.vehicleType,
               isAvailable: user.deliveryPartner.isAvailable,
           }

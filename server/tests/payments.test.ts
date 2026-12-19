@@ -15,6 +15,7 @@ import {
     type Session,
     type TestContext,
 } from './support/testApp.js'
+import { PRIMARY_STORE_ID } from './support/inMemoryRepositories.js'
 
 interface PaymentBody {
     status: string
@@ -66,6 +67,7 @@ async function setUp(): Promise<void> {
     })
     addressId = expectSuccess<{ address: { id: string } }>(res, 201).address.id
     banana = await ctx.repos.products.create({
+        storeId: PRIMARY_STORE_ID,
         name: 'Banana Prata',
         description: '',
         priceCents: 690,

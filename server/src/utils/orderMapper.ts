@@ -13,6 +13,7 @@ export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrde
     const isOwner = order.userId === viewer.id
     return {
         id: order.id,
+        store: { id: order.store.id, slug: order.store.slug, name: order.store.name },
         status: order.status,
         paymentMethod: order.paymentMethod,
         changeFor: order.changeForCents === null ? null : toReais(order.changeForCents),
@@ -105,5 +106,6 @@ export const toPublicQuote = (cart: PricedCart): PublicQuote => ({
     subtotal: toReais(cart.subtotalCents),
     deliveryFee: toReais(cart.deliveryFeeCents),
     total: toReais(cart.totalCents),
-    freeDeliveryAbove: toReais(cart.freeDeliveryAboveCents),
+    freeDeliveryAbove: cart.freeDeliveryAboveCents === null ? null : toReais(cart.freeDeliveryAboveCents),
+    store: { id: cart.store.id, slug: cart.store.slug, name: cart.store.name },
 })

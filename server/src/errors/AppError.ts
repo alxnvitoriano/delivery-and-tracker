@@ -15,6 +15,7 @@ export const ErrorCode = {
     RESET_TOKEN_USED: 'RESET_TOKEN_USED',
     NOT_FOUND: 'NOT_FOUND',
     ITEMS_UNAVAILABLE: 'ITEMS_UNAVAILABLE',
+    STORE_CLOSED: 'STORE_CLOSED',
     PRICE_CHANGED: 'PRICE_CHANGED',
     ORDER_STATUS_CONFLICT: 'ORDER_STATUS_CONFLICT',
     DELIVERY_CODE_INVALID: 'DELIVERY_CODE_INVALID',
@@ -81,6 +82,8 @@ export const Errors = {
     // details: id do produto -> o que mudou ("Produto esgotado.")
     itemsUnavailable: (details: ErrorDetails) =>
         new AppError(409, ErrorCode.ITEMS_UNAVAILABLE, 'Alguns itens do carrinho mudaram. Revise o pedido.', details),
+    storeClosed: (storeName: string) =>
+        new AppError(409, ErrorCode.STORE_CLOSED, `${storeName} está fechada agora. Tente mais tarde.`),
     priceChanged: () =>
         new AppError(409, ErrorCode.PRICE_CHANGED, 'Os preços mudaram desde a revisão. Confira o novo total.'),
     orderStatusConflict: (message = 'O pedido mudou de etapa. Atualize a página.') =>

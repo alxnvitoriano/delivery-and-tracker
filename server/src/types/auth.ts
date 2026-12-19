@@ -12,6 +12,8 @@ export interface AuthUser {
 
 export interface PublicDeliveryProfile {
     id: string
+    // a loja para a qual entrega
+    storeId: string
     vehicleType: string
     isAvailable: boolean
 }

@@ -70,6 +70,7 @@ export function createApp({
     const userService = new UserService({
         users: repositories.users,
         refreshTokens: repositories.refreshTokens,
+        stores: repositories.store,
         auth: config.auth,
         clock,
     })
@@ -124,7 +125,7 @@ export function createApp({
     app.use('/api/users', createUserRouter({ controller: new UserController(userService), authenticate }))
     app.use(
         '/api/products',
-        createProductRouter({ controller: new ProductController(new ProductService(repositories.products)), authenticate })
+        createProductRouter({ controller: new ProductController(new ProductService(repositories.products, repositories.store)), authenticate })
     )
     app.use(
         '/api/addresses',

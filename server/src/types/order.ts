@@ -1,6 +1,6 @@
 import type { OrderStatus, PaymentMethod, PaymentStatus } from '../enums/OrderStatus.js'
 import type { UserRole } from '../enums/UserRole.js'
-import type { Product } from '../generated/prisma/client.js'
+import type { Product, Store } from '../generated/prisma/client.js'
 import type { OrderDetails } from '../repositories/OrderRepository.js'
 
 // Carrinho com os preços atuais do catálogo (centavos), antes de virar pedido
@@ -9,12 +9,15 @@ export interface PricedLine {
     quantity: number
 }
 
+// todos os itens são da mesma loja, que define a taxa de entrega
 export interface PricedCart {
+    store: Store
     lines: PricedLine[]
     subtotalCents: number
     deliveryFeeCents: number
     totalCents: number
-    freeDeliveryAboveCents: number
+    // null: a loja não dá frete grátis
+    freeDeliveryAboveCents: number | null
 }
 
 // Rota até a casa do cliente (GET /api/orders/:id/route): sai da loja até o
@@ -50,8 +53,16 @@ export interface PublicQuote {
     subtotal: number
     deliveryFee: number
     total: number
-    // frete grátis quando o subtotal passa deste valor
-    freeDeliveryAbove: number
+    // frete grátis quando o subtotal passa deste valor; null: a loja não dá frete grátis
+    freeDeliveryAbove: number | null
+    store: PublicOrderStore
+}
+
+// a loja que vende e entrega
+export interface PublicOrderStore {
+    id: string
+    slug: string
+    name: string
 }
 
 export interface PublicOrderItem {
@@ -87,6 +98,7 @@ export interface PublicPayment {
 
 export interface PublicOrder {
     id: string
+    store: PublicOrderStore
     status: OrderStatus
     paymentMethod: PaymentMethod
     // "troco para", em dinheiro

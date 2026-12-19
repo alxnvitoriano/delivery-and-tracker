@@ -1,5 +1,6 @@
-// Preenche o catálogo com os produtos de exemplo (scripts/data/sampleProducts.ts),
-// só quando ele está vazio. É para desenvolvimento: recusa rodar em produção.
+// Preenche o catálogo da loja principal (a loja 1) com os produtos de exemplo
+// (scripts/data/sampleProducts.ts), só quando ele está vazio. É para
+// desenvolvimento: recusa rodar em produção.
 //
 // Uso:
 //   npm run seed-products
@@ -19,9 +20,12 @@ async function main(): Promise<void> {
     // mesma validação da rota POST /api/products, antes de tocar no banco
     const products = SAMPLE_PRODUCTS.map((sample) => validateCreateProduct(sample))
 
-    const existing = await prisma.product.count()
+    const store = await prisma.store.findFirst({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    if (!store) throw new Error('Nenhuma loja cadastrada: rode as migrations antes (npx prisma migrate deploy).')
+
+    const existing = await prisma.product.count({ where: { storeId: store.id } })
     if (existing > 0) {
-        console.log(`Nada a fazer: a branch ${branch} já tem ${existing} produto(s).`)
+        console.log(`Nada a fazer: a loja ${store.name} já tem ${existing} produto(s) na branch ${branch}.`)
         return
     }
 
@@ -29,10 +33,11 @@ async function main(): Promise<void> {
     const { count } = await prisma.product.createMany({
         data: products.map((product) => ({
             ...product,
+            storeId: store.id,
             searchText: buildSearchText(product.name, product.description),
         })),
     })
-    console.log(`${count} produtos de exemplo criados na branch ${branch}.`)
+    console.log(`${count} produtos de exemplo criados na loja ${store.name}, branch ${branch}.`)
 }
 
 main()

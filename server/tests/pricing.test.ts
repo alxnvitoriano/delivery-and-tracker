@@ -19,4 +19,9 @@ describe('deliveryFeeFor', () => {
         assert.equal(deliveryFeeFor(6000, pricing), 499)
         assert.equal(deliveryFeeFor(6001, pricing), 0)
     })
+
+    it('sem limite de frete grátis, sempre cobra a taxa da loja', () => {
+        const noFreeDelivery = { deliveryFeeCents: 700, freeDeliveryAboveCents: null }
+        assert.equal(deliveryFeeFor(100_000, noFreeDelivery), 700)
+    })
 })

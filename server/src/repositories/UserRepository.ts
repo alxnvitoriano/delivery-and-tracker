@@ -9,8 +9,8 @@ export interface CreateUserData {
     passwordHash: string
     role: UserRole
     phone?: string
-    // presente só para entregadores: cria o perfil na mesma operação
-    deliveryPartner?: { vehicleType: string }
+    // presente só para entregadores: cria o perfil, ligado à loja, na mesma operação
+    deliveryPartner?: { vehicleType: string; storeId: string }
 }
 
 export interface UserListFilter {
@@ -73,7 +73,7 @@ export class PrismaUserRepository implements UserRepository {
                     role: data.role,
                     phone: data.phone ?? '',
                     deliveryPartner: data.deliveryPartner
-                        ? { create: { vehicleType: data.deliveryPartner.vehicleType } }
+                        ? { create: data.deliveryPartner }
                         : undefined,
                 },
                 include: withProfile,
