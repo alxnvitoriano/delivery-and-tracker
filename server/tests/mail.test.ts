@@ -6,9 +6,9 @@ import { after, before, beforeEach, describe, it } from 'node:test'
 import { PaymentMethod } from '../src/enums/OrderStatus.js'
 import { BrevoMailService, MailDeliveryError } from '../src/services/BrevoMailService.js'
 import type { OrderDetails } from '../src/repositories/OrderRepository.js'
-import type { MailService, OrderMail, OrderUpdateMail } from '../src/services/MailService.js'
+import type { MailService, OrderMail, OrderUpdateMail, StoreUpdateMail } from '../src/services/MailService.js'
 import { OrderNotifier } from '../src/services/OrderNotifier.js'
-import { escapeHtml, renderOrderUpdate, renderPasswordReset } from '../src/utils/mailTemplates.js'
+import { escapeHtml, renderOrderUpdate, renderPasswordReset, renderStoreUpdate } from '../src/utils/mailTemplates.js'
 
 const TO = { name: 'Ana Cliente', email: 'ana@teste.com' }
 
@@ -132,6 +132,7 @@ describe('OrderNotifier', () => {
         const sent: OrderUpdateMail[] = []
         const mail: MailService = {
             sendPasswordReset: async () => undefined,
+            sendStoreUpdate: async () => undefined,
             sendOrderUpdate: (update) =>
                 new Promise<void>((resolve, reject) => {
                     sent.push(update)
@@ -227,5 +228,41 @@ describe('modelos de e-mail', () => {
         const mail = renderPasswordReset({ to: TO, resetUrl: 'http://x/reset?token=1', expiresInMinutes: 30 })
         assert.match(mail.text, /^Olá, Ana!/)
         assert.match(mail.text, /vale por 30 minutos/)
+    })
+
+    const storeMail = (extra: Partial<StoreUpdateMail>): StoreUpdateMail => ({
+        kind: 'approved',
+        to: { name: 'Carla Dona', email: 'carla@teste.com' },
+        store: { name: 'Pastel & <Cia>', phone: '' },
+        owner: null,
+        reason: null,
+        url: 'http://localhost:5173/painel/store',
+        ...extra,
+    })
+
+    it('inscrição de loja: o ADMIN recebe o contato e o link para analisar', () => {
+        const mail = renderStoreUpdate(
+            storeMail({ kind: 'signup', owner: { name: 'Carla Dona', phone: '(73) 98888-1111' }, url: 'http://x/admin/stores' })
+        )
+        assert.equal(mail.subject, 'Nova loja para aprovar: Pastel & <Cia>')
+        assert.match(mail.text, /Telefone da loja: não informado/)
+        assert.match(mail.text, /Telefone do responsável: \(73\) 98888-1111/)
+        assert.match(mail.text, /http:\/\/x\/admin\/stores/)
+        assert.ok(mail.html.includes('Pastel &amp; &lt;Cia&gt;'))
+        assert.ok(!mail.html.includes('<Cia>'))
+    })
+
+    it('decisões sobre a loja: o motivo só na recusa e na suspensão, sempre escapado', () => {
+        assert.equal(renderStoreUpdate(storeMail({})).subject, 'Pastel & <Cia> foi aprovada!')
+        assert.equal(renderStoreUpdate(storeMail({ kind: 'reactivated' })).subject, 'Pastel & <Cia> voltou para a vitrine')
+
+        const rejected = renderStoreUpdate(storeMail({ kind: 'rejected', reason: 'Fotos <b>ruins</b>' }))
+        assert.match(rejected.text, /Motivo: Fotos <b>ruins<\/b>/)
+        assert.ok(rejected.html.includes('Fotos &lt;b&gt;ruins&lt;/b&gt;'))
+
+        const suspended = renderStoreUpdate(storeMail({ kind: 'suspended', reason: 'Atrasos.' }))
+        assert.match(suspended.text, /pedidos em andamento continuam/)
+        assert.match(suspended.text, /Motivo: Atrasos\./)
+        assert.doesNotMatch(renderStoreUpdate(storeMail({})).text, /Motivo/)
     })
 })

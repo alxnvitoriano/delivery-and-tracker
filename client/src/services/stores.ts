@@ -1,4 +1,4 @@
-import type { PanelStore, StoreLocation } from '../types'
+import type { AdminStore, PanelStore, StoreLocation, StoreStatus } from '../types'
 import { request } from './api'
 
 // Lojas do painel (/api/stores). O ADMIN lista e cria lojas; ler e editar uma
@@ -21,10 +21,25 @@ export type StoreChange = Partial<
 const storePath = (id: string, action?: string) =>
     `/stores/${encodeURIComponent(id)}${action ? `/${action}` : ''}`
 
-// só ADMIN: todas, da mais antiga para a mais nova
+// só ADMIN: todas, da mais antiga para a mais nova, com o checklist da aprovação
 export const listStores = async (signal?: AbortSignal) => {
-    const data = await request<{ stores: PanelStore[] }>('/stores', { signal })
+    const data = await request<{ stores: AdminStore[] }>('/stores', { signal })
     return data.stores
+}
+
+// Decisões da plataforma: aprovar ou reativar (ACTIVE), recusar e suspender.
+// Recusar e suspender levam o motivo, que vai para o lojista.
+export type StoreDecision =
+    | { status: Extract<StoreStatus, 'ACTIVE'> }
+    | { status: Extract<StoreStatus, 'REJECTED' | 'SUSPENDED'>; reason: string }
+
+// só ADMIN
+export const changeStoreStatus = async (id: string, decision: StoreDecision) => {
+    const data = await request<{ store: PanelStore }>(storePath(id, 'status'), {
+        method: 'PATCH',
+        body: decision,
+    })
+    return data.store
 }
 
 // só ADMIN: a loja nasce fechada e fora da vitrine, até a aprovação

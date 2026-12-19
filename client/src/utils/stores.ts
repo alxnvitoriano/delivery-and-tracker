@@ -5,4 +5,5 @@ export const STORE_STATUS_LABELS: Record<StoreStatus, string> = {
     PENDING: 'Aguardando aprovação',
     ACTIVE: 'Na vitrine',
     SUSPENDED: 'Suspensa',
+    REJECTED: 'Recusada',
 }

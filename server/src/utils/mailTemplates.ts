@@ -1,5 +1,5 @@
 import { PaymentMethod } from '../enums/OrderStatus.js'
-import type { OrderMail, OrderUpdateMail, PasswordResetMail } from '../services/MailService.js'
+import type { OrderMail, OrderUpdateMail, PasswordResetMail, StoreUpdateMail } from '../services/MailService.js'
 import { formatReais } from './pricing.js'
 
 export interface RenderedMail {
@@ -68,6 +68,108 @@ export function renderOrderUpdate(mail: OrderUpdateMail): RenderedMail {
             return renderOutForDelivery(mail)
         case 'cancelled':
             return renderCancelled(mail)
+    }
+}
+
+// Avisos da loja: inscrição nova (para a plataforma) e as decisões sobre ela
+// (para os lojistas)
+export function renderStoreUpdate(mail: StoreUpdateMail): RenderedMail {
+    const store = mail.store.name
+    const name = firstName(mail.to.name)
+    const reasonLines = mail.reason ? ['', `Motivo: ${mail.reason}`] : []
+    const reasonHtml = mail.reason ? notice(`<strong>Motivo:</strong> ${escapeHtml(mail.reason)}`) : ''
+    const greeting = heading(`Olá, ${escapeHtml(name)}!`)
+
+    switch (mail.kind) {
+        case 'signup': {
+            const subject = `Nova loja para aprovar: ${store}`
+            const contact: [string, string][] = [
+                ['Loja', store],
+                ['Telefone da loja', mail.store.phone || 'não informado'],
+                ['Responsável', mail.owner?.name ?? ''],
+                ['Telefone do responsável', mail.owner?.phone || 'não informado'],
+            ]
+            const text = [
+                `Olá, ${name}!`,
+                '',
+                `A loja ${store} se inscreveu no ${BRAND} e espera a aprovação.`,
+                ...contact.map(([label, value]) => `${label}: ${value}`),
+                '',
+                `Analise a inscrição: ${mail.url}`,
+            ].join('\n')
+            const body = [
+                greeting,
+                paragraph(`A loja <strong>${escapeHtml(store)}</strong> se inscreveu e espera a aprovação.`),
+                details(contact),
+                button('Analisar a inscrição', mail.url),
+                paragraph('Ela só aparece na vitrine depois que você aprovar.', MUTED),
+            ].join('')
+            return { subject, text, html: layout(subject, body) }
+        }
+        case 'approved':
+        case 'reactivated': {
+            const approved = mail.kind === 'approved'
+            const subject = approved ? `${store} foi aprovada!` : `${store} voltou para a vitrine`
+            const lead = approved
+                ? `A loja ${store} foi aprovada e já aparece na vitrine do ${BRAND}.`
+                : `A loja ${store} voltou para a vitrine do ${BRAND}.`
+            const text = [
+                `Olá, ${name}!`,
+                '',
+                lead,
+                'Quando quiser receber pedidos, abra a loja no painel.',
+                '',
+                `Painel da loja: ${mail.url}`,
+            ].join('\n')
+            const body = [
+                greeting,
+                paragraph(escapeHtml(lead)),
+                paragraph('Quando quiser receber pedidos, abra a loja no painel.'),
+                button('Abrir o painel', mail.url),
+            ].join('')
+            return { subject, text, html: layout(subject, body) }
+        }
+        case 'rejected': {
+            const subject = `Sobre a inscrição de ${store}`
+            const lead = `A inscrição da loja ${store} não foi aprovada.`
+            const text = [
+                `Olá, ${name}!`,
+                '',
+                lead,
+                ...reasonLines,
+                '',
+                'Se tiver dúvidas, fale com a plataforma.',
+                `Painel da loja: ${mail.url}`,
+            ].join('\n')
+            const body = [
+                greeting,
+                paragraph(escapeHtml(lead)),
+                reasonHtml,
+                paragraph('Se tiver dúvidas, fale com a plataforma.', MUTED),
+            ].join('')
+            return { subject, text, html: layout(subject, body) }
+        }
+        case 'suspended': {
+            const subject = `${store} saiu da vitrine`
+            const lead = `A loja ${store} foi tirada da vitrine pela plataforma e não recebe pedidos novos. Os pedidos em andamento continuam.`
+            const text = [
+                `Olá, ${name}!`,
+                '',
+                lead,
+                ...reasonLines,
+                '',
+                'Se tiver dúvidas, fale com a plataforma.',
+                `Painel da loja: ${mail.url}`,
+            ].join('\n')
+            const body = [
+                greeting,
+                paragraph(escapeHtml(lead)),
+                reasonHtml,
+                button('Abrir o painel', mail.url),
+                paragraph('Se tiver dúvidas, fale com a plataforma.', MUTED),
+            ].join('')
+            return { subject, text, html: layout(subject, body) }
+        }
     }
 }
 

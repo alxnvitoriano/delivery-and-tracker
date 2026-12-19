@@ -35,6 +35,7 @@ const renderAccount = (current: User = user) => {
         status: 'authenticated',
         login: vi.fn(),
         register: vi.fn(),
+        registerStore: vi.fn(),
         logout: vi.fn(),
         updateUser,
     }

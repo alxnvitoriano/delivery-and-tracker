@@ -118,7 +118,7 @@ export interface StoreLocation extends GeoPoint {
 
 // PENDING: esperando a aprovação da plataforma; ACTIVE: na vitrine;
 // SUSPENDED: tirada da vitrine
-export type StoreStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED'
+export type StoreStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'REJECTED'
 
 // a loja como o painel vê (ADMIN e o lojista dela); valores em reais
 export interface PanelStore {
@@ -130,6 +130,10 @@ export interface PanelStore {
     phone: string
     logo: string
     status: StoreStatus
+    // motivo da recusa ou da suspensão ('' nas outras situações)
+    statusReason: string
+    // última decisão da plataforma; null enquanto a inscrição espera
+    statusChangedAt: string | null
     // aberta agora: fechada não recebe pedidos
     isOpen: boolean
     // null enquanto o endereço não foi cadastrado
@@ -140,6 +144,16 @@ export interface PanelStore {
     minOrder: number
     createdAt: string
     updatedAt: string
+}
+
+// na lista do ADMIN: o que ele confere antes de aprovar
+export interface AdminStore extends PanelStore {
+    checklist: {
+        // produtos à venda (ativos)
+        activeProducts: number
+        // entregadores com a conta ativa
+        deliveryPartners: number
+    }
 }
 
 export interface OrderRoute {

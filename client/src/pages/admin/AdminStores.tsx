@@ -3,12 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
     BuildingIcon,
-    KeyRoundIcon,
     Loader2Icon,
     MailIcon,
     PlusIcon,
 } from 'lucide-react'
-import type { PanelStore } from '../../types'
+import type { PanelStore, StoreStatus } from '../../types'
+import StoreReviewCard from '../../components/Admin/StoreReviewCard'
 import { Field } from '../../components/FormField'
 import LoadError from '../../components/LoadError'
 import Loading from '../../components/Loading'
@@ -20,8 +20,7 @@ import { createStore } from '../../services/stores'
 import { createStoreManager, listStoreManagers } from '../../services/users'
 import { PASSWORD_MIN_LENGTH } from '../../utils/account'
 import { fieldErrorsFrom, inputClass } from '../../utils/form'
-import { formatPrice, parsePrice } from '../../utils/pricing'
-import { STORE_STATUS_LABELS } from '../../utils/stores'
+import { parsePrice } from '../../utils/pricing'
 
 const submitClass =
     'bg-app-green hover:bg-app-green-light flex-center w-full gap-2 rounded-xl py-3 text-sm font-semibold text-white transition-colors disabled:cursor-wait disabled:opacity-70'
@@ -355,16 +354,55 @@ function ManagersModal({
 
 type Dialog = { kind: 'new' } | { kind: 'managers'; store: PanelStore } | null
 
-// Lojas da plataforma (só ADMIN): cadastrar loja e dar acesso ao lojista
+// abas da lista, na ordem em que o ADMIN trabalha
+const TABS: { status: StoreStatus; label: string; empty: string }[] = [
+    {
+        status: 'PENDING',
+        label: 'Aguardando',
+        empty: 'Nenhuma inscrição esperando a aprovação.',
+    },
+    { status: 'ACTIVE', label: 'Na vitrine', empty: 'Nenhuma loja na vitrine.' },
+    {
+        status: 'SUSPENDED',
+        label: 'Suspensas',
+        empty: 'Nenhuma loja suspensa.',
+    },
+    {
+        status: 'REJECTED',
+        label: 'Recusadas',
+        empty: 'Nenhuma inscrição recusada.',
+    },
+]
+
+// Lojas da plataforma (só ADMIN): aprovar as inscrições, suspender e
+// reativar lojas, cadastrar loja e dar acesso ao lojista
 export default function AdminStores() {
-    const { stores, storeId, selectStore, reloadStores } = usePanelStore()
+    const { stores, storeId, selectStore, reloadStores, storeSaved } =
+        usePanelStore()
     const navigate = useNavigate()
     const [dialog, setDialog] = useState<Dialog>(null)
+    // com inscrições esperando, começa por elas
+    const [tab, setTab] = useState<StoreStatus>(() =>
+        stores.some((store) => store.status === 'PENDING')
+            ? 'PENDING'
+            : 'ACTIVE'
+    )
 
     const openPanel = (store: PanelStore) => {
         selectStore(store.id)
         navigate('/admin')
     }
+
+    // a loja aberta no painel também muda; a lista recarrega com o checklist
+    const handleChanged = (store: PanelStore) => {
+        if (store.id === storeId) storeSaved(store)
+        reloadStores()
+    }
+
+    const count = (status: StoreStatus) =>
+        stores.filter((store) => store.status === status).length
+    const current = TABS.find((item) => item.status === tab) ?? TABS[0]
+    const visible = stores.filter((store) => store.status === current.status)
 
     return (
         <div className="space-y-6">
@@ -388,57 +426,71 @@ export default function AdminStores() {
                 </button>
             </div>
 
-            <ul className="space-y-3">
-                {stores.map((store) => (
-                    <li
-                        key={store.id}
-                        className="border-app-border flex flex-col gap-3 rounded-2xl border bg-white p-5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                        <div className="min-w-0">
-                            <p className="truncate font-semibold text-zinc-900">
-                                {store.name}
-                                {store.id === storeId && (
-                                    <span className="text-app-green ml-2 text-xs font-medium">
-                                        aberta no painel
-                                    </span>
-                                )}
-                            </p>
-                            <p className="text-app-text-light text-sm">
-                                {STORE_STATUS_LABELS[store.status]} ·{' '}
-                                {store.isOpen ? 'Aberta' : 'Fechada'} · taxa{' '}
-                                {formatPrice(store.deliveryFee)}
-                            </p>
-                            <p className="text-xs text-zinc-400">
-                                /{store.slug}
-                            </p>
-                        </div>
-                        <div className="flex shrink-0 gap-2">
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    setDialog({ kind: 'managers', store })
-                                }
-                                className="flex items-center gap-1.5 rounded-xl bg-zinc-100 px-3 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-200"
+            <div
+                role="tablist"
+                aria-label="Situação das lojas"
+                className="no-scrollbar flex gap-2 overflow-x-auto"
+            >
+                {TABS.map((item) => {
+                    const selected = item.status === current.status
+                    return (
+                        <button
+                            key={item.status}
+                            type="button"
+                            role="tab"
+                            aria-selected={selected}
+                            onClick={() => setTab(item.status)}
+                            className={`flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+                                selected
+                                    ? 'bg-app-green text-white'
+                                    : 'border-app-border border bg-white text-zinc-600 hover:bg-orange-50'
+                            }`}
+                        >
+                            {item.label}
+                            <span
+                                className={`rounded-full px-2 text-xs ${
+                                    selected
+                                        ? 'bg-white/20'
+                                        : item.status === 'PENDING' &&
+                                            count(item.status) > 0
+                                          ? 'bg-app-orange text-white'
+                                          : 'bg-zinc-100'
+                                }`}
                             >
-                                <KeyRoundIcon className="size-4" /> Logins
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => openPanel(store)}
-                                className="rounded-xl bg-orange-50 px-3 py-2 text-sm font-medium text-orange-700 transition-colors hover:bg-orange-100"
-                            >
-                                Abrir no painel
-                            </button>
-                        </div>
-                    </li>
-                ))}
-            </ul>
+                                {count(item.status)}
+                            </span>
+                        </button>
+                    )
+                })}
+            </div>
+
+            {visible.length === 0 ? (
+                <p className="border-app-border text-app-text-light rounded-2xl border bg-white p-8 text-center text-sm">
+                    {current.empty}
+                </p>
+            ) : (
+                <ul className="space-y-3">
+                    {visible.map((store) => (
+                        <StoreReviewCard
+                            key={store.id}
+                            store={store}
+                            isCurrent={store.id === storeId}
+                            onChanged={handleChanged}
+                            onManagers={() =>
+                                setDialog({ kind: 'managers', store })
+                            }
+                            onOpenPanel={() => openPanel(store)}
+                        />
+                    ))}
+                </ul>
+            )}
 
             {dialog?.kind === 'new' && (
                 <NewStoreModal
                     onClose={() => setDialog(null)}
                     onCreated={(store) => {
                         reloadStores()
+                        setTab('PENDING')
                         setDialog({ kind: 'managers', store })
                     }}
                 />

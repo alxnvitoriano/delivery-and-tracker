@@ -13,6 +13,7 @@ export const createAuthRouter = ({ controller, authenticate, limiters }: AuthRou
     const router = Router()
 
     router.post('/register', limiters.register, controller.register)
+    router.post('/register-store', limiters.register, controller.registerStore)
     router.post('/login', limiters.login, controller.login)
     router.post('/refresh', limiters.session, controller.refresh)
     router.post('/logout', limiters.session, controller.logout)

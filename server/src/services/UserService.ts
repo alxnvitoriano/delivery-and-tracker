@@ -1,4 +1,5 @@
 import type { AuthConfig } from '../config/env.js'
+import { StoreStatus } from '../enums/StoreStatus.js'
 import { UserRole } from '../enums/UserRole.js'
 import { DuplicateEmailError, Errors } from '../errors/AppError.js'
 import type { RefreshTokenRepository } from '../repositories/RefreshTokenRepository.js'
@@ -8,7 +9,10 @@ import type { AuthUser, UserWithProfile } from '../types/auth.js'
 import type { Clock } from '../utils/clock.js'
 import { hashPassword } from '../utils/password.js'
 import { managesStore, panelStoreScope } from '../utils/storeAccess.js'
+import { freeSlug } from './StoreService.js'
+import type { Store } from '../generated/prisma/client.js'
 import type { NewAccountInput } from '../validators/auth.validator.js'
+import type { StoreSignupInput } from '../validators/store.validator.js'
 import type {
     DeliveryPartnerUpdateInput,
     ListUsersQuery,
@@ -19,6 +23,8 @@ import type {
 
 const USER_NOT_FOUND_MESSAGE = 'Usuário não encontrado.'
 const PARTNER_NOT_FOUND_MESSAGE = 'Entregador não encontrado.'
+// taxa de entrega inicial da loja inscrita; o lojista muda em "Minha loja"
+const SIGNUP_DELIVERY_FEE_CENTS = 499
 
 export interface UserServiceDeps {
     users: UserRepository
@@ -44,6 +50,30 @@ export class UserService {
     // cadastro público
     registerCustomer(input: NewAccountInput): Promise<UserWithProfile> {
         return this.createAccount(input, UserRole.CLIENTE)
+    }
+
+    // inscrição pública de uma loja: a loja (fechada, esperando a aprovação) e o
+    // login do dono nascem juntos, numa operação só. E-mail repetido não deixa
+    // loja sem dono.
+    async registerStoreOwner({ store, owner }: StoreSignupInput): Promise<{ user: UserWithProfile; store: Store }> {
+        const user = await this.createAccount(owner, UserRole.LOJISTA, {
+            storeManager: {
+                newStore: {
+                    slug: await freeSlug(this.deps.stores, store.name),
+                    name: store.name,
+                    description: '',
+                    phone: store.phone,
+                    status: StoreStatus.PENDING,
+                    isOpen: false,
+                    deliveryFeeCents: SIGNUP_DELIVERY_FEE_CENTS,
+                    freeDeliveryAboveCents: null,
+                    minOrderCents: 0,
+                },
+            },
+        })
+        const created = user.storeManager ? await this.deps.stores.findById(user.storeManager.storeId) : null
+        if (!created) throw new Error(`A loja do lojista ${user.id} não foi criada`)
+        return { user, store: created }
     }
 
     // LOJISTA: sempre na loja dele. ADMIN: na loja informada ou, sem ela, na

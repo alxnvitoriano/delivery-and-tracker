@@ -11,6 +11,8 @@ import type {
     OrderMailKind,
     OrderUpdateMail,
     PasswordResetMail,
+    StoreMailKind,
+    StoreUpdateMail,
 } from '../../src/services/MailService.js'
 import type { UserWithProfile } from '../../src/types/auth.js'
 import { hashPassword } from '../../src/utils/password.js'
@@ -100,6 +102,8 @@ export class FakeMailService implements MailService {
 
     // avisos de pedido (o "sent" continua só com os de senha)
     readonly orderMails: OrderUpdateMail[] = []
+    // avisos de loja: inscrição (para os ADMINs) e decisões (para os lojistas)
+    readonly storeMails: StoreUpdateMail[] = []
     // com um erro aqui, o próximo envio falha (como um provedor fora do ar)
     failNext: Error | null = null
 
@@ -111,6 +115,15 @@ export class FakeMailService implements MailService {
     async sendOrderUpdate(mail: OrderUpdateMail): Promise<void> {
         this.throwIfFailing()
         this.orderMails.push(mail)
+    }
+
+    async sendStoreUpdate(mail: StoreUpdateMail): Promise<void> {
+        this.throwIfFailing()
+        this.storeMails.push(mail)
+    }
+
+    storesOf(kind: StoreMailKind): StoreUpdateMail[] {
+        return this.storeMails.filter((mail) => mail.kind === kind)
     }
 
     ordersOf(kind: OrderMailKind): OrderUpdateMail[] {

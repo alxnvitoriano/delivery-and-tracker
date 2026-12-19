@@ -24,6 +24,7 @@ import type {
     StoreLocationData,
     StoreRepository,
     StoreSettingsUpdate,
+    StoreStatusChange,
 } from '../../src/repositories/StoreRepository.js'
 import type {
     NewOrderData,
@@ -65,6 +66,9 @@ export class InMemoryUserRepository implements UserRepository {
     private readonly profiles = new Map<string, DeliveryPartner>()
     private readonly managers = new Map<string, StoreManager>()
 
+    // a inscrição de uma loja cria a loja junto com o login do dono
+    constructor(private readonly stores?: InMemoryStoreRepository) {}
+
     async findById(id: string) {
         const user = this.users.get(id)
         return user ? this.withProfile(user) : null
@@ -77,6 +81,16 @@ export class InMemoryUserRepository implements UserRepository {
 
     async create(data: CreateUserData) {
         if ([...this.users.values()].some((user) => user.email === data.email)) throw new DuplicateEmailError()
+        // como o create aninhado do Prisma: a loja só existe se a conta também existir
+        let managedStoreId: string | null = null
+        if (data.storeManager) {
+            if ('newStore' in data.storeManager) {
+                if (!this.stores) throw new Error('InMemoryUserRepository sem lojas: passe o repositório de lojas')
+                managedStoreId = this.stores.add(data.storeManager.newStore).id
+            } else {
+                managedStoreId = data.storeManager.storeId
+            }
+        }
 
         const now = new Date()
         const user: User = {
@@ -107,11 +121,11 @@ export class InMemoryUserRepository implements UserRepository {
                 updatedAt: now,
             })
         }
-        if (data.storeManager) {
+        if (managedStoreId !== null) {
             this.managers.set(user.id, {
                 id: randomUUID(),
                 userId: user.id,
-                storeId: data.storeManager.storeId,
+                storeId: managedStoreId,
                 createdAt: now,
             })
         }
@@ -185,6 +199,16 @@ export class InMemoryUserRepository implements UserRepository {
     // ao pedido (no banco, um join)
     snapshot(id: string): User {
         return { ...this.get(id) }
+    }
+
+    // entregadores com a conta ativa, por loja (o checklist da aprovação)
+    activePartnersByStore(): Map<string, number> {
+        const counts = new Map<string, number>()
+        for (const profile of this.profiles.values()) {
+            if (!this.get(profile.userId).isActive) continue
+            counts.set(profile.storeId, (counts.get(profile.storeId) ?? 0) + 1)
+        }
+        return counts
     }
 
     partnerByProfileId(profileId: string): { profile: DeliveryPartner; user: User } | null {
@@ -291,6 +315,15 @@ export class InMemoryProductRepository implements ProductRepository {
     private lastCreatedAt = 0
 
     constructor(private readonly stores: InMemoryStoreRepository) {}
+
+    // produtos à venda (ativos), por loja
+    activeByStore(): Map<string, number> {
+        const counts = new Map<string, number>()
+        for (const product of this.products.values()) {
+            if (product.isActive) counts.set(product.storeId, (counts.get(product.storeId) ?? 0) + 1)
+        }
+        return counts
+    }
 
     async create(data: CreateProductData) {
         // datas sempre crescentes: a ordem "newest" fica previsível nos testes
@@ -769,6 +802,12 @@ export type NewStore = Pick<Store, 'slug' | 'name'> & Partial<Omit<Store, 'id' |
 export class InMemoryStoreRepository implements StoreRepository {
     private readonly stores = new Map<string, Store>()
     private lastCreatedAt = 0
+    // no banco é um COUNT nas tabelas de produtos e entregadores
+    private counters: { products: InMemoryProductRepository; users: InMemoryUserRepository } | null = null
+
+    countWith(products: InMemoryProductRepository, users: InMemoryUserRepository): void {
+        this.counters = { products, users }
+    }
 
     constructor() {
         // como a migration: ativa, aberta, R$ 4,99 de entrega e grátis acima de R$ 60, sem endereço
@@ -809,6 +848,21 @@ export class InMemoryStoreRepository implements StoreRepository {
         return this.set(id, data)
     }
 
+    async setStatus(id: string, change: StoreStatusChange) {
+        return this.set(id, change)
+    }
+
+    async checklistCounts() {
+        const products = this.counters?.products.activeByStore() ?? new Map<string, number>()
+        const partners = this.counters?.users.activePartnersByStore() ?? new Map<string, number>()
+        return new Map(
+            [...this.stores.keys()].map((id) => [
+                id,
+                { activeProducts: products.get(id) ?? 0, deliveryPartners: partners.get(id) ?? 0 },
+            ])
+        )
+    }
+
     // para os testes: uma loja a mais (ativa e aberta, salvo o que vier)
     add(data: NewStore, id: string = randomUUID()): Store {
         if ([...this.stores.values()].some((store) => store.slug === data.slug)) throw new Error('UNIQUE Store_slug_key')
@@ -820,6 +874,8 @@ export class InMemoryStoreRepository implements StoreRepository {
             phone: '',
             logo: '',
             status: StoreStatus.ACTIVE,
+            statusReason: '',
+            statusChangedAt: null,
             isOpen: true,
             address: null,
             city: null,
@@ -880,9 +936,10 @@ export interface InMemoryRepositories extends Repositories {
 }
 
 export const createInMemoryRepositories = (): InMemoryRepositories => {
-    const users = new InMemoryUserRepository()
     const store = new InMemoryStoreRepository()
+    const users = new InMemoryUserRepository(store)
     const products = new InMemoryProductRepository(store)
+    store.countWith(products, users)
     return {
         users,
         refreshTokens: new InMemoryRefreshTokenRepository(),

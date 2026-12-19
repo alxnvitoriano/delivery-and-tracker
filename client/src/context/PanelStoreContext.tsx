@@ -3,7 +3,7 @@ import Loading from '../components/Loading'
 import { useRemoteData } from '../hooks/useRemoteData'
 import { errorMessage } from '../services/api'
 import { getStore, listStores } from '../services/stores'
-import type { PanelStore } from '../types'
+import type { AdminStore } from '../types'
 import { useAuth } from './useAuth'
 import { PanelStoreContext, type PanelStoreContextType } from './usePanelStore'
 
@@ -18,7 +18,7 @@ const readSelected = () => {
     }
 }
 
-const NO_STORES: PanelStore[] = []
+const NO_STORES: AdminStore[] = []
 
 // Decide a loja do painel: a do lojista, ou a escolhida pelo ADMIN (sem
 // escolha, a primeira: a loja principal). Até saber qual é, mostra o carregando.
@@ -58,7 +58,7 @@ export function PanelStoreProvider({ children }: { children: ReactNode }) {
             },
             storeSaved: (store) => {
                 current.mutate(() => store)
-                if (isPlatformAdmin) storeList.mutate((list) => list.map((item) => (item.id === store.id ? store : item)))
+                if (isPlatformAdmin) storeList.mutate((list) => list.map((item) => (item.id === store.id ? { ...item, ...store } : item)))
             },
             reloadStores: storeList.reload,
         }

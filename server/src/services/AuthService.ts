@@ -14,7 +14,9 @@ import type {
     NewAccountInput,
     ResetPasswordInput,
 } from '../validators/auth.validator.js'
+import type { StoreSignupInput } from '../validators/store.validator.js'
 import type { MailService } from './MailService.js'
+import type { StoreNotifier } from './StoreNotifier.js'
 import type { TokenService } from './TokenService.js'
 import type { UserService } from './UserService.js'
 
@@ -29,6 +31,8 @@ export interface AuthServiceDeps {
     // URL do front-end, base do link de redefinição de senha
     appUrl: string
     clock: Clock
+    // avisa a plataforma quando uma loja se inscreve
+    storeNotifier?: StoreNotifier
 }
 
 export interface AuthSession {
@@ -50,6 +54,13 @@ export class AuthService {
 
     async register(input: NewAccountInput): Promise<AuthSession> {
         const user = await this.deps.userService.registerCustomer(input)
+        return this.startSession(user)
+    }
+
+    // a loja se inscreve: o dono já entra logado no painel dela
+    async registerStore(input: StoreSignupInput): Promise<AuthSession> {
+        const { user, store } = await this.deps.userService.registerStoreOwner(input)
+        await this.deps.storeNotifier?.signup(store, user)
         return this.startSession(user)
     }
 
