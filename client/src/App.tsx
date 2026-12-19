@@ -12,6 +12,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 const Login = lazy(() => import("./pages/Login"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const StoreSignup = lazy(() => import("./pages/StoreSignup"));
 const Products = lazy(() => import("./pages/Products"));
 const ProductsPage = lazy(() => import("./pages/ProductsPage"));
 const SearchResults = lazy(() => import("./pages/SearchResults"));
@@ -73,6 +74,7 @@ const App = () => {
           <Route path="/login" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/cadastrar-loja" element={<StoreSignup />} />
           {/* Main Pages - Navbar and Footer */}
           <Route path="/" element={<AppLayout />}>
             <Route index element={<Home />} />

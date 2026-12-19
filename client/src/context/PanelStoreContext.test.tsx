@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PanelStore, User } from '../types'
+import type { AdminStore, User } from '../types'
 import { getStore, listStores } from '../services/stores'
 import { AuthContext, type AuthContextType } from './useAuth'
 import { PanelStoreProvider } from './PanelStoreContext'
@@ -11,7 +11,7 @@ vi.mock('../services/stores', () => ({
     listStores: vi.fn(),
 }))
 
-const store = (id: string, name: string): PanelStore => ({
+const store = (id: string, name: string): AdminStore => ({
     id,
     slug: id,
     name,
@@ -19,6 +19,8 @@ const store = (id: string, name: string): PanelStore => ({
     phone: '',
     logo: '',
     status: 'ACTIVE',
+    statusReason: '',
+    statusChangedAt: null,
     isOpen: true,
     location: null,
     deliveryFee: 4.99,
@@ -26,6 +28,7 @@ const store = (id: string, name: string): PanelStore => ({
     minOrder: 0,
     createdAt: '',
     updatedAt: '',
+    checklist: { activeProducts: 0, deliveryPartners: 0 },
 })
 
 const MAIN = store('s1', 'MucuriFood')
@@ -69,6 +72,7 @@ const renderPanel = (current: User) => {
         status: 'authenticated',
         login: vi.fn(),
         register: vi.fn(),
+        registerStore: vi.fn(),
         logout: vi.fn(),
         updateUser: vi.fn(),
     }

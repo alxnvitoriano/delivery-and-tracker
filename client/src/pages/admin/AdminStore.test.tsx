@@ -27,6 +27,8 @@ const STORE: PanelStore = {
     phone: '',
     logo: '',
     status: 'PENDING',
+    statusReason: '',
+    statusChangedAt: null,
     isOpen: false,
     location: null,
     deliveryFee: 4.99,
@@ -74,6 +76,21 @@ describe('Minha loja', () => {
         expect((screen.getByLabelText('Taxa de entrega (R$)') as HTMLInputElement).value).toBe('4,99')
         expect((screen.getByLabelText('Grátis acima de (R$)') as HTMLInputElement).value).toBe('60,00')
         expect(screen.getByText('Fechada agora')).toBeTruthy()
+    })
+
+    it('mostra ao lojista o motivo da recusa e da suspensão', () => {
+        const { unmount } = renderPage({
+            ...STORE,
+            status: 'REJECTED',
+            statusReason: 'Não atendemos esse bairro ainda.',
+        })
+        expect(screen.getByText(/não foi aprovada/)).toBeTruthy()
+        expect(screen.getByText('Não atendemos esse bairro ainda.')).toBeTruthy()
+        unmount()
+
+        renderPage({ ...STORE, status: 'SUSPENDED', statusReason: 'Atrasos.' })
+        expect(screen.getByText(/pedidos em andamento continuam/)).toBeTruthy()
+        expect(screen.getByText('Atrasos.')).toBeTruthy()
     })
 
     it('salva os valores em reais; "grátis acima de" vazio vira null', async () => {

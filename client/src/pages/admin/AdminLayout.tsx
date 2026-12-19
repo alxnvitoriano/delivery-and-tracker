@@ -46,16 +46,25 @@ export default function AdminLayout() {
 
 function PanelShell() {
     const { pathname } = useLocation()
-    const { base, isPlatformAdmin, storeId } = usePanelStore()
+    const { base, isPlatformAdmin, storeId, stores } = usePanelStore()
+    // inscrições esperando a decisão da plataforma
+    const pendingStores = stores.filter((store) => store.status === 'PENDING').length
     // "Produtos" também fica ativo na edição de um produto, mas não em "Novo produto"
     const isProductsSection =
         pathname.startsWith(`${base}/products`) &&
         pathname !== `${base}/products/new`
 
-    const links = [
+    const links: { to: string; label: string; icon: typeof BuildingIcon; badge?: number }[] = [
         ...PANEL_LINKS.map((link) => ({ ...link, to: `${base}${link.to}` })),
         ...(isPlatformAdmin
-            ? [{ to: '/admin/stores', label: 'Lojas', icon: BuildingIcon }]
+            ? [
+                  {
+                      to: '/admin/stores',
+                      label: 'Lojas',
+                      icon: BuildingIcon,
+                      badge: pendingStores,
+                  },
+              ]
             : []),
         { to: '/', label: 'Voltar à vitrine', icon: LogOutIcon },
     ]
@@ -94,6 +103,14 @@ function PanelShell() {
                                 >
                                     <link.icon className="size-4" />{' '}
                                     {link.label}
+                                    {link.badge ? (
+                                        <span
+                                            className="bg-app-orange ml-auto rounded-full px-2 py-0.5 text-xs font-semibold text-white"
+                                            aria-label={`${link.badge} aguardando aprovação`}
+                                        >
+                                            {link.badge}
+                                        </span>
+                                    ) : null}
                                 </NavLink>
                             ))}
                         </nav>

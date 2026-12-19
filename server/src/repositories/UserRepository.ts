@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from '../generated/prisma/client.js'
 import { DuplicateEmailError } from '../errors/AppError.js'
 import type { UserRole } from '../enums/UserRole.js'
 import type { UserWithProfile } from '../types/auth.js'
+import type { NewStoreData } from './StoreRepository.js'
 
 export interface CreateUserData {
     name: string
@@ -11,8 +12,9 @@ export interface CreateUserData {
     phone?: string
     // presente só para entregadores: cria o perfil, ligado à loja, na mesma operação
     deliveryPartner?: { vehicleType: string; storeId: string }
-    // presente só para lojistas: a loja que ele administra
-    storeManager?: { storeId: string }
+    // presente só para lojistas: a loja que ele administra, já existente ou criada
+    // junto com a conta (inscrição pela própria loja), na mesma operação
+    storeManager?: { storeId: string } | { newStore: NewStoreData }
 }
 
 export interface UserListFilter {
@@ -79,12 +81,21 @@ export class PrismaUserRepository implements UserRepository {
                     deliveryPartner: data.deliveryPartner
                         ? { create: data.deliveryPartner }
                         : undefined,
-                    storeManager: data.storeManager ? { create: data.storeManager } : undefined,
+                    storeManager: !data.storeManager
+                        ? undefined
+                        : 'newStore' in data.storeManager
+                          ? { create: { store: { create: data.storeManager.newStore } } }
+                          : { create: { storeId: data.storeManager.storeId } },
                 },
                 include: withProfile,
             })
         } catch (error) {
-            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+            // o link (slug) da loja nova também é único: essa disputa rara não é e-mail repetido
+            if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === 'P2002' &&
+                !JSON.stringify(error.meta ?? {}).includes('slug')
+            ) {
                 throw new DuplicateEmailError()
             }
             throw error

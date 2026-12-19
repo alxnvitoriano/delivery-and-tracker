@@ -35,6 +35,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return newUser
     }, [])
 
+    const registerStore = useCallback(async (input: authApi.StoreSignupInput) => {
+        const owner = await authApi.registerStore(input)
+        setUser(owner)
+        return owner
+    }, [])
+
     // a sessão acaba neste navegador mesmo se o server não responder
     const logout = useCallback(async () => {
         await authApi.logout().catch(() => undefined)
@@ -46,8 +52,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const status: AuthStatus = restoring ? 'loading' : user ? 'authenticated' : 'anonymous'
 
     const value = useMemo(
-        () => ({ user, status, login, register, logout, updateUser }),
-        [user, status, login, register, logout, updateUser]
+        () => ({ user, status, login, register, registerStore, logout, updateUser }),
+        [user, status, login, register, registerStore, logout, updateUser]
     )
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

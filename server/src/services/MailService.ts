@@ -1,5 +1,5 @@
 import type { PaymentMethod } from '../enums/OrderStatus.js'
-import { renderOrderUpdate } from '../utils/mailTemplates.js'
+import { renderOrderUpdate, renderStoreUpdate } from '../utils/mailTemplates.js'
 
 export interface MailRecipient {
     name: string
@@ -49,11 +49,28 @@ export interface OrderUpdateMail {
     order: OrderMail
 }
 
+// Os momentos da loja que viram e-mail. signup vai para os ADMINs da plataforma
+// (chegou uma inscrição); os outros, para os lojistas da loja.
+export type StoreMailKind = 'signup' | 'approved' | 'reactivated' | 'rejected' | 'suspended'
+
+export interface StoreUpdateMail {
+    kind: StoreMailKind
+    to: MailRecipient
+    store: { name: string; phone: string }
+    // só no signup: quem se inscreveu, para a plataforma entrar em contato
+    owner: { name: string; phone: string } | null
+    // só na recusa e na suspensão
+    reason: string | null
+    // painel do lojista ou, no signup, a lista de lojas do ADMIN
+    url: string
+}
+
 // O provedor de verdade é o BrevoMailService (server.ts escolhe pelo .env);
 // os testes usam um dublê que só guarda o que seria enviado.
 export interface MailService {
     sendPasswordReset(mail: PasswordResetMail): Promise<void>
     sendOrderUpdate(mail: OrderUpdateMail): Promise<void>
+    sendStoreUpdate(mail: StoreUpdateMail): Promise<void>
 }
 
 // Sem provedor configurado. No desenvolvimento escreve no terminal do servidor;
@@ -74,5 +91,10 @@ export class ConsoleMailService implements MailService {
     async sendOrderUpdate(mail: OrderUpdateMail): Promise<void> {
         if (!this.options.revealLinks) return
         console.info(`[mail] Para ${mail.to.email}: ${renderOrderUpdate(mail).subject}`)
+    }
+
+    async sendStoreUpdate(mail: StoreUpdateMail): Promise<void> {
+        if (!this.options.revealLinks) return
+        console.info(`[mail] Para ${mail.to.email}: ${renderStoreUpdate(mail).subject}`)
     }
 }

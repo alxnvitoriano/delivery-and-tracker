@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { PanelStore } from '../types'
+import type { AdminStore, PanelStore } from '../types'
 
 // A loja aberta no painel. O LOJISTA sempre vê a dele; o ADMIN da plataforma
 // escolhe qual loja cuidar (a escolha fica salva neste navegador).
@@ -14,7 +14,7 @@ export interface PanelStoreContextType {
     storeError: unknown
     reloadStore: () => void
     // ADMIN: todas as lojas, para escolher; LOJISTA: vazio
-    stores: PanelStore[]
+    stores: AdminStore[]
     selectStore: (id: string) => void
     // depois de salvar a loja: atualiza o nome, o seletor e o resto do painel
     storeSaved: (store: PanelStore) => void

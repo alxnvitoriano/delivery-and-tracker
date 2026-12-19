@@ -1,25 +1,59 @@
 import { StoreStatus } from '../enums/StoreStatus.js'
 import { Errors } from '../errors/AppError.js'
 import type { Store } from '../generated/prisma/client.js'
-import type { StoreLocationData, StoreRepository } from '../repositories/StoreRepository.js'
+import {
+    locationOf,
+    type StoreChecklistCounts,
+    type StoreLocationData,
+    type StoreRepository,
+} from '../repositories/StoreRepository.js'
 import type { AuthUser } from '../types/auth.js'
+import { systemClock, type Clock } from '../utils/clock.js'
 import { normalizeSearchText } from '../utils/search.js'
 import { managesStore, STORE_NOT_FOUND_MESSAGE } from '../utils/storeAccess.js'
-import type { NewStoreInput, StoreSettingsInput } from '../validators/store.validator.js'
+import type { NewStoreInput, StoreSettingsInput, StoreStatusInput } from '../validators/store.validator.js'
+import type { StoreDecision, StoreNotifier } from './StoreNotifier.js'
 
 // o CHECK do banco aceita até 60; sobra espaço para o sufixo "-2", "-3"...
 const SLUG_BASE_MAX = 50
 const SLUG_ATTEMPTS = 50
 
-// Lojas do painel. O ADMIN da plataforma cria lojas e cuida de qualquer uma;
-// o LOJISTA só lê e edita a dele. A situação na vitrine (PENDING, ACTIVE,
-// SUSPENDED) não muda por aqui: é a aprovação da plataforma.
-export class StoreService {
-    constructor(private readonly stores: StoreRepository) {}
+// Decisões que a plataforma pode tomar a partir de cada situação. Aprovar e
+// reativar levam a ACTIVE; recusar só vale para a inscrição que ainda espera.
+const NEXT_STATUSES: Record<StoreStatus, readonly StoreStatus[]> = {
+    [StoreStatus.PENDING]: [StoreStatus.ACTIVE, StoreStatus.REJECTED],
+    [StoreStatus.ACTIVE]: [StoreStatus.SUSPENDED],
+    [StoreStatus.SUSPENDED]: [StoreStatus.ACTIVE],
+    [StoreStatus.REJECTED]: [StoreStatus.ACTIVE],
+}
 
-    // ADMIN: todas, para escolher no painel
-    list(): Promise<Store[]> {
-        return this.stores.list()
+const STATUS_NAMES: Record<StoreStatus, string> = {
+    [StoreStatus.PENDING]: 'aguardando aprovação',
+    [StoreStatus.ACTIVE]: 'na vitrine',
+    [StoreStatus.SUSPENDED]: 'suspensa',
+    [StoreStatus.REJECTED]: 'recusada',
+}
+
+export interface StoreServiceDeps {
+    stores: StoreRepository
+    // avisa os lojistas das decisões da plataforma
+    notifier?: StoreNotifier
+    clock?: Clock
+}
+
+// Lojas do painel. O ADMIN da plataforma cria lojas, decide a situação de cada
+// uma na vitrine e cuida de qualquer uma; o LOJISTA só lê e edita a dele.
+export class StoreService {
+    private readonly stores: StoreRepository
+
+    constructor(private readonly deps: StoreServiceDeps) {
+        this.stores = deps.stores
+    }
+
+    // ADMIN: todas, com o checklist da aprovação
+    async list(): Promise<{ stores: Store[]; counts: Map<string, StoreChecklistCounts> }> {
+        const [stores, counts] = await Promise.all([this.stores.list(), this.stores.checklistCounts()])
+        return { stores, counts }
     }
 
     // ADMIN: loja nova, fechada e fora da vitrine (PENDING) até a aprovação.
@@ -27,7 +61,7 @@ export class StoreService {
     async create(input: NewStoreInput): Promise<Store> {
         return this.stores.create({
             ...input,
-            slug: await this.freeSlug(input.name),
+            slug: await freeSlug(this.stores, input.name),
             status: StoreStatus.PENDING,
             isOpen: false,
         })
@@ -55,14 +89,49 @@ export class StoreService {
         return this.stores.findPrimary()
     }
 
-    private async freeSlug(name: string): Promise<string> {
-        const base = toSlug(name)
-        for (let attempt = 1; attempt <= SLUG_ATTEMPTS; attempt++) {
-            const candidate = attempt === 1 ? base : `${base}-${attempt}`
-            if (!(await this.stores.findBySlug(candidate))) return candidate
+    // só ADMIN (rota protegida): aprovar, recusar, suspender ou reativar. Para ir à
+    // vitrine a loja precisa do endereço no mapa, de onde saem as rotas de entrega.
+    async changeStatus(id: string, { status, reason }: StoreStatusInput): Promise<Store> {
+        const store = await this.stores.findById(id)
+        if (!store) throw Errors.notFound(STORE_NOT_FOUND_MESSAGE)
+        if (store.status === status) {
+            throw Errors.invalidOperation(`A loja já está ${STATUS_NAMES[status]}.`)
         }
-        throw Errors.invalidOperation('Já existem muitas lojas com esse nome. Escolha outro.')
+        if (!NEXT_STATUSES[store.status].includes(status)) {
+            throw Errors.invalidOperation(
+                `Uma loja ${STATUS_NAMES[store.status]} não pode passar a ${STATUS_NAMES[status]}.`
+            )
+        }
+        if (status === StoreStatus.ACTIVE && locationOf(store) === null) {
+            throw Errors.invalidOperation('A loja ainda não tem o endereço no mapa: sem ele não há rota de entrega.')
+        }
+
+        const updated = await this.stores.setStatus(id, {
+            status,
+            statusReason: status === StoreStatus.ACTIVE ? '' : reason,
+            statusChangedAt: (this.deps.clock ?? systemClock)(),
+        })
+        const decision: StoreDecision =
+            status === StoreStatus.SUSPENDED
+                ? 'suspended'
+                : status === StoreStatus.REJECTED
+                  ? 'rejected'
+                  : store.status === StoreStatus.SUSPENDED
+                    ? 'reactivated'
+                    : 'approved'
+        await this.deps.notifier?.decision(decision, updated, status === StoreStatus.ACTIVE ? null : reason)
+        return updated
     }
+}
+
+// Link livre para uma loja nova: o nome em slug e, se já existir, "-2", "-3"...
+export const freeSlug = async (stores: StoreRepository, name: string): Promise<string> => {
+    const base = toSlug(name)
+    for (let attempt = 1; attempt <= SLUG_ATTEMPTS; attempt++) {
+        const candidate = attempt === 1 ? base : `${base}-${attempt}`
+        if (!(await stores.findBySlug(candidate))) return candidate
+    }
+    throw Errors.invalidOperation('Já existem muitas lojas com esse nome. Escolha outro.')
 }
 
 // "Pão & Cia Lanches!" vira "pao-cia-lanches"

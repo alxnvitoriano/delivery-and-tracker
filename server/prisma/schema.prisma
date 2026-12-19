@@ -295,6 +295,7 @@ enum StoreStatus {
   PENDING // cadastrada, esperando a aprovação da plataforma
   ACTIVE // aparece na vitrine
   SUSPENDED // tirada da vitrine pela plataforma; pedidos antigos continuam
+  REJECTED // inscrição recusada pela plataforma; nunca foi para a vitrine
 }
 
 // Loja (lanchonete, restaurante) da vitrine. Cada uma tem cardápio, pedidos e
@@ -304,16 +305,20 @@ enum StoreStatus {
 // centavos não negativos, UF com 2 letras, CEP com 8 dígitos e endereço
 // completo (com o ponto) ou nenhum.
 model Store {
-  id          String      @id @default(uuid())
+  id              String      @id @default(uuid())
   // pedaço do link da loja: /loja/x-burguer
-  slug        String      @unique
-  name        String
-  description String      @default("")
-  phone       String      @default("")
-  logo        String      @default("")
-  status      StoreStatus @default(PENDING)
+  slug            String      @unique
+  name            String
+  description     String      @default("")
+  phone           String      @default("")
+  logo            String      @default("")
+  status          StoreStatus @default(PENDING)
+  // por que a plataforma recusou ou suspendeu ("" nas outras situações)
+  statusReason    String      @default("")
+  // última decisão da plataforma (aprovar, recusar, suspender, reativar)
+  statusChangedAt DateTime?
   // aberta agora, decidido pelo lojista: fechada não recebe pedidos
-  isOpen      Boolean     @default(false)
+  isOpen          Boolean     @default(false)
 
   // endereço e ponto no mapa; nulos até o lojista cadastrar
   address String?

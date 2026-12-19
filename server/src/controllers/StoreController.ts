@@ -4,11 +4,12 @@ import { getAuthUser } from '../middlewares/authenticate.js'
 import { locationOf, type StoreLocationData } from '../repositories/StoreRepository.js'
 import type { StoreService } from '../services/StoreService.js'
 import { sendSuccess } from '../utils/response.js'
-import { toPanelStore } from '../utils/storeMapper.js'
+import { toAdminStore, toPanelStore } from '../utils/storeMapper.js'
 import {
     validateCreateStore,
     validateStoreId,
     validateStoreLocation,
+    validateStoreStatus,
     validateUpdateStore,
 } from '../validators/store.validator.js'
 
@@ -34,10 +35,10 @@ export class StoreController {
 
     // ---- /api/stores: painel das lojas ----
 
-    // GET /api/stores (ADMIN)
+    // GET /api/stores (ADMIN): cada loja com o checklist da aprovação
     list = async (_req: Request, res: Response): Promise<void> => {
-        const stores = await this.storeService.list()
-        sendSuccess(res, 200, { stores: stores.map(toPanelStore) })
+        const { stores, counts } = await this.storeService.list()
+        sendSuccess(res, 200, { stores: stores.map((store) => toAdminStore(store, counts.get(store.id))) })
     }
 
     // POST /api/stores (ADMIN): loja nova, fechada e fora da vitrine
@@ -56,6 +57,13 @@ export class StoreController {
     update = async (req: Request, res: Response): Promise<void> => {
         const id = validateStoreId(req.params.id)
         const store = await this.storeService.update(id, validateUpdateStore(req.body), getAuthUser(req))
+        sendSuccess(res, 200, { store: toPanelStore(store) })
+    }
+
+    // PATCH /api/stores/:id/status (ADMIN): aprovar, recusar, suspender ou reativar
+    changeStatus = async (req: Request, res: Response): Promise<void> => {
+        const id = validateStoreId(req.params.id)
+        const store = await this.storeService.changeStatus(id, validateStoreStatus(req.body))
         sendSuccess(res, 200, { store: toPanelStore(store) })
     }
 

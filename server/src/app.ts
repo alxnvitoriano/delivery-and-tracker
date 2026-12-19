@@ -35,6 +35,7 @@ import { ProductService } from './services/ProductService.js'
 import { StoreService } from './services/StoreService.js'
 import { TokenService } from './services/TokenService.js'
 import { OrderNotifier } from './services/OrderNotifier.js'
+import { StoreNotifier } from './services/StoreNotifier.js'
 import { UserService } from './services/UserService.js'
 import type { PaymentGateway } from './types/payment.js'
 import { systemClock, type Clock } from './utils/clock.js'
@@ -75,6 +76,13 @@ export function createApp({
         auth: config.auth,
         clock,
     })
+    // e-mails da loja: inscrição nova (para a plataforma) e decisões (para os lojistas)
+    const storeNotifier = new StoreNotifier({
+        mail: mailService,
+        users: repositories.users,
+        appUrl: config.appUrl,
+        waitForDelivery: config.mail.waitForDelivery,
+    })
     const authService = new AuthService({
         ...repositories,
         userService,
@@ -83,6 +91,7 @@ export function createApp({
         auth: config.auth,
         appUrl: config.appUrl,
         clock,
+        storeNotifier,
     })
     const authenticate = createAuthenticate({ tokenService, users: repositories.users })
 
@@ -138,7 +147,9 @@ export function createApp({
         store: repositories.store,
         clock,
     })
-    const storeController = new StoreController(new StoreService(repositories.store))
+    const storeController = new StoreController(
+        new StoreService({ stores: repositories.store, notifier: storeNotifier, clock })
+    )
     app.use('/api/store', createStoreRouter({ controller: storeController, authenticate }))
     app.use('/api/stores', createStoresRouter({ controller: storeController, authenticate }))
     app.use(

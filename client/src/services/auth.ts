@@ -11,6 +11,16 @@ export interface RegisterInput {
     phone?: string
 }
 
+// inscrição de uma loja: cria a loja (aguardando aprovação) e o login do dono
+export interface StoreSignupInput {
+    storeName: string
+    storePhone?: string
+    name: string
+    email: string
+    password: string
+    phone: string
+}
+
 export const login = async (email: string, password: string): Promise<User> => {
     const session = await request<AuthSession>('/auth/login', {
         method: 'POST',
@@ -23,6 +33,17 @@ export const login = async (email: string, password: string): Promise<User> => {
 
 export const register = async (input: RegisterInput): Promise<User> => {
     const session = await request<AuthSession>('/auth/register', {
+        method: 'POST',
+        body: input,
+        skipRefresh: true,
+    })
+    startSession(session)
+    return session.user
+}
+
+// o dono já sai logado, como lojista da loja nova
+export const registerStore = async (input: StoreSignupInput): Promise<User> => {
+    const session = await request<AuthSession>('/auth/register-store', {
         method: 'POST',
         body: input,
         skipRefresh: true,

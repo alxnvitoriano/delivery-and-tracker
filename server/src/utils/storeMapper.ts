@@ -1,6 +1,6 @@
 import type { StoreStatus } from '../enums/StoreStatus.js'
 import type { Store } from '../generated/prisma/client.js'
-import { locationOf, type StoreLocationData } from '../repositories/StoreRepository.js'
+import { locationOf, type StoreChecklistCounts, type StoreLocationData } from '../repositories/StoreRepository.js'
 
 // A loja como o painel vê (ADMIN e o LOJISTA dela). Valores em reais.
 export interface PanelStore {
@@ -11,6 +11,10 @@ export interface PanelStore {
     phone: string
     logo: string
     status: StoreStatus
+    // motivo da recusa ou da suspensão ("" nas outras situações)
+    statusReason: string
+    // última decisão da plataforma; null enquanto a inscrição espera
+    statusChangedAt: Date | null
     isOpen: boolean
     // null enquanto o endereço não foi cadastrado
     location: StoreLocationData | null
@@ -32,6 +36,8 @@ export const toPanelStore = (store: Store): PanelStore => ({
     phone: store.phone,
     logo: store.logo,
     status: store.status,
+    statusReason: store.statusReason,
+    statusChangedAt: store.statusChangedAt,
     isOpen: store.isOpen,
     location: locationOf(store),
     deliveryFee: toReais(store.deliveryFeeCents),
@@ -39,4 +45,15 @@ export const toPanelStore = (store: Store): PanelStore => ({
     minOrder: toReais(store.minOrderCents),
     createdAt: store.createdAt,
     updatedAt: store.updatedAt,
+})
+
+// Na lista do ADMIN, cada loja vem com o que ele confere antes de aprovar. O
+// endereço (location) e o telefone já estão na loja.
+export interface AdminStore extends PanelStore {
+    checklist: StoreChecklistCounts
+}
+
+export const toAdminStore = (store: Store, counts: StoreChecklistCounts | undefined): AdminStore => ({
+    ...toPanelStore(store),
+    checklist: counts ?? { activeProducts: 0, deliveryPartners: 0 },
 })

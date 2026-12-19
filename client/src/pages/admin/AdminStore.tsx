@@ -250,7 +250,9 @@ function OpenToggle({
                         ? 'Ninguém consegue fazer pedidos até a loja abrir.'
                         : store.status === 'ACTIVE'
                           ? 'A loja está recebendo pedidos.'
-                          : 'Os pedidos começam quando a plataforma aprovar a loja.'}
+                          : store.status === 'PENDING'
+                            ? 'Os pedidos começam quando a plataforma aprovar a loja.'
+                            : 'A loja está fora da vitrine e não recebe pedidos.'}
                 </p>
             </div>
             <button
@@ -424,17 +426,44 @@ export default function AdminStore() {
                 >
                     A loja ainda não aparece na vitrine: ela espera a aprovação
                     da plataforma. Enquanto isso, cadastre os produtos, os
-                    entregadores e o endereço.
+                    entregadores e o endereço (sem o endereço no mapa a loja
+                    não pode ser aprovada).
                 </p>
             )}
             {store.status === 'SUSPENDED' && (
-                <p
+                <div
                     role="status"
-                    className="max-w-2xl rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
+                    className="max-w-2xl space-y-1 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
                 >
-                    A loja foi tirada da vitrine pela plataforma. Fale com a
-                    plataforma para voltar.
-                </p>
+                    <p>
+                        A loja foi tirada da vitrine pela plataforma e não
+                        recebe pedidos novos. Os pedidos em andamento continuam.
+                        Fale com a plataforma para voltar.
+                    </p>
+                    {store.statusReason && (
+                        <p>
+                            <span className="font-medium">Motivo:</span>{' '}
+                            {store.statusReason}
+                        </p>
+                    )}
+                </div>
+            )}
+            {store.status === 'REJECTED' && (
+                <div
+                    role="status"
+                    className="max-w-2xl space-y-1 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
+                >
+                    <p>
+                        A inscrição da loja não foi aprovada. Fale com a
+                        plataforma se quiser conversar sobre isso.
+                    </p>
+                    {store.statusReason && (
+                        <p>
+                            <span className="font-medium">Motivo:</span>{' '}
+                            {store.statusReason}
+                        </p>
+                    )}
+                </div>
             )}
 
             <OpenToggle store={store} onSaved={storeSaved} />

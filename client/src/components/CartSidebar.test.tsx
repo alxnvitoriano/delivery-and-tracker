@@ -53,6 +53,7 @@ const renderCart = (
         status: user ? 'authenticated' : 'anonymous',
         login: vi.fn(),
         register: vi.fn(),
+        registerStore: vi.fn(),
         logout: vi.fn(),
         updateUser: vi.fn(),
     }

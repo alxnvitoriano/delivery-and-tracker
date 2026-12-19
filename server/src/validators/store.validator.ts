@@ -10,12 +10,14 @@ import {
     ZIP_RULE,
 } from './address.validator.js'
 import { InputReader, type MoneyRange, type StringRule } from './InputReader.js'
-import { LATITUDE_RANGE, LONGITUDE_RANGE, PHONE_RULE, UUID_PATTERN } from './rules.js'
+import { StoreStatus } from '../enums/StoreStatus.js'
+import type { NewAccountInput } from './auth.validator.js'
+import { LATITUDE_RANGE, LONGITUDE_RANGE, NAME_RULE, PHONE_RULE, UUID_PATTERN } from './rules.js'
 
 const STORE_FIELDS = ['address', 'city', 'state', 'zip', 'lat', 'lng'] as const
 
 const STORE_NAME_RULE: StringRule = { min: 2, max: 80, collapseSpaces: true }
-const STORE_DESCRIPTION_RULE: StringRule = { max: 500, allowEmpty: true }
+const STORE_DESCRIPTION_RULE: StringRule = { max: 300, allowEmpty: true }
 // telefone de contato da loja; "" apaga
 const STORE_PHONE_RULE: StringRule = { ...PHONE_RULE, allowEmpty: true }
 // taxa de entrega: de grátis (0) a R$ 100
@@ -78,6 +80,61 @@ export const validateUpdateStore = (body: unknown): StoreSettingsInput => {
     }
     reader.finish()
     return input
+}
+
+// POST /api/auth/register-store: a própria loja se inscreve. Cria a loja
+// (fechada, esperando a aprovação) e o login do dono, que é LOJISTA dela.
+export interface StoreSignupInput {
+    store: { name: string; phone: string }
+    // o telefone do dono é obrigatório: é por ele que a plataforma conversa
+    owner: NewAccountInput & { phone: string }
+}
+
+export const validateStoreSignup = (body: unknown): StoreSignupInput => {
+    const reader = new InputReader(body, ['storeName', 'storePhone', 'name', 'email', 'password', 'phone'])
+    const input: StoreSignupInput = {
+        store: {
+            name: reader.requiredString('storeName', STORE_NAME_RULE),
+            phone: reader.optionalString('storePhone', STORE_PHONE_RULE) ?? '',
+        },
+        owner: {
+            name: reader.requiredString('name', NAME_RULE),
+            email: reader.requiredEmail('email'),
+            password: reader.requiredPassword('password', { enforcePolicy: true }),
+            phone: reader.requiredString('phone', PHONE_RULE),
+        },
+    }
+    reader.finish()
+    return input
+}
+
+// as decisões da plataforma: aprovar ou reativar (ACTIVE), recusar, suspender
+export const STORE_DECISIONS = [StoreStatus.ACTIVE, StoreStatus.REJECTED, StoreStatus.SUSPENDED] as const
+export type StoreDecisionStatus = (typeof STORE_DECISIONS)[number]
+
+// mesmos limites dos motivos de cancelamento (o ReasonModal do painel)
+const STORE_REASON_RULE: StringRule = { min: 3, max: 300, collapseSpaces: true }
+
+// PATCH /api/stores/:id/status (ADMIN). Recusar e suspender pedem o motivo,
+// que vai para o lojista; aprovar não leva motivo.
+export interface StoreStatusInput {
+    status: StoreDecisionStatus
+    reason: string
+}
+
+export const validateStoreStatus = (body: unknown): StoreStatusInput => {
+    const reader = new InputReader(body, ['status', 'reason'])
+    const status = reader.requiredOneOf('status', STORE_DECISIONS)
+    let reason = ''
+    if (status === StoreStatus.ACTIVE) {
+        if (reader.optionalString('reason', { max: 300, allowEmpty: true })) {
+            reader.invalid('reason', 'O motivo só vale para recusar ou suspender.')
+        }
+    } else {
+        reason = reader.requiredString('reason', STORE_REASON_RULE)
+    }
+    reader.finish()
+    return { status, reason }
 }
 
 // Id malformado responde 404, como um id inexistente.

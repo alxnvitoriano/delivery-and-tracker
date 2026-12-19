@@ -38,6 +38,20 @@ export type StoreSettingsUpdate = Partial<
     Pick<Store, 'name' | 'description' | 'phone' | 'deliveryFeeCents' | 'freeDeliveryAboveCents' | 'minOrderCents' | 'isOpen'>
 >
 
+// decisão da plataforma sobre a loja
+export interface StoreStatusChange {
+    status: StoreStatus
+    // "" ao aprovar ou reativar
+    statusReason: string
+    statusChangedAt: Date
+}
+
+// o que o ADMIN confere antes de aprovar: produtos à venda e entregadores ativos
+export interface StoreChecklistCounts {
+    activeProducts: number
+    deliveryPartners: number
+}
+
 export interface StoreRepository {
     findById(id: string): Promise<Store | null>
     findBySlug(slug: string): Promise<Store | null>
@@ -50,6 +64,9 @@ export interface StoreRepository {
     // (ADMIN) cadastra produtos, entregadores e o endereço nela.
     findPrimary(): Promise<Store | null>
     updateLocation(id: string, data: StoreLocationData): Promise<Store>
+    setStatus(id: string, change: StoreStatusChange): Promise<Store>
+    // por loja; a que não tem nada fica fora do mapa
+    checklistCounts(): Promise<Map<string, StoreChecklistCounts>>
 }
 
 export class PrismaStoreRepository implements StoreRepository {
@@ -81,5 +98,29 @@ export class PrismaStoreRepository implements StoreRepository {
 
     updateLocation(id: string, data: StoreLocationData) {
         return this.prisma.store.update({ where: { id }, data })
+    }
+
+    setStatus(id: string, change: StoreStatusChange) {
+        return this.prisma.store.update({ where: { id }, data: change })
+    }
+
+    async checklistCounts() {
+        const stores = await this.prisma.store.findMany({
+            select: {
+                id: true,
+                _count: {
+                    select: {
+                        products: { where: { isActive: true } },
+                        deliveryPartners: { where: { user: { isActive: true } } },
+                    },
+                },
+            },
+        })
+        return new Map(
+            stores.map((store) => [
+                store.id,
+                { activeProducts: store._count.products, deliveryPartners: store._count.deliveryPartners },
+            ])
+        )
     }
 }
