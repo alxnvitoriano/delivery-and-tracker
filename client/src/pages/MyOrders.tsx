@@ -85,7 +85,12 @@ const MyOrders = () => {
                                                 <div>
                                                     <p className="text-app-green text-sm font-medium">
                                                         Pedido{' '}
-                                                        {formatOrderId(order.id)}
+                                                        {formatOrderId(
+                                                            order.id
+                                                        )}
+                                                    </p>
+                                                    <p className="text-app-green mt-0.5 text-xs">
+                                                        em {order.store.name}
                                                     </p>
                                                     <p className="text-app-text-light mt-1 flex items-center gap-2 text-xs">
                                                         <CalendarIcon className="size-3" />

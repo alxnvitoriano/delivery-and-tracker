@@ -65,6 +65,14 @@ export interface PublicOrderStore {
     name: string
 }
 
+// no pedido, a loja traz também o contato e onde o entregador retira
+export interface PublicOrderStoreDetails extends PublicOrderStore {
+    // '' quando a loja não informou
+    phone: string
+    // null enquanto a loja não cadastrou o endereço
+    pickupAddress: string | null
+}
+
 export interface PublicOrderItem {
     // nulo se o produto deixou de existir
     productId: string | null
@@ -98,7 +106,7 @@ export interface PublicPayment {
 
 export interface PublicOrder {
     id: string
-    store: PublicOrderStore
+    store: PublicOrderStoreDetails
     status: OrderStatus
     paymentMethod: PaymentMethod
     // "troco para", em dinheiro

@@ -78,7 +78,9 @@ const placeCard = () => place({ paymentMethod: 'CARD_ONLINE', card: CARD })
 const getOrder = async (id: string): Promise<OrderBody> =>
     orderOf(await ctx.request('GET', `/api/orders/${id}`, { token: customer.accessToken }))
 
-const kinds = (): string[] => ctx.mail.orderMails.map((mail) => mail.kind)
+// os avisos do cliente (o de pedido novo vai para a loja)
+const kinds = (): string[] =>
+    ctx.mail.orderMails.filter((mail) => mail.kind !== 'new_order').map((mail) => mail.kind)
 
 function only(kind: OrderUpdateMail['kind']): OrderUpdateMail {
     const mails = ctx.mail.ordersOf(kind)
@@ -215,5 +217,82 @@ describe('falha no envio', () => {
         // o envio seguinte funciona normalmente
         await sendOut(order.id)
         assert.deepEqual(kinds(), ['out_for_delivery'])
+    })
+})
+
+describe('e-mail de pedido novo para a loja', () => {
+    it('loja sem lojista (a da plataforma): avisa o ADMIN, com o link do painel da plataforma', async () => {
+        const order = await place()
+
+        const mail = only('new_order')
+        assert.equal(mail.to.name.length > 0, true)
+        assert.notEqual(mail.to.email, customer.record.email)
+        assert.equal(mail.order.url, 'http://localhost:5173/admin/orders')
+        assert.equal(mail.order.number, `#${order.id.slice(-6).toUpperCase()}`)
+        assert.equal(mail.order.customerName, 'Ana Cliente')
+        assert.equal(mail.order.store.name, 'MucuriFood')
+        assert.equal(mail.order.totalCents, 1380 + 499)
+    })
+
+    it('loja com lojista: só os lojistas ativos dela recebem, com o link do painel do lojista', async () => {
+        const store = ctx.repos.store.add({ slug: 'burguer-do-ze', name: 'Burguer do Zé', phone: '(73) 99999-0000' })
+        const owner = await ctx.loginAs(UserRole.LOJISTA, { name: 'Zé Lojista', storeId: store.id })
+        // lojista desativado não recebe
+        await ctx.seedUser({ role: UserRole.LOJISTA, name: 'Ex Lojista', storeId: store.id, isActive: false })
+        // lojista de outra loja não recebe
+        await ctx.loginAs(UserRole.LOJISTA, { name: 'Outra Loja', storeId: PRIMARY_STORE_ID })
+        const xBurguer = await ctx.repos.products.create({
+            storeId: store.id,
+            name: 'X-Burguer',
+            description: '',
+            priceCents: 2500,
+            originalPriceCents: null,
+            image: 'https://cdn.exemplo.com/x.jpg',
+            category: 'lanches',
+            unit: 'un',
+            stock: 10,
+            isOrganic: false,
+            isActive: true,
+            searchText: 'x burguer',
+        })
+
+        orderOf(
+            await post('/api/orders', customer.accessToken, {
+                items: [{ productId: xBurguer.id, quantity: 2 }],
+                addressId,
+                paymentMethod: 'CASH',
+            }),
+            201
+        )
+
+        const mail = only('new_order')
+        assert.deepEqual(mail.to, { name: 'Zé Lojista', email: owner.record.email })
+        assert.equal(mail.order.url, 'http://localhost:5173/painel/orders')
+        assert.deepEqual(mail.order.store, { name: 'Burguer do Zé', phone: '(73) 99999-0000' })
+        // o cliente também é avisado, com a loja
+        assert.deepEqual(only('received').order.store, { name: 'Burguer do Zé', phone: '(73) 99999-0000' })
+    })
+
+    it('Pix: a loja só é avisada quando o pagamento é visto, uma vez', async () => {
+        const order = await place({ paymentMethod: 'PIX' })
+        assert.equal(ctx.mail.ordersOf('new_order').length, 0)
+
+        ctx.gateway.pay(ctx.gateway.lastOrderId())
+        ctx.clock.advance(6_000)
+        await getOrder(order.id)
+        ctx.clock.advance(6_000)
+        await getOrder(order.id)
+        assert.equal(ctx.mail.ordersOf('new_order').length, 1)
+    })
+
+    it('cartão recusado não avisa a loja', async () => {
+        ctx.gateway.willCreate({ status: 'failed', statusDetail: 'rejected_by_issuer' })
+        await post('/api/orders', customer.accessToken, {
+            items: [{ productId: banana.id, quantity: 2 }],
+            addressId,
+            paymentMethod: 'CARD_ONLINE',
+            card: CARD,
+        })
+        assert.equal(ctx.mail.ordersOf('new_order').length, 0)
     })
 })

@@ -6,8 +6,21 @@ import type { Prisma, PrismaClient } from '../generated/prisma/client.js'
 // O pedido com tudo que as respostas mostram: itens na ordem do carrinho,
 // linha do tempo, loja, cliente e entregador
 export const ORDER_DETAILS = {
-    // o ponto da loja é a partida da rota até o cliente
-    store: { select: { id: true, slug: true, name: true, lat: true, lng: true } },
+    // o ponto da loja é a partida da rota até o cliente; o endereço é onde o
+    // entregador retira, e o telefone é o contato do cliente com a loja
+    store: {
+        select: {
+            id: true,
+            slug: true,
+            name: true,
+            phone: true,
+            address: true,
+            city: true,
+            state: true,
+            lat: true,
+            lng: true,
+        },
+    },
     items: { orderBy: { id: 'asc' } },
     statusHistory: { orderBy: { id: 'asc' } },
     user: { select: { id: true, name: true, email: true, phone: true } },

@@ -5,7 +5,9 @@ import {
     ArrowLeftIcon,
     HourglassIcon,
     MapPinIcon,
+    MessageCircleIcon,
     PhoneIcon,
+    StoreIcon,
     WalletIcon,
     XCircleIcon,
 } from 'lucide-react'
@@ -23,6 +25,7 @@ import { useRemoteData } from '../hooks/useRemoteData'
 import { ApiError, errorMessage } from '../services/api'
 import { cancelOrder, getOrder } from '../services/orders'
 import { formatZip } from '../utils/address'
+import { phoneLinks } from '../utils/stores'
 import {
     canCustomerCancel,
     countUnits,
@@ -271,6 +274,8 @@ const OrdersTracking = () => {
 
                     {/* DETALHES */}
                     <div className="space-y-5">
+                        <StoreContact order={order} />
+
                         <div className="rounded-2xl bg-white p-5">
                             <h2 className="text-app-green mb-3 flex items-center gap-2 text-sm font-semibold">
                                 <MapPinIcon className="size-4" />
@@ -385,3 +390,42 @@ const OrdersTracking = () => {
 }
 
 export default OrdersTracking
+
+// A loja do pedido: o cliente abre o cardápio ou fala com ela
+function StoreContact({ order }: { order: Order }) {
+    const links = phoneLinks(order.store.phone)
+    return (
+        <div className="rounded-2xl bg-white p-5">
+            <h2 className="text-app-green mb-3 flex items-center gap-2 text-sm font-semibold">
+                <StoreIcon className="size-4" />
+                Loja
+            </h2>
+            <Link
+                to={`/lojas/${order.store.slug}`}
+                className="text-app-green text-sm font-medium hover:underline"
+            >
+                {order.store.name}
+            </Link>
+            {links ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                    <a
+                        href={links.call}
+                        className="bg-app-cream hover:bg-app-cream-dark text-app-green flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors"
+                    >
+                        <PhoneIcon className="size-3.5" />
+                        Ligar para a loja
+                    </a>
+                    <a
+                        href={links.whatsapp}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 rounded-xl bg-green-50 px-3 py-2 text-xs font-medium text-green-800 transition-colors hover:bg-green-100"
+                    >
+                        <MessageCircleIcon className="size-3.5" />
+                        WhatsApp
+                    </a>
+                </div>
+            ) : null}
+        </div>
+    )
+}

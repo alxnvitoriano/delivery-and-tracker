@@ -10,12 +10,15 @@ import {
     ShoppingBagIcon,
     StoreIcon,
     TruckIcon,
+    Volume2Icon,
+    VolumeXIcon,
 } from 'lucide-react'
 import Navbar from '../../components/Navbar'
 import CartSidebar from '../../components/CartSidebar'
 import Loading from '../../components/Loading'
 import { PanelStoreProvider } from '../../context/PanelStoreContext'
 import { usePanelStore } from '../../context/usePanelStore'
+import { useNewOrderAlert } from '../../hooks/useNewOrderAlert'
 import { STORE_STATUS_LABELS } from '../../utils/stores'
 
 // Painel das lojas: o mesmo para o LOJISTA (/painel, só a loja dele) e para o
@@ -48,14 +51,37 @@ function PanelShell() {
     const { pathname } = useLocation()
     const { base, isPlatformAdmin, storeId, stores } = usePanelStore()
     // inscrições esperando a decisão da plataforma
-    const pendingStores = stores.filter((store) => store.status === 'PENDING').length
+    const pendingStores = stores.filter(
+        (store) => store.status === 'PENDING'
+    ).length
+    // pedidos esperando a confirmação da loja, com aviso quando chega um novo
+    const {
+        pending: pendingOrders,
+        soundOn,
+        toggleSound,
+    } = useNewOrderAlert(storeId)
     // "Produtos" também fica ativo na edição de um produto, mas não em "Novo produto"
     const isProductsSection =
         pathname.startsWith(`${base}/products`) &&
         pathname !== `${base}/products/new`
 
-    const links: { to: string; label: string; icon: typeof BuildingIcon; badge?: number }[] = [
-        ...PANEL_LINKS.map((link) => ({ ...link, to: `${base}${link.to}` })),
+    const links: {
+        to: string
+        label: string
+        icon: typeof BuildingIcon
+        badge?: number
+        badgeLabel?: string
+    }[] = [
+        ...PANEL_LINKS.map((link) => ({
+            ...link,
+            to: `${base}${link.to}`,
+            ...(link.to === '/orders' && pendingOrders
+                ? {
+                      badge: pendingOrders,
+                      badgeLabel: `${pendingOrders} aguardando confirmação`,
+                  }
+                : {}),
+        })),
         ...(isPlatformAdmin
             ? [
                   {
@@ -63,6 +89,7 @@ function PanelShell() {
                       label: 'Lojas',
                       icon: BuildingIcon,
                       badge: pendingStores,
+                      badgeLabel: `${pendingStores} aguardando aprovação`,
                   },
               ]
             : []),
@@ -81,7 +108,9 @@ function PanelShell() {
                     <div className="border-app-border rounded-2xl border bg-white p-3 lg:sticky lg:top-24 lg:p-4">
                         <h2 className="text-app-green flex items-center gap-2 px-2 text-lg font-semibold">
                             <ShieldIcon className="size-5 text-green-900" />{' '}
-                            {isPlatformAdmin ? 'Painel Admin' : 'Painel da loja'}
+                            {isPlatformAdmin
+                                ? 'Painel Admin'
+                                : 'Painel da loja'}
                         </h2>
                         <StoreHeader />
                         <nav
@@ -106,7 +135,7 @@ function PanelShell() {
                                     {link.badge ? (
                                         <span
                                             className="bg-app-orange ml-auto rounded-full px-2 py-0.5 text-xs font-semibold text-white"
-                                            aria-label={`${link.badge} aguardando aprovação`}
+                                            aria-label={link.badgeLabel}
                                         >
                                             {link.badge}
                                         </span>
@@ -114,6 +143,22 @@ function PanelShell() {
                                 </NavLink>
                             ))}
                         </nav>
+                        {/* som do pedido novo: o clique também libera o áudio no navegador */}
+                        <button
+                            type="button"
+                            onClick={toggleSound}
+                            aria-pressed={soundOn}
+                            className="text-app-text-light mt-2 flex w-full items-center gap-2 rounded-md p-2.5 text-xs transition-colors hover:bg-orange-50 hover:text-zinc-900"
+                        >
+                            {soundOn ? (
+                                <Volume2Icon className="size-4" />
+                            ) : (
+                                <VolumeXIcon className="size-4" />
+                            )}
+                            {soundOn
+                                ? 'Som de pedido novo ligado'
+                                : 'Som de pedido novo desligado'}
+                        </button>
                     </div>
                 </aside>
 
@@ -134,7 +179,8 @@ function PanelShell() {
 
 // A loja aberta: o ADMIN escolhe; o lojista só vê o nome da dele.
 function StoreHeader() {
-    const { isPlatformAdmin, storeId, store, stores, selectStore } = usePanelStore()
+    const { isPlatformAdmin, storeId, store, stores, selectStore } =
+        usePanelStore()
 
     return (
         <div className="border-app-border mt-3 mb-3 border-b px-2 pb-3 lg:mb-4 lg:pb-4">
@@ -149,7 +195,10 @@ function StoreHeader() {
                         className="border-app-border mt-1 w-full rounded-lg border bg-white px-2.5 py-2 text-sm text-zinc-900"
                     >
                         {stores.map((item) => (
-                            <option key={item.id} value={item.id}>
+                            <option
+                                key={item.id}
+                                value={item.id}
+                            >
                                 {item.name}
                                 {item.status === 'ACTIVE'
                                     ? ''

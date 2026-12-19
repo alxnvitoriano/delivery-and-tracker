@@ -223,7 +223,14 @@ describe('carrinho e entrega por loja', () => {
 describe('pedidos por loja', () => {
     it('o pedido guarda a loja, e as listas filtram por ela', async () => {
         const doZe = await placeOrder(xBurguer.id, 2)
-        assert.deepEqual(doZe.store, { id: burguerDoZe.id, slug: 'burguer-do-ze', name: 'Burguer do Zé' })
+        // no pedido, a loja vem com o contato e o endereço de retirada
+        assert.deepEqual(doZe.store, {
+            id: burguerDoZe.id,
+            slug: 'burguer-do-ze',
+            name: 'Burguer do Zé',
+            phone: '',
+            pickupAddress: 'Avenida Central, 469, Centro - Mucuri/BA',
+        })
         assert.deepEqual([doZe.deliveryFee, doZe.total], [7, 57])
         const principal = await placeOrder(banana.id, 1)
         assert.equal(principal.store.id, PRIMARY_STORE_ID)

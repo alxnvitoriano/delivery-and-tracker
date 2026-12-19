@@ -690,7 +690,17 @@ export class InMemoryOrderRepository implements OrderRepository {
         if (!store) throw new Error(`Loja ${order.storeId} não existe`)
         return {
             ...order,
-            store: { id: store.id, slug: store.slug, name: store.name, lat: store.lat, lng: store.lng },
+            store: {
+                id: store.id,
+                slug: store.slug,
+                name: store.name,
+                phone: store.phone,
+                address: store.address,
+                city: store.city,
+                state: store.state,
+                lat: store.lat,
+                lng: store.lng,
+            },
             payment: payment ? { ...payment } : null,
             items: this.items.filter((item) => item.orderId === order.id).map((item) => ({ ...item })),
             statusHistory: this.events.filter((event) => event.orderId === order.id).map((event) => ({ ...event })),
