@@ -84,6 +84,22 @@ export class StoreService {
         return this.stores.updateLocation(id, data)
     }
 
+    // Vitrine (público): só as lojas aprovadas, as abertas primeiro e depois pelo
+    // nome, em ordem de dicionário ("Água" antes de "Zebra")
+    async showcase(): Promise<Store[]> {
+        const stores = await this.stores.listByStatus(StoreStatus.ACTIVE)
+        return stores.sort(
+            (a, b) => Number(b.isOpen) - Number(a.isOpen) || a.name.localeCompare(b.name, 'pt-BR') || (a.id < b.id ? -1 : 1)
+        )
+    }
+
+    // loja fora da vitrine responde como inexistente
+    async showcaseBySlug(slug: string): Promise<Store> {
+        const store = await this.stores.findBySlug(slug)
+        if (store?.status !== StoreStatus.ACTIVE) throw Errors.notFound(STORE_NOT_FOUND_MESSAGE)
+        return store
+    }
+
     // transição: o mapa dos pedidos antigos e a busca de ruas usam a loja principal
     getPrimary(): Promise<Store | null> {
         return this.stores.findPrimary()

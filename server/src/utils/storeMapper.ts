@@ -57,3 +57,37 @@ export const toAdminStore = (store: Store, counts: StoreChecklistCounts | undefi
     ...toPanelStore(store),
     checklist: counts ?? { activeProducts: 0, deliveryPartners: 0 },
 })
+
+// A loja como o cliente vê na vitrine: sem situação, motivo nem coordenadas.
+export interface ShowcaseStore {
+    id: string
+    slug: string
+    name: string
+    description: string
+    phone: string
+    logo: string
+    // fechada: dá para ver o cardápio, mas não para pedir
+    isOpen: boolean
+    deliveryFee: number
+    freeDeliveryAbove: number | null
+    minOrder: number
+    // onde fica; null enquanto a loja não cadastrou o endereço
+    address: { address: string; city: string; state: string } | null
+}
+
+export const toShowcaseStore = (store: Store): ShowcaseStore => {
+    const location = locationOf(store)
+    return {
+        id: store.id,
+        slug: store.slug,
+        name: store.name,
+        description: store.description,
+        phone: store.phone,
+        logo: store.logo,
+        isOpen: store.isOpen,
+        deliveryFee: toReais(store.deliveryFeeCents),
+        freeDeliveryAbove: store.freeDeliveryAboveCents === null ? null : toReais(store.freeDeliveryAboveCents),
+        minOrder: toReais(store.minOrderCents),
+        address: location && { address: location.address, city: location.city, state: location.state },
+    }
+}

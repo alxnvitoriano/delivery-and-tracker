@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-    DELIVERY_FEE,
-    FREE_DELIVERY_THRESHOLD,
-    formatPrice,
-    getDeliveryFee,
-    parsePrice,
-} from './pricing'
+import { deliveryFeeFor, formatPrice, parsePrice } from './pricing'
 import { formatRating } from './rating'
 
 describe('formatPrice', () => {
@@ -22,11 +16,18 @@ describe('formatPrice', () => {
     })
 })
 
-describe('getDeliveryFee', () => {
-    it('cobra o frete até o limite e libera acima dele', () => {
-        expect(getDeliveryFee(10)).toBe(DELIVERY_FEE)
-        expect(getDeliveryFee(FREE_DELIVERY_THRESHOLD)).toBe(DELIVERY_FEE)
-        expect(getDeliveryFee(FREE_DELIVERY_THRESHOLD + 0.01)).toBe(0)
+describe('deliveryFeeFor', () => {
+    it('cobra a taxa da loja até o limite e libera acima dele', () => {
+        const rules = { deliveryFee: 3.5, freeDeliveryAbove: 40 }
+        expect(deliveryFeeFor(10, rules)).toBe(3.5)
+        expect(deliveryFeeFor(40, rules)).toBe(3.5)
+        expect(deliveryFeeFor(40.01, rules)).toBe(0)
+    })
+
+    it('loja sem entrega grátis cobra sempre', () => {
+        expect(
+            deliveryFeeFor(1000, { deliveryFee: 5, freeDeliveryAbove: null })
+        ).toBe(5)
     })
 })
 

@@ -1,4 +1,10 @@
-import type { AdminStore, PanelStore, StoreLocation, StoreStatus } from '../types'
+import type {
+    AdminStore,
+    PanelStore,
+    ShowcaseStore,
+    StoreLocation,
+    StoreStatus,
+} from '../types'
 import { request } from './api'
 
 // Lojas do painel (/api/stores). O ADMIN lista e cria lojas; ler e editar uma
@@ -15,7 +21,17 @@ export interface NewStoreInput {
 
 // o que o lojista muda na loja; a situação na vitrine e o link não mudam por aqui
 export type StoreChange = Partial<
-    Pick<PanelStore, 'name' | 'description' | 'phone' | 'deliveryFee' | 'freeDeliveryAbove' | 'minOrder' | 'isOpen'>
+    Pick<
+        PanelStore,
+        | 'name'
+        | 'description'
+        | 'phone'
+        | 'logo'
+        | 'deliveryFee'
+        | 'freeDeliveryAbove'
+        | 'minOrder'
+        | 'isOpen'
+    >
 >
 
 const storePath = (id: string, action?: string) =>
@@ -34,7 +50,10 @@ export type StoreDecision =
     | { status: Extract<StoreStatus, 'REJECTED' | 'SUSPENDED'>; reason: string }
 
 // só ADMIN
-export const changeStoreStatus = async (id: string, decision: StoreDecision) => {
+export const changeStoreStatus = async (
+    id: string,
+    decision: StoreDecision
+) => {
     const data = await request<{ store: PanelStore }>(storePath(id, 'status'), {
         method: 'PATCH',
         body: decision,
@@ -65,10 +84,39 @@ export const updateStore = async (id: string, change: StoreChange) => {
 }
 
 // endereço da loja, com o ponto confirmado no mapa: de onde saem as rotas
-export const saveStoreLocation = async (id: string, location: StoreLocation) => {
-    const data = await request<{ store: PanelStore }>(storePath(id, 'location'), {
-        method: 'PUT',
-        body: location,
-    })
+export const saveStoreLocation = async (
+    id: string,
+    location: StoreLocation
+) => {
+    const data = await request<{ store: PanelStore }>(
+        storePath(id, 'location'),
+        {
+            method: 'PUT',
+            body: location,
+        }
+    )
+    return data.store
+}
+
+// ---- vitrine (público): só as lojas aprovadas ----
+
+// abertas primeiro, depois pelo nome
+export const listShowcaseStores = async (signal?: AbortSignal) => {
+    const data = await request<{ stores: ShowcaseStore[] }>(
+        '/showcase/stores',
+        { optionalAuth: true, signal }
+    )
+    return data.stores
+}
+
+// loja fora da vitrine ou inexistente: 404
+export const getShowcaseStore = async (slug: string, signal?: AbortSignal) => {
+    const data = await request<{ store: ShowcaseStore }>(
+        `/showcase/stores/${encodeURIComponent(slug)}`,
+        {
+            optionalAuth: true,
+            signal,
+        }
+    )
     return data.store
 }

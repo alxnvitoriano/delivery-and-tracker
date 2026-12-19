@@ -1,9 +1,5 @@
-import type { CartItem } from '../../types'
-import {
-    FREE_DELIVERY_THRESHOLD,
-    formatPrice,
-    getDeliveryFee,
-} from '../../utils/pricing'
+import type { CartItem, ShowcaseStore } from '../../types'
+import { deliveryFeeFor, formatPrice } from '../../utils/pricing'
 import QuoteAlert from './QuoteAlert'
 import type { QuoteState } from './quote'
 
@@ -13,6 +9,8 @@ interface OrderSummaryProps {
     // soma do carrinho, já com os preços da última cotação
     cartTotal: number
     quoteState: QuoteState
+    // a loja do carrinho: as regras de entrega enquanto a cotação não chega
+    store?: ShowcaseStore
 }
 
 const OrderSummary = ({
@@ -20,19 +18,29 @@ const OrderSummary = ({
     itemCount,
     cartTotal,
     quoteState,
+    store,
 }: OrderSummaryProps) => {
     const { quote, problems } = quoteState
-    // enquanto a cotação não chega, vale a estimativa do carrinho
+    // enquanto a cotação não chega, vale a estimativa com as regras da loja
     const subtotal = quote?.subtotal ?? cartTotal
-    const deliveryFee = quote?.deliveryFee ?? getDeliveryFee(cartTotal)
-    const total = quote?.total ?? subtotal + deliveryFee
-    const freeAbove = quote?.freeDeliveryAbove ?? FREE_DELIVERY_THRESHOLD
+    const deliveryFee =
+        quote?.deliveryFee ?? (store ? deliveryFeeFor(cartTotal, store) : null)
+    const total = quote?.total ?? subtotal + (deliveryFee ?? 0)
+    const freeAbove = quote ? quote.freeDeliveryAbove : store?.freeDeliveryAbove
+    const storeName = quote?.store.name ?? store?.name
 
     return (
         <aside className="h-fit rounded-2xl bg-white p-5 lg:sticky lg:top-24">
-            <h2 className="text-app-green mb-4 text-base font-semibold">
-                Resumo do pedido
-            </h2>
+            <div className="mb-4">
+                <h2 className="text-app-green text-base font-semibold">
+                    Resumo do pedido
+                </h2>
+                {storeName && (
+                    <p className="text-app-text-light mt-0.5 text-xs">
+                        em {storeName}
+                    </p>
+                )}
+            </div>
 
             <ul className="max-h-72 space-y-3 overflow-y-auto pr-1">
                 {items.map((item) => {
@@ -81,7 +89,9 @@ const OrderSummary = ({
                 </div>
                 <div className="flex justify-between">
                     <span className="text-app-text-light">Entrega</span>
-                    {deliveryFee === 0 ? (
+                    {deliveryFee === null ? (
+                        <span className="font-medium">—</span>
+                    ) : deliveryFee === 0 ? (
                         <span className="text-app-success font-medium">
                             Grátis
                         </span>
@@ -91,7 +101,7 @@ const OrderSummary = ({
                         </span>
                     )}
                 </div>
-                {deliveryFee > 0 && (
+                {freeAbove != null && deliveryFee !== 0 && (
                     <p className="text-app-text-light text-xs">
                         Entrega grátis para pedidos acima de{' '}
                         {formatPrice(freeAbove)}.

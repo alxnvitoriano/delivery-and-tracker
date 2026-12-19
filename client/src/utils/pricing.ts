@@ -1,10 +1,17 @@
 const currency = import.meta.env.VITE_CURRENCY_SYMBOL || 'R$'
 
-export const FREE_DELIVERY_THRESHOLD = 60
-export const DELIVERY_FEE = 4.99
+// regras de entrega de cada loja (as mesmas do server)
+export interface DeliveryRules {
+    deliveryFee: number
+    // null: a entrega nunca é grátis
+    freeDeliveryAbove: number | null
+}
 
-export const getDeliveryFee = (subtotal: number) =>
-    subtotal > FREE_DELIVERY_THRESHOLD ? 0 : DELIVERY_FEE
+// grátis só quando o subtotal passa do valor da loja
+export const deliveryFeeFor = (subtotal: number, rules: DeliveryRules) =>
+    rules.freeDeliveryAbove !== null && subtotal > rules.freeDeliveryAbove
+        ? 0
+        : rules.deliveryFee
 
 // formato brasileiro: R$ 1.234,56
 const amount = new Intl.NumberFormat('pt-BR', {

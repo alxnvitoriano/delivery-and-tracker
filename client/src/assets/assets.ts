@@ -8,7 +8,6 @@ import {
   MailIcon,
 } from "lucide-react";
 import { SiFacebook, SiX, SiInstagram } from "@icons-pack/react-simple-icons";
-import { FREE_DELIVERY_THRESHOLD, formatPrice } from "../utils/pricing";
 import hero_bg from "./hero_bg.webp";
 import delivery_truck from "./delivery_truck.svg";
 import fruits_vegetables from "./fruits_vegetables.webp";
@@ -63,8 +62,8 @@ export const heroSectionData = {
   hero_features: [
     {
       icon: TruckIcon,
-      title: "Envio Grátis",
-      desc: `Pedidos acima de ${formatPrice(FREE_DELIVERY_THRESHOLD)}`,
+      title: "Entrega grátis",
+      desc: "Em lojas participantes",
     },
     { icon: LeafIcon, title: "100% Artesanais", desc: "Produtos certificados" },
     { icon: ClockIcon, title: "Todo dia", desc: "Entrega rápida" },
@@ -101,6 +100,7 @@ export const footerData = {
     {
       title: "Quick Links",
       links: [
+        { label: "Lojas", to: "/lojas" },
         { label: "Todos produtos", to: "/products" },
         { label: "Ofertas", to: "/deals" },
         { label: "Rastreie seu pedido", to: "/orders" },

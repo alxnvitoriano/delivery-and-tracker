@@ -1,7 +1,8 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useCart } from "../context/useCart";
 import {
+  AlertTriangleIcon,
   ArrowRightIcon,
   MinusIcon,
   PlusIcon,
@@ -9,15 +10,14 @@ import {
   TrashIcon,
   XIcon,
 } from "lucide-react";
-import {
-  FREE_DELIVERY_THRESHOLD,
-  formatPrice,
-  getDeliveryFee,
-} from "../utils/pricing";
+import { useCartStore } from "../hooks/useCartStore";
+import { ApiError } from "../services/api";
+import { deliveryFeeFor, formatPrice } from "../utils/pricing";
 
 const CartSidebar = () => {
   const {
     items,
+    cartStore,
     updateQuantity,
     removeFromCart,
     cartTotal,
@@ -28,12 +28,27 @@ const CartSidebar = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   // só clientes fazem pedidos; sem login, o checkout leva ao login
-  const canCheckout = !user || user.role === "CLIENTE";
+  const isCustomer = !user || user.role === "CLIENTE";
+  // taxa, entrega grátis, mínimo e aberta/fechada: da loja, como estão agora
+  const { store, error: storeError } = useCartStore(
+    isCartOpen && items.length > 0,
+  );
 
   if (!isCartOpen) return null;
 
-  const deliveryFree = getDeliveryFee(cartTotal);
-  const grandTotal = cartTotal + deliveryFree;
+  const storeGone = storeError instanceof ApiError && storeError.status === 404;
+  const deliveryFee = store ? deliveryFeeFor(cartTotal, store) : null;
+  const grandTotal = cartTotal + (deliveryFee ?? 0);
+  const missingForMinimum = store ? store.minOrder - cartTotal : 0;
+  // o que impede de seguir para o pagamento, na ordem em que o cliente resolve
+  const blocker = storeGone
+    ? "Esta loja saiu da vitrine. Esvazie o carrinho para pedir em outra."
+    : store && !store.isOpen
+      ? `${store.name} está fechada agora. Volte mais tarde.`
+      : store && missingForMinimum > 0
+        ? `Faltam ${formatPrice(missingForMinimum)} para o pedido mínimo de ${formatPrice(store.minOrder)}.`
+        : null;
+  const canCheckout = isCustomer && blocker === null;
 
   return (
     <>
@@ -66,6 +81,18 @@ const CartSidebar = () => {
             </button>
           </div>
         </div>
+        {cartStore && (
+          <p className="px-5 pt-4 text-sm text-app-text-light">
+            Pedido em{" "}
+            <Link
+              to={`/lojas/${cartStore.slug}`}
+              onClick={() => setIsCartOpen(false)}
+              className="font-semibold text-app-green hover:underline"
+            >
+              {cartStore.name}
+            </Link>
+          </p>
+        )}
         {/* ITEMS */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {items.length === 0 ? (
@@ -151,18 +178,20 @@ const CartSidebar = () => {
             <div className="flex justify-between text-sm">
               <span className="text-app-text-light">Entrega</span>
               <span className="font-medium">
-                {deliveryFree === 0 ? (
+                {deliveryFee === null ? (
+                  "—"
+                ) : deliveryFee === 0 ? (
                   <span className="text-app-success">Grátis</span>
                 ) : (
-                  formatPrice(deliveryFree)
+                  formatPrice(deliveryFee)
                 )}
               </span>
             </div>
 
-            {deliveryFree > 0 && (
+            {store?.freeDeliveryAbove != null && deliveryFee !== 0 && (
               <p className="text-xs text-app-text-light text-center">
                 Entrega grátis para pedidos acima de{" "}
-                {formatPrice(FREE_DELIVERY_THRESHOLD)}!
+                {formatPrice(store.freeDeliveryAbove)}!
               </p>
             )}
 
@@ -170,7 +199,16 @@ const CartSidebar = () => {
               <span className="">Total</span>
               <span>{formatPrice(grandTotal)}</span>
             </div>
-            {!canCheckout && (
+            {blocker && (
+              <p
+                role="alert"
+                className="flex items-start gap-1.5 rounded-xl bg-amber-50 p-3 text-xs text-amber-800"
+              >
+                <AlertTriangleIcon className="size-4 shrink-0" />
+                {blocker}
+              </p>
+            )}
+            {!isCustomer && (
               <p className="text-xs text-app-text-light text-center">
                 Pedidos são feitos com uma conta de cliente.
               </p>

@@ -78,6 +78,7 @@ const Navbar = () => {
           {/* NavLinks - Desktop */}
           <div className="hidden md:flex items-center gap-6 text-sm text-zinc-600">
             <Link to="/">Home</Link>
+            <Link to="/lojas">Lojas</Link>
             <Link to="/products">Produtos</Link>
             <Link to="/deals" className="text-app-orange">
               Promoções
@@ -182,6 +183,10 @@ const Navbar = () => {
                           Endereços
                         </Link>
                       )}
+                      <Link to="/lojas" className="dropdown-link md:hidden">
+                        <ArrowUpRightIcon size={16} />
+                        Lojas
+                      </Link>
                       <Link to="/products" className="dropdown-link md:hidden">
                         <ArrowUpRightIcon size={16} />
                         Produtos

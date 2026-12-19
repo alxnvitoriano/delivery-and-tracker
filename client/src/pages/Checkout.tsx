@@ -14,7 +14,8 @@ import {
     type CardPaymentInput,
 } from '../services/orders'
 import { getPaymentConfig } from '../services/payments'
-import { getDeliveryFee, parsePrice } from '../utils/pricing'
+import { deliveryFeeFor, parsePrice } from '../utils/pricing'
+import { useCartStore } from '../hooks/useCartStore'
 import CheckoutStepper from '../components/Checkout/CheckoutStepper'
 import AddressStep from '../components/Checkout/AddressStep'
 import PaymentStep from '../components/Checkout/PaymentStep'
@@ -50,6 +51,8 @@ const Checkout = () => {
     const [cardFormKey, setCardFormKey] = useState(0)
 
     const hasItems = items.length > 0
+    // regras de entrega da loja, para a estimativa antes da cotação chegar
+    const { store } = useCartStore(hasItems)
 
     // sem resposta da API, só os pagamentos na entrega
     const paymentConfig = useRemoteData(
@@ -94,7 +97,8 @@ const Checkout = () => {
     }
     // enquanto a cotação não chega, vale a estimativa do carrinho
     const orderTotal =
-        quoteRequest.data?.total ?? cartTotal + getDeliveryFee(cartTotal)
+        quoteRequest.data?.total ??
+        cartTotal + (store ? deliveryFeeFor(cartTotal, store) : 0)
 
     const goToStep = (next: CheckoutStep) => {
         setStep(next)
@@ -280,6 +284,7 @@ const Checkout = () => {
                                     itemCount={cartCount}
                                     cartTotal={cartTotal}
                                     quoteState={quoteState}
+                                    store={store}
                                 />
                             </div>
                         )}

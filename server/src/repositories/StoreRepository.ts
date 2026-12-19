@@ -35,7 +35,10 @@ export interface NewStoreData {
 }
 
 export type StoreSettingsUpdate = Partial<
-    Pick<Store, 'name' | 'description' | 'phone' | 'deliveryFeeCents' | 'freeDeliveryAboveCents' | 'minOrderCents' | 'isOpen'>
+    Pick<
+        Store,
+        'name' | 'description' | 'phone' | 'logo' | 'deliveryFeeCents' | 'freeDeliveryAboveCents' | 'minOrderCents' | 'isOpen'
+    >
 >
 
 // decisão da plataforma sobre a loja
@@ -55,6 +58,10 @@ export interface StoreChecklistCounts {
 export interface StoreRepository {
     findById(id: string): Promise<Store | null>
     findBySlug(slug: string): Promise<Store | null>
+    // as que existirem, em qualquer ordem (a loja de cada produto da vitrine)
+    findManyByIds(ids: string[]): Promise<Store[]>
+    // numa situação, em qualquer ordem (a vitrine lista as ACTIVE)
+    listByStatus(status: StoreStatus): Promise<Store[]>
     // todas, da mais antiga para a mais nova
     list(): Promise<Store[]>
     create(data: NewStoreData): Promise<Store>
@@ -78,6 +85,14 @@ export class PrismaStoreRepository implements StoreRepository {
 
     findBySlug(slug: string) {
         return this.prisma.store.findUnique({ where: { slug } })
+    }
+
+    findManyByIds(ids: string[]) {
+        return this.prisma.store.findMany({ where: { id: { in: ids } } })
+    }
+
+    listByStatus(status: StoreStatus) {
+        return this.prisma.store.findMany({ where: { status } })
     }
 
     findPrimary() {

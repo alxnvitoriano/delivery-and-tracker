@@ -823,6 +823,17 @@ export class InMemoryStoreRepository implements StoreRepository {
         return store ? { ...store } : null
     }
 
+    async findManyByIds(ids: string[]) {
+        return ids.flatMap((id) => {
+            const store = this.stores.get(id)
+            return store ? [{ ...store }] : []
+        })
+    }
+
+    async listByStatus(status: StoreStatus) {
+        return [...this.stores.values()].filter((store) => store.status === status).map((store) => ({ ...store }))
+    }
+
     async list() {
         return [...this.stores.values()]
             .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
