@@ -46,6 +46,7 @@ export class PrismaAccountRepository implements AccountRepository {
             this.prisma.address.deleteMany({ where: { userId } }),
             this.prisma.refreshToken.deleteMany({ where: { userId } }),
             this.prisma.passwordResetToken.deleteMany({ where: { userId } }),
+            this.prisma.pushSubscription.deleteMany({ where: { userId } }),
             this.prisma.order.updateMany({
                 where: { userId },
                 data: {

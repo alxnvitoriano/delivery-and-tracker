@@ -98,6 +98,23 @@ para um endereço dele; o código não muda.
 **Testes locais:** com a chave no `server/.env`, os e-mails saem de verdade. Sem ela,
 o terminal do servidor mostra o link de redefinição e o assunto de cada aviso.
 
+### 2.3 Notificações de pedido novo (push)
+
+O lojista (ou o ADMIN, nas lojas sem lojista) recebe "Pedido novo" no celular ou no
+computador, mesmo com o painel fechado. Para ligar:
+
+1. Na pasta `server`, rode uma vez `npx web-push generate-vapid-keys`.
+2. No Render, preencha `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY` com o par gerado. A
+   privada é segredo: não vai para o Git nem para o front.
+3. `VAPID_SUBJECT` é opcional: o padrão é `mailto:` + `MAIL_FROM_EMAIL` (ou o endereço
+   do site). Os serviços de push usam esse contato se houver algum problema.
+4. Redeploy. O log de início mostra `Notificações do painel (push): ligadas`.
+5. No painel, cada aparelho toca em **Ativar notificações de pedido novo** uma vez.
+
+Não troque o par depois: os aparelhos ativados param de receber até ativarem de novo.
+No iPhone (iOS 16.4 ou mais), as notificações só funcionam com o site adicionado à Tela
+de Início (Compartilhar → Adicionar à Tela de Início) e aberto por lá.
+
 ## 3. Primeiro administrador
 
 O site não deixa criar ADMIN pelo cadastro público. Rode o script na sua máquina,
@@ -185,7 +202,7 @@ caminho completo (`/api/orders`), igual ao do Render.
    - `JWT_ACCESS_SECRET`: um texto aleatório com 32 caracteres ou mais;
    - `DATABASE_URL` e `DATABASE_URL_UNPOOLED` da branch `production` da Neon (o build
      não precisa delas: o `prisma generate` não conecta ao banco);
-   - as do Mercado Pago (2.1) e do Brevo (2.2), se for usar.
+   - as do Mercado Pago (2.1), do Brevo (2.2) e das notificações (2.3), se for usar.
 
    `CORS_ORIGINS` e `APP_URL` podem ficar vazios: valem o domínio de produção do projeto
    (`VERCEL_PROJECT_PRODUCTION_URL`). Deixe marcada a opção de expor as variáveis de

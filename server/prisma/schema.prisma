@@ -44,11 +44,28 @@ model User {
   storeManager        StoreManager?
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
+  pushSubscriptions   PushSubscription[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([role])
+}
+
+// Aparelho que ativou as notificações do painel (Web Push): o endpoint é o
+// endereço do serviço de push do navegador; p256dh e auth cifram a mensagem.
+// Um aparelho é de uma conta só: quem ativa por último fica com ele.
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 // Refresh token opaco: só o hash SHA-256 é armazenado.

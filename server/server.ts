@@ -25,4 +25,5 @@ app.listen(config.port, () => {
     console.log(`Server is running at http://localhost:${config.port}`)
     console.log(`Pagamento online (Mercado Pago): ${config.payments.mercadoPago ? 'ligado' : 'desligado'}`)
     console.log(`E-mail (Brevo): ${brevo ? `ligado, enviando como ${brevo.sender.email}` : 'desligado'}`)
+    console.log(`Notificações do painel (push): ${config.push.vapid ? 'ligadas' : 'desligadas'}`)
 })

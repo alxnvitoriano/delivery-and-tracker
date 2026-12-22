@@ -1,8 +1,11 @@
-import { PaymentStatus } from '../enums/OrderStatus.js'
+import { PaymentMethod, PaymentStatus } from '../enums/OrderStatus.js'
 import { UserRole } from '../enums/UserRole.js'
 import type { OrderDetails } from '../repositories/OrderRepository.js'
 import type { UserRepository } from '../repositories/UserRepository.js'
+import type { UserWithProfile } from '../types/auth.js'
+import { formatReais } from '../utils/pricing.js'
 import type { MailRecipient, MailService, OrderMail, OrderMailKind, OrderUpdateMail } from './MailService.js'
+import type { PushMessage } from './PushSender.js'
 
 // quantas contas recebem o aviso de pedido novo, no máximo
 const MAX_STORE_RECIPIENTS = 50
@@ -11,6 +14,8 @@ export interface OrderNotifierDeps {
     mail: MailService
     // quem cuida da loja recebe o aviso de pedido novo; sem users, só o cliente é avisado
     users?: UserRepository
+    // notificação no aparelho de quem recebe o aviso de pedido novo (se ativou)
+    push?: { sendToUsers(userIds: readonly string[], message: PushMessage): Promise<void> }
     // endereço do site, para o link "acompanhar pedido"
     appUrl: string
     // true: só devolve depois do envio (serverless, onde a função congela após a resposta)
@@ -55,23 +60,40 @@ export class OrderNotifier {
     }
 
     // "Pedido novo" para os lojistas ativos da loja; loja sem lojista (a da
-    // plataforma) avisa os ADMINs ativos
+    // plataforma) avisa os ADMINs ativos. Vai por e-mail e, nos aparelhos que
+    // ativaram as notificações, por push.
     private notifyStore(order: OrderDetails): Promise<void> {
         const users = this.deps.users
         if (!users) return Promise.resolve()
-        return this.deliver('new_order', order, async () => {
-            const page = { isActive: true, skip: 0, take: MAX_STORE_RECIPIENTS }
-            const managers = await users.list({ ...page, role: UserRole.LOJISTA, storeId: order.storeId })
-            // o lojista abre o painel dele; o ADMIN, o painel da plataforma
-            const [recipients, panel] =
-                managers.items.length > 0
-                    ? [managers.items, '/painel/orders']
-                    : [(await users.list({ ...page, role: UserRole.ADMIN })).items, '/admin/orders']
+        const recipients = this.storeRecipients(users, order)
+        const mail = this.deliver('new_order', order, async () => {
+            const { users: list, panel } = await recipients
             return {
-                to: recipients.map((user) => ({ name: user.name, email: user.email })),
+                to: list.map((user) => ({ name: user.name, email: user.email })),
                 url: `${this.deps.appUrl}${panel}`,
             }
         })
+        return Promise.all([mail, this.pushNewOrder(order, recipients)]).then(() => undefined)
+    }
+
+    private async storeRecipients(
+        users: UserRepository,
+        order: OrderDetails
+    ): Promise<{ users: UserWithProfile[]; panel: string }> {
+        const page = { isActive: true, skip: 0, take: MAX_STORE_RECIPIENTS }
+        const managers = await users.list({ ...page, role: UserRole.LOJISTA, storeId: order.storeId })
+        // o lojista abre o painel dele; o ADMIN, o painel da plataforma
+        if (managers.items.length > 0) return { users: managers.items, panel: '/painel/orders' }
+        return { users: (await users.list({ ...page, role: UserRole.ADMIN })).items, panel: '/admin/orders' }
+    }
+
+    private async pushNewOrder(order: OrderDetails, recipients: Promise<{ users: UserWithProfile[]; panel: string }>) {
+        const push = this.deps.push
+        if (!push) return
+        const delivery = recipients
+            .then(({ users, panel }) => push.sendToUsers(users.map((user) => user.id), newOrderPush(order, panel)))
+            .catch((error: unknown) => this.log(`[push] Não foi possível avisar a loja do pedido ${order.id}`, error))
+        if (this.deps.waitForDelivery) await delivery
     }
 
     private async deliver(
@@ -130,6 +152,27 @@ export class OrderNotifier {
             refund: kind === 'cancelled' ? refundState(order.payment?.status) : null,
         }
     }
+}
+
+// curta, para caber na notificação do celular: o primeiro nome do cliente, o
+// total e, para o ADMIN (que pode cuidar de várias lojas), a loja
+export function newOrderPush(order: OrderDetails, panel: string): PushMessage {
+    const firstName = order.user.name.trim().split(/\s+/)[0] ?? ''
+    const parts = [firstName, `R$ ${formatReais(order.totalCents)}`, PAYMENT_SHORT[order.paymentMethod]]
+    if (panel === '/admin/orders') parts.push(order.store.name)
+    return {
+        title: `Pedido novo #${order.id.slice(-6).toUpperCase()}`,
+        body: parts.filter((part) => part !== '').join(' · '),
+        url: panel,
+        tag: `order-${order.id}`,
+    }
+}
+
+const PAYMENT_SHORT: Record<PaymentMethod, string> = {
+    [PaymentMethod.PIX]: 'Pix pago',
+    [PaymentMethod.CARD_ONLINE]: 'Cartão pago',
+    [PaymentMethod.CASH]: 'Dinheiro na entrega',
+    [PaymentMethod.CARD_ON_DELIVERY]: 'Cartão na entrega',
 }
 
 function refundState(status: PaymentStatus | undefined): OrderMail['refund'] {
