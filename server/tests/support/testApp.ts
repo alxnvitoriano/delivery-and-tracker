@@ -14,6 +14,8 @@ import type {
     StoreMailKind,
     StoreUpdateMail,
 } from '../../src/services/MailService.js'
+import type { PushSubscriptionData } from '../../src/repositories/PushSubscriptionRepository.js'
+import type { PushMessage, PushResult, PushSender } from '../../src/services/PushSender.js'
 import type { UserWithProfile } from '../../src/types/auth.js'
 import { hashPassword } from '../../src/utils/password.js'
 import { REFRESH_COOKIE_NAME } from '../../src/utils/refreshCookie.js'
@@ -146,6 +148,32 @@ export class FakeMailService implements MailService {
     }
 }
 
+// Web Push falso: guarda o que seria enviado a cada aparelho
+export class FakePushSender implements PushSender {
+    readonly sent: { endpoint: string; message: PushMessage }[] = []
+    // aparelhos que cancelaram as notificações: o serviço de push responde 410
+    readonly gone = new Set<string>()
+    failNext: Error | null = null
+
+    async send(subscription: PushSubscriptionData, message: PushMessage): Promise<PushResult> {
+        const error = this.failNext
+        if (error) {
+            this.failNext = null
+            throw error
+        }
+        if (this.gone.has(subscription.endpoint)) return 'gone'
+        this.sent.push({ endpoint: subscription.endpoint, message })
+        return 'sent'
+    }
+
+    to(endpoint: string): PushMessage[] {
+        return this.sent.filter((item) => item.endpoint === endpoint).map((item) => item.message)
+    }
+}
+
+// chave pública VAPID de mentira (só o formato importa: o envio é o FakePushSender)
+export const TEST_VAPID_PUBLIC_KEY = `B${'A'.repeat(86)}`
+
 export interface TestOverrides {
     auth?: Partial<AuthConfig>
     rateLimit?: Partial<RateLimitConfig>
@@ -153,6 +181,8 @@ export interface TestOverrides {
     clientDistDir?: string
     // mercadoPago: null desliga o pagamento online
     payments?: Partial<PaymentsConfig>
+    // false: servidor sem as chaves VAPID (notificações desligadas)
+    push?: boolean
 }
 
 export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
@@ -200,6 +230,12 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
     },
     // os testes usam o FakeMailService, não o Brevo
     mail: { brevo: null, waitForDelivery: false },
+    push: {
+        vapid:
+            overrides.push === false
+                ? null
+                : { publicKey: TEST_VAPID_PUBLIC_KEY, privateKey: 'A'.repeat(43), subject: 'mailto:teste@teste.com' },
+    },
     // nunca chamados: os testes usam o FakeGeoProvider
     geo: {
         cepUrl: 'http://127.0.0.1:9',
@@ -244,7 +280,8 @@ export class TestContext {
         readonly clock: TestClock,
         readonly config: AppConfig,
         readonly gateway: FakePaymentGateway,
-        readonly geo: FakeGeoProvider
+        readonly geo: FakeGeoProvider,
+        readonly push: FakePushSender
     ) {}
 
     async request(method: string, path: string, options: RequestOptions = {}): Promise<ApiResponse> {
@@ -324,6 +361,7 @@ export async function startTestApp(overrides: TestOverrides = {}): Promise<TestC
     const clock = new TestClock(new Date('2026-12-12T12:00:00.000Z'))
     const gateway = new FakePaymentGateway()
     const geo = new FakeGeoProvider()
+    const push = new FakePushSender()
 
     const app = createApp({
         config,
@@ -332,10 +370,11 @@ export async function startTestApp(overrides: TestOverrides = {}): Promise<TestC
         clock: clock.now,
         paymentGateway: gateway,
         geoProvider: geo,
+        pushSender: overrides.push === false ? null : push,
     })
     const server = app.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const { port } = server.address() as AddressInfo
 
-    return new TestContext(`http://127.0.0.1:${port}`, server, repos, mail, clock, config, gateway, geo)
+    return new TestContext(`http://127.0.0.1:${port}`, server, repos, mail, clock, config, gateway, geo, push)
 }

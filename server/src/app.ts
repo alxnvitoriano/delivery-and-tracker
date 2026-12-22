@@ -8,6 +8,7 @@ import { GeoController } from './controllers/GeoController.js'
 import { OrderController } from './controllers/OrderController.js'
 import { PaymentController } from './controllers/PaymentController.js'
 import { ProductController } from './controllers/ProductController.js'
+import { PushController } from './controllers/PushController.js'
 import { StoreController } from './controllers/StoreController.js'
 import { UserController } from './controllers/UserController.js'
 import { createAuthenticate } from './middlewares/authenticate.js'
@@ -21,6 +22,7 @@ import { createGeoRouter } from './routes/geo.routes.js'
 import { createOrderRouter } from './routes/order.routes.js'
 import { createPaymentRouter } from './routes/payment.routes.js'
 import { createProductRouter } from './routes/product.routes.js'
+import { createPushRouter } from './routes/push.routes.js'
 import { createShowcaseRouter, createStoreRouter, createStoresRouter } from './routes/store.routes.js'
 import { createUserRouter } from './routes/user.routes.js'
 import { AddressService } from './services/AddressService.js'
@@ -32,6 +34,8 @@ import { MercadoPagoGateway } from './services/MercadoPagoGateway.js'
 import { OrderService } from './services/OrderService.js'
 import { PaymentService } from './services/PaymentService.js'
 import { ProductService } from './services/ProductService.js'
+import { WebPushSender, type PushSender } from './services/PushSender.js'
+import { PushService } from './services/PushService.js'
 import { StoreService } from './services/StoreService.js'
 import { TokenService } from './services/TokenService.js'
 import { OrderNotifier } from './services/OrderNotifier.js'
@@ -50,6 +54,8 @@ export interface AppDependencies {
     paymentGateway?: PaymentGateway | null
     // ausente: os serviços públicos de mapas (ViaCEP, Photon, OSRM); os testes passam um falso
     geoProvider?: GeoProvider
+    // ausente: Web Push de verdade quando há chaves VAPID; os testes passam um falso
+    pushSender?: PushSender | null
     // varredura dos pagamentos pendentes (só no servidor de verdade, não nos testes)
     backgroundJobs?: boolean
 }
@@ -66,6 +72,7 @@ export function createApp({
     clock = systemClock,
     paymentGateway,
     geoProvider,
+    pushSender,
     backgroundJobs = false,
 }: AppDependencies): Express {
     const tokenService = new TokenService(config.auth, clock)
@@ -162,10 +169,21 @@ export function createApp({
         })
     )
 
+    // notificações do painel (pedido novo) nos aparelhos do lojista e do ADMIN
+    const vapid = config.push.vapid
+    const pushService = new PushService({
+        subscriptions: repositories.pushSubscriptions,
+        sender: pushSender !== undefined ? pushSender : vapid ? new WebPushSender(vapid) : null,
+        publicKey: vapid?.publicKey ?? null,
+    })
+    app.use('/api/push', createPushRouter({ controller: new PushController(pushService), authenticate }))
+
     // e-mails ao cliente nos momentos principais do pedido, e o de pedido novo à loja
+    // (por e-mail e, nos aparelhos que ativaram, por push)
     const orderNotifier = new OrderNotifier({
         mail: mailService,
         users: repositories.users,
+        push: pushService,
         appUrl: config.appUrl,
         waitForDelivery: config.mail.waitForDelivery,
     })

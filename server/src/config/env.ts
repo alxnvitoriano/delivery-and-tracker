@@ -77,6 +77,21 @@ export interface MailConfig {
     waitForDelivery: boolean
 }
 
+// Chaves VAPID do Web Push (notificações do painel no celular e no computador).
+// Geradas uma vez (npx web-push generate-vapid-keys); trocar a chave pública
+// invalida os aparelhos já inscritos. A privada nunca vai para o git.
+export interface VapidConfig {
+    publicKey: string
+    privateKey: string
+    // contato do dono do site para os serviços de push: mailto: ou https://
+    subject: string
+}
+
+export interface PushConfig {
+    // null: notificações desligadas (o painel esconde o botão de ativar)
+    vapid: VapidConfig | null
+}
+
 // Serviços públicos de mapas, sem chave: CEP (ViaCEP), busca de endereço (Photon,
 // sobre o OpenStreetMap) e rotas (OSRM). O front só fala com a API, então trocar
 // de serviço é trocar estas URLs (ou o GeoProvider).
@@ -101,6 +116,7 @@ export interface AppConfig {
     orders: OrdersConfig
     payments: PaymentsConfig
     mail: MailConfig
+    push: PushConfig
     geo: GeoConfig
     // pasta do build do front (client/dist); com ela, o mesmo serviço entrega o site
     clientDistDir?: string
@@ -147,11 +163,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         errors.push(`CLIENT_DIST_DIR não tem index.html (rode o build do client): ${clientDistDir}`)
     }
 
+    const appUrl = (env.APP_URL ?? corsOrigins[0] ?? DEV_FRONTEND_URL).replace(/\/+$/, '')
+
     const config: AppConfig = {
         nodeEnv,
         port: parseInteger(env.PORT, 5000, 'PORT', { min: 1, max: 65535 }, errors),
         corsOrigins,
-        appUrl: (env.APP_URL ?? corsOrigins[0] ?? DEV_FRONTEND_URL).replace(/\/+$/, ''),
+        appUrl,
         trustProxy: parseInteger(env.TRUST_PROXY, 0, 'TRUST_PROXY', { min: 0, max: 10 }, errors),
         cookie: { secure, sameSite },
         auth: {
@@ -187,6 +205,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             cardMaxInstallments: parseInteger(env.CARD_MAX_INSTALLMENTS, 1, 'CARD_MAX_INSTALLMENTS', { min: 1, max: 12 }, errors),
         },
         mail: { brevo: parseBrevo(env, errors), waitForDelivery: Boolean(env.VERCEL) },
+        push: { vapid: parseVapid(env, appUrl, errors) },
         geo: {
             cepUrl: urlOrDefault(env.GEO_CEP_URL, 'https://viacep.com.br'),
             searchUrl: urlOrDefault(env.GEO_SEARCH_URL, 'https://photon.komoot.io'),
@@ -280,6 +299,40 @@ function parseBrevo(env: NodeJS.ProcessEnv, errors: string[]): BrevoConfig | nul
     const name = env.MAIL_FROM_NAME?.trim() || 'MucuriFood'
     const apiUrl = (env.BREVO_API_URL?.trim() || BREVO_API_URL).replace(/\/+$/, '')
     return { apiKey, apiUrl, sender: { name, email } }
+}
+
+// tamanho das chaves P-256 em base64url: pública 65 bytes, privada 32
+const VAPID_PUBLIC_KEY_PATTERN = /^[A-Za-z0-9_-]{87}$/
+const VAPID_PRIVATE_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/
+
+// Ligado com as duas chaves; sem nenhuma, desligado. O contato (subject) padrão
+// é o e-mail remetente; sem ele, a URL do site, se for https.
+function parseVapid(env: NodeJS.ProcessEnv, appUrl: string, errors: string[]): VapidConfig | null {
+    const publicKey = env.VAPID_PUBLIC_KEY?.trim() ?? ''
+    const privateKey = env.VAPID_PRIVATE_KEY?.trim() ?? ''
+    if (publicKey === '' && privateKey === '') return null
+    if (publicKey === '' || privateKey === '') {
+        errors.push('VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY vão juntas: informe as duas ou nenhuma')
+        return null
+    }
+    if (!VAPID_PUBLIC_KEY_PATTERN.test(publicKey) || !VAPID_PRIVATE_KEY_PATTERN.test(privateKey)) {
+        errors.push('VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY inválidas: gere com "npx web-push generate-vapid-keys"')
+        return null
+    }
+    const mailFrom = env.MAIL_FROM_EMAIL?.trim() ?? ''
+    const subject =
+        env.VAPID_SUBJECT?.trim() ||
+        (EMAIL_PATTERN.test(mailFrom) ? `mailto:${mailFrom}` : appUrl.startsWith('https://') ? appUrl : '')
+    if (!/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(subject) && !/^https:\/\/[^\s/]+/.test(subject)) {
+        errors.push('VAPID_SUBJECT deve ser mailto:seu@email ou https://seu-site (ou defina MAIL_FROM_EMAIL)')
+        return null
+    }
+    // o servidor de push da Apple recusa um contato em localhost
+    if (/^https:\/\/localhost\b/.test(subject)) {
+        errors.push('VAPID_SUBJECT não pode ser localhost: use mailto:seu@email')
+        return null
+    }
+    return { publicKey, privateKey, subject }
 }
 
 const urlOrDefault = (value: string | undefined, fallback: string): string =>

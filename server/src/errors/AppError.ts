@@ -24,6 +24,7 @@ export const ErrorCode = {
     PAYMENT_REJECTED: 'PAYMENT_REJECTED',
     PAYMENT_UNAVAILABLE: 'PAYMENT_UNAVAILABLE',
     GEO_UNAVAILABLE: 'GEO_UNAVAILABLE',
+    PUSH_UNAVAILABLE: 'PUSH_UNAVAILABLE',
     WEBHOOK_SIGNATURE_INVALID: 'WEBHOOK_SIGNATURE_INVALID',
     PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
     RATE_LIMITED: 'RATE_LIMITED',
@@ -105,6 +106,9 @@ export const Errors = {
     // busca de CEP, de endereço ou de rota: o serviço de mapas não respondeu
     geoUnavailable: (message = 'O serviço de mapas não respondeu. Tente de novo em instantes.') =>
         new AppError(503, ErrorCode.GEO_UNAVAILABLE, message),
+    // sem as chaves VAPID no servidor
+    pushUnavailable: () =>
+        new AppError(503, ErrorCode.PUSH_UNAVAILABLE, 'As notificações não estão ligadas no servidor.'),
     webhookSignatureInvalid: () =>
         new AppError(401, ErrorCode.WEBHOOK_SIGNATURE_INVALID, 'Assinatura do webhook inválida.'),
     payloadTooLarge: () => new AppError(413, ErrorCode.PAYLOAD_TOO_LARGE, 'Requisição muito grande.'),

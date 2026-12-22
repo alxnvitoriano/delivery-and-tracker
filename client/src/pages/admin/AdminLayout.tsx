@@ -16,6 +16,7 @@ import {
 import Navbar from '../../components/Navbar'
 import CartSidebar from '../../components/CartSidebar'
 import Loading from '../../components/Loading'
+import PushToggle from '../../components/Admin/PushToggle'
 import { PanelStoreProvider } from '../../context/PanelStoreContext'
 import { usePanelStore } from '../../context/usePanelStore'
 import { useNewOrderAlert } from '../../hooks/useNewOrderAlert'
@@ -159,6 +160,7 @@ function PanelShell() {
                                 ? 'Som de pedido novo ligado'
                                 : 'Som de pedido novo desligado'}
                         </button>
+                        <PushToggle />
                     </div>
                 </aside>
 

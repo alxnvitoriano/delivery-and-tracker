@@ -54,6 +54,12 @@ import type {
     ProductRepository,
     ProductUpdate,
 } from '../../src/repositories/ProductRepository.js'
+import {
+    MAX_PUSH_DEVICES_PER_USER,
+    type PushSubscriptionData,
+    type PushSubscriptionRepository,
+    type StoredPushSubscription,
+} from '../../src/repositories/PushSubscriptionRepository.js'
 import type { NewRefreshToken, RefreshTokenRepository } from '../../src/repositories/RefreshTokenRepository.js'
 import type {
     CreateUserData,
@@ -994,6 +1000,40 @@ function assertStoreChecks(store: Store): void {
 }
 
 // como a transação do Prisma: cada repositório apaga a sua parte
+// Aparelhos inscritos nas notificações, por endpoint (único, como no banco)
+export class InMemoryPushSubscriptionRepository implements PushSubscriptionRepository {
+    readonly subscriptions = new Map<string, StoredPushSubscription & { savedAt: number }>()
+    private sequence = 0
+
+    async save(userId: string, data: PushSubscriptionData): Promise<void> {
+        const current = this.subscriptions.get(data.endpoint)
+        this.sequence += 1
+        this.subscriptions.set(data.endpoint, { id: current?.id ?? randomUUID(), userId, ...data, savedAt: this.sequence })
+        const own = [...this.subscriptions.values()]
+            .filter((row) => row.userId === userId)
+            .sort((a, b) => b.savedAt - a.savedAt)
+        for (const extra of own.slice(MAX_PUSH_DEVICES_PER_USER)) this.subscriptions.delete(extra.endpoint)
+    }
+
+    async remove(userId: string, endpoint: string): Promise<void> {
+        if (this.subscriptions.get(endpoint)?.userId === userId) this.subscriptions.delete(endpoint)
+    }
+
+    async listForUsers(userIds: readonly string[]): Promise<StoredPushSubscription[]> {
+        return [...this.subscriptions.values()]
+            .filter((row) => userIds.includes(row.userId))
+            .map(({ savedAt: _savedAt, ...row }) => row)
+    }
+
+    async removeByEndpoint(endpoint: string): Promise<void> {
+        this.subscriptions.delete(endpoint)
+    }
+
+    deleteAllOfUser(userId: string): void {
+        for (const [endpoint, row] of this.subscriptions) if (row.userId === userId) this.subscriptions.delete(endpoint)
+    }
+}
+
 export class InMemoryAccountRepository implements AccountRepository {
     constructor(
         private readonly repos: {
@@ -1002,14 +1042,16 @@ export class InMemoryAccountRepository implements AccountRepository {
             orders: InMemoryOrderRepository
             refreshTokens: InMemoryRefreshTokenRepository
             passwordResetTokens: InMemoryPasswordResetTokenRepository
+            pushSubscriptions: InMemoryPushSubscriptionRepository
         }
     ) {}
 
     async erase(erasure: AccountErasure): Promise<void> {
-        const { users, addresses, orders, refreshTokens, passwordResetTokens } = this.repos
+        const { users, addresses, orders, refreshTokens, passwordResetTokens, pushSubscriptions } = this.repos
         users.erase(erasure)
         addresses.deleteAllOfUser(erasure.userId)
         orders.eraseShippingOfUser(erasure.userId)
+        pushSubscriptions.deleteAllOfUser(erasure.userId)
         for (const [id, token] of refreshTokens.tokens) if (token.userId === erasure.userId) refreshTokens.tokens.delete(id)
         for (const [id, token] of passwordResetTokens.tokens)
             if (token.userId === erasure.userId) passwordResetTokens.tokens.delete(id)
@@ -1025,6 +1067,7 @@ export interface InMemoryRepositories extends Repositories {
     orders: InMemoryOrderRepository
     store: InMemoryStoreRepository
     accounts: InMemoryAccountRepository
+    pushSubscriptions: InMemoryPushSubscriptionRepository
 }
 
 export const createInMemoryRepositories = (): InMemoryRepositories => {
@@ -1036,6 +1079,7 @@ export const createInMemoryRepositories = (): InMemoryRepositories => {
     const passwordResetTokens = new InMemoryPasswordResetTokenRepository()
     const addresses = new InMemoryAddressRepository()
     const orders = new InMemoryOrderRepository(users, products, store)
+    const pushSubscriptions = new InMemoryPushSubscriptionRepository()
     return {
         users,
         refreshTokens,
@@ -1044,7 +1088,15 @@ export const createInMemoryRepositories = (): InMemoryRepositories => {
         addresses,
         orders,
         store,
-        accounts: new InMemoryAccountRepository({ users, addresses, orders, refreshTokens, passwordResetTokens }),
+        accounts: new InMemoryAccountRepository({
+            users,
+            addresses,
+            orders,
+            refreshTokens,
+            passwordResetTokens,
+            pushSubscriptions,
+        }),
+        pushSubscriptions,
     }
 }
 

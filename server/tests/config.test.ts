@@ -81,6 +81,34 @@ describe('configuração de produção', () => {
         assert.equal(loadConfig(production({ CORS_ORIGINS: 'https://a.com' })).mail.waitForDelivery, false)
     })
 
+    it('notificações (VAPID): as duas chaves juntas, no formato certo, com um contato aceito', () => {
+        const env = production({ CORS_ORIGINS: 'https://mucurifood.com.br' })
+        const keys = { VAPID_PUBLIC_KEY: `B${'x'.repeat(86)}`, VAPID_PRIVATE_KEY: 'y'.repeat(43) }
+        // sem nenhuma, desligado
+        assert.equal(loadConfig(env).push.vapid, null)
+        assert.throws(() => loadConfig({ ...env, VAPID_PUBLIC_KEY: keys.VAPID_PUBLIC_KEY }), /vão juntas/)
+        assert.throws(() => loadConfig({ ...env, ...keys, VAPID_PRIVATE_KEY: 'curta' }), /generate-vapid-keys/)
+
+        // contato padrão: o e-mail remetente; sem ele, o site (https)
+        const withMail = loadConfig({ ...env, ...keys, BREVO_API_KEY: 'k', MAIL_FROM_EMAIL: 'loja@gmail.com' })
+        assert.deepEqual(withMail.push.vapid, {
+            publicKey: keys.VAPID_PUBLIC_KEY,
+            privateKey: keys.VAPID_PRIVATE_KEY,
+            subject: 'mailto:loja@gmail.com',
+        })
+        assert.equal(loadConfig({ ...env, ...keys }).push.vapid?.subject, 'https://mucurifood.com.br')
+        assert.equal(
+            loadConfig({ ...env, ...keys, VAPID_SUBJECT: 'mailto:dono@mucurifood.com.br' }).push.vapid?.subject,
+            'mailto:dono@mucurifood.com.br'
+        )
+
+        // em desenvolvimento o site é http://localhost: sem e-mail, precisa do VAPID_SUBJECT
+        const dev = { JWT_ACCESS_SECRET: 'segredo-de-teste-com-mais-de-32-caracteres', ...keys }
+        assert.throws(() => loadConfig(dev), /VAPID_SUBJECT deve ser/)
+        assert.throws(() => loadConfig({ ...dev, VAPID_SUBJECT: 'https://localhost:5173' }), /não pode ser localhost/)
+        assert.equal(loadConfig({ ...dev, VAPID_SUBJECT: 'mailto:eu@teste.com' }).push.vapid?.subject, 'mailto:eu@teste.com')
+    })
+
     it('Brevo: chave e remetente juntos, com e-mail válido; o nome tem padrão', () => {
         const env = production({ CORS_ORIGINS: 'https://a.com' })
         // sem provedor continua subindo (os e-mails só não saem)

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { User } from '../types'
 import { hasSessionHint, refreshSession, setSessionListener } from '../services/api'
 import * as authApi from '../services/auth'
+import { forgetPushSubscription } from '../utils/push'
 import { AuthContext, type AuthStatus } from './useAuth'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -43,6 +44,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // a sessão acaba neste navegador mesmo se o server não responder
     const logout = useCallback(async () => {
+        // aparelho compartilhado: a próxima conta não recebe os pedidos desta
+        await forgetPushSubscription()
         await authApi.logout().catch(() => undefined)
         setUser(null)
     }, [])
