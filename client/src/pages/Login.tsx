@@ -12,6 +12,9 @@ import {
 import { homePathFor, useAuth } from "../context/useAuth";
 import { errorMessage } from "../services/api";
 import Loading from "../components/Loading";
+import TermsCheckbox, {
+  TERMS_REQUIRED_MESSAGE,
+} from "../components/TermsCheckbox";
 
 // página que o ProtectedRoute guardou ao mandar o visitante para o login
 type LoginState = { from?: { pathname: string; search: string } } | null;
@@ -23,6 +26,7 @@ const Login = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [loading, setLoading] = useState(false);
 
   if (status === "loading") return <Loading />;
@@ -36,11 +40,16 @@ const Login = () => {
 
   const handleSubmit = async (e: React.SubmitEvent) => {
     e.preventDefault();
+    // o navegador já cobra a caixa (required); aqui, por garantia
+    if (!isLoginState && !acceptTerms) {
+      toast.error(TERMS_REQUIRED_MESSAGE);
+      return;
+    }
     setLoading(true);
     try {
       const loggedUser = isLoginState
         ? await login(email, password)
-        : await register({ name, email, password });
+        : await register({ name, email, password, acceptTerms });
       toast.success(`Bem-vindo, ${loggedUser.name}!`);
     } catch (error) {
       toast.error(errorMessage(error));
@@ -156,6 +165,9 @@ const Login = () => {
                   Esqueceu a senha?
                 </Link>
               </div>
+            )}
+            {!isLoginState && (
+              <TermsCheckbox checked={acceptTerms} onChange={setAcceptTerms} />
             )}
             <button
               type="submit"

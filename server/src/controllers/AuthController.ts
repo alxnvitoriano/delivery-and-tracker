@@ -7,6 +7,7 @@ import { toPublicUser } from '../utils/userMapper.js'
 import { validateStoreSignup } from '../validators/store.validator.js'
 import {
     validateChangePassword,
+    validateDeleteAccount,
     validateForgotPassword,
     validateLogin,
     validateRegister,
@@ -83,6 +84,20 @@ export class AuthController {
     changePassword = async (req: Request, res: Response): Promise<void> => {
         const session = await this.authService.changePassword(getAuthUser(req).id, validateChangePassword(req.body))
         this.sendSession(res, 200, session)
+    }
+
+    // GET /api/auth/my-data: cópia dos dados pessoais (LGPD)
+    myData = async (req: Request, res: Response): Promise<void> => {
+        const data = await this.authService.exportData(getAuthUser(req))
+        res.setHeader('Cache-Control', 'no-store')
+        sendSuccess(res, 200, data)
+    }
+
+    // POST /api/auth/delete-account: o cliente exclui a própria conta (LGPD)
+    deleteAccount = async (req: Request, res: Response): Promise<void> => {
+        await this.authService.deleteAccount(getAuthUser(req).id, validateDeleteAccount(req.body))
+        this.refreshCookie.clear(res)
+        sendSuccess(res, 200, { message: 'Conta excluída.' })
     }
 
     private sendSession(res: Response, status: number, session: AuthSession): void {

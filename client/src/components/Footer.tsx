@@ -86,14 +86,14 @@ const Footer = () => {
         >
           <p className="text-xs text-white/50">{footerData.bottom.copyright}</p>
           <div className="flex gap-4">
-            {footerData.bottom.links.map((link, i) => (
-              <a
-                key={i}
-                href={link.href}
+            {footerData.bottom.links.map((link) => (
+              <Link
+                key={link.to}
+                to={link.to}
                 className="text-xs text-white/50 hover:text-white/70"
               >
                 {link.label}
-              </a>
+              </Link>
             ))}
           </div>
         </div>

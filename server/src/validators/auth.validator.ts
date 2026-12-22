@@ -21,14 +21,24 @@ export interface ResetPasswordInput {
 }
 
 // Cadastro público de clientes. Campos como "role" ou "isActive" são recusados com 400.
+export const TERMS_REQUIRED_MESSAGE = 'Para criar a conta, aceite os Termos de Uso e a Política de Privacidade.'
+
+// a caixa "Li e aceito" do cadastro: só true serve
+export const readTermsAcceptance = (reader: InputReader): void => {
+    if (reader.requiredBoolean('acceptTerms') === false) reader.invalid('acceptTerms', TERMS_REQUIRED_MESSAGE)
+}
+
+// O aceite (acceptTerms: true) é obrigatório e não vai no resultado: toda conta
+// criada por aqui aceitou a versão atual dos termos.
 export const validateRegister = (body: unknown): NewAccountInput => {
-    const reader = new InputReader(body, ['name', 'email', 'password', 'phone'])
+    const reader = new InputReader(body, ['name', 'email', 'password', 'phone', 'acceptTerms'])
     const input: NewAccountInput = {
         name: reader.requiredString('name', NAME_RULE),
         email: reader.requiredEmail('email'),
         password: reader.requiredPassword('password', { enforcePolicy: true }),
         phone: reader.optionalString('phone', PHONE_RULE),
     }
+    readTermsAcceptance(reader)
     reader.finish()
     return input
 }
@@ -58,6 +68,18 @@ export interface ChangePasswordInput {
 
 // Troca de senha com a sessão aberta. A atual não passa pela política
 // (senhas antigas continuam válidas); a nova, sim, e precisa ser outra.
+// DELETE da conta: a senha atual confirma que é o dono
+export interface DeleteAccountInput {
+    password: string
+}
+
+export const validateDeleteAccount = (body: unknown): DeleteAccountInput => {
+    const reader = new InputReader(body, ['password'])
+    const input: DeleteAccountInput = { password: reader.requiredPassword('password', { enforcePolicy: false }) }
+    reader.finish()
+    return input
+}
+
 export const validateChangePassword = (body: unknown): ChangePasswordInput => {
     const reader = new InputReader(body, ['currentPassword', 'newPassword'])
     const input: ChangePasswordInput = {

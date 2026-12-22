@@ -16,6 +16,13 @@ const StoreSignup = lazy(() => import("./pages/StoreSignup"));
 const Products = lazy(() => import("./pages/Products"));
 const ProductsPage = lazy(() => import("./pages/ProductsPage"));
 const Stores = lazy(() => import("./pages/Stores"));
+// Política de Privacidade e Termos de Uso: as duas páginas num arquivo só
+const PrivacyPage = lazy(() =>
+  import("./pages/Legal").then((m) => ({ default: m.PrivacyPage })),
+);
+const TermsPage = lazy(() =>
+  import("./pages/Legal").then((m) => ({ default: m.TermsPage })),
+);
 const StorePage = lazy(() => import("./pages/StorePage"));
 const SearchResults = lazy(() => import("./pages/SearchResults"));
 const FlashDeals = lazy(() => import("./pages/FlashDeals"));
@@ -83,6 +90,8 @@ const App = () => {
             <Route path="/products" element={<Products />} />
             <Route path="/products/:id" element={<ProductsPage />} />
             <Route path="/lojas" element={<Stores />} />
+            <Route path="/privacidade" element={<PrivacyPage />} />
+            <Route path="/termos" element={<TermsPage />} />
             <Route path="/lojas/:slug" element={<StorePage />} />
             <Route path="/search" element={<SearchResults />} />
             <Route path="/deals" element={<FlashDeals />} />

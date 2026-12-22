@@ -11,7 +11,7 @@ import {
 } from './address.validator.js'
 import { InputReader, type MoneyRange, type StringRule } from './InputReader.js'
 import { StoreStatus } from '../enums/StoreStatus.js'
-import type { NewAccountInput } from './auth.validator.js'
+import { readTermsAcceptance, type NewAccountInput } from './auth.validator.js'
 import { IMAGE_URL_RULE, LATITUDE_RANGE, LONGITUDE_RANGE, NAME_RULE, PHONE_RULE, UUID_PATTERN } from './rules.js'
 
 const STORE_FIELDS = ['address', 'city', 'state', 'zip', 'lat', 'lng'] as const
@@ -95,7 +95,7 @@ export interface StoreSignupInput {
 }
 
 export const validateStoreSignup = (body: unknown): StoreSignupInput => {
-    const reader = new InputReader(body, ['storeName', 'storePhone', 'name', 'email', 'password', 'phone'])
+    const reader = new InputReader(body, ['storeName', 'storePhone', 'name', 'email', 'password', 'phone', 'acceptTerms'])
     const input: StoreSignupInput = {
         store: {
             name: reader.requiredString('storeName', STORE_NAME_RULE),
@@ -108,6 +108,7 @@ export const validateStoreSignup = (body: unknown): StoreSignupInput => {
             phone: reader.requiredString('phone', PHONE_RULE),
         },
     }
+    readTermsAcceptance(reader)
     reader.finish()
     return input
 }

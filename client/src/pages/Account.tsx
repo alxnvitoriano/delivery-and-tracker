@@ -1,14 +1,25 @@
 import { useState, type ReactNode, type SubmitEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { KeyRoundIcon, Loader2Icon, UserRoundIcon } from 'lucide-react'
+import {
+    DownloadIcon,
+    KeyRoundIcon,
+    Loader2Icon,
+    ShieldCheckIcon,
+    Trash2Icon,
+    UserRoundIcon,
+} from 'lucide-react'
 import type { User } from '../types'
 import { Field, type FieldInputProps } from '../components/FormField'
+import Modal from '../components/Modal'
 import { useAuth } from '../context/useAuth'
-import { errorMessage } from '../services/api'
-import { changePassword } from '../services/auth'
+import { ApiError, errorMessage } from '../services/api'
+import { changePassword, deleteMyAccount, getMyData } from '../services/auth'
 import { updateMyProfile } from '../services/users'
 import {
     ROLE_LABELS,
+    downloadJson,
+    myDataFileName,
     passwordErrors,
     profileChange,
     type FieldErrors,
@@ -316,8 +327,178 @@ export default function Account() {
                     >
                         <PasswordForm />
                     </Section>
+                    <Section
+                        icon={<ShieldCheckIcon className="size-5" />}
+                        title="Privacidade e dados"
+                        subtitle="Os seus direitos pela LGPD."
+                    >
+                        <PrivacyActions user={user} />
+                    </Section>
                 </div>
             </div>
         </div>
+    )
+}
+
+// Baixar a cópia dos dados (todos os papéis) e excluir a conta (só cliente:
+// contas de loja e de entregador são excluídas pela plataforma).
+function PrivacyActions({ user }: { user: User }) {
+    const [downloading, setDownloading] = useState(false)
+    const [deleting, setDeleting] = useState(false)
+
+    const download = async () => {
+        setDownloading(true)
+        try {
+            downloadJson(myDataFileName(), await getMyData())
+            toast.success('Arquivo com os seus dados baixado.')
+        } catch (error) {
+            toast.error(errorMessage(error))
+        } finally {
+            setDownloading(false)
+        }
+    }
+
+    return (
+        <div className="space-y-4 text-sm">
+            <p className="text-app-text-light">
+                Veja como usamos os seus dados na{' '}
+                <Link
+                    to="/privacidade"
+                    className="text-app-green underline"
+                >
+                    Política de Privacidade
+                </Link>
+                .
+            </p>
+            <div className="flex flex-wrap gap-3">
+                <button
+                    type="button"
+                    onClick={download}
+                    disabled={downloading}
+                    className="border-app-border text-app-green hover:bg-app-cream flex items-center gap-2 rounded-xl border px-4 py-2.5 font-medium transition-colors disabled:opacity-50"
+                >
+                    {downloading ? (
+                        <Loader2Icon className="size-4 animate-spin" />
+                    ) : (
+                        <DownloadIcon className="size-4" />
+                    )}
+                    Baixar meus dados
+                </button>
+                {user.role === 'CLIENTE' && (
+                    <button
+                        type="button"
+                        onClick={() => setDeleting(true)}
+                        className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-2.5 font-medium text-red-700 transition-colors hover:bg-red-100"
+                    >
+                        <Trash2Icon className="size-4" />
+                        Excluir minha conta
+                    </button>
+                )}
+            </div>
+            {user.role !== 'CLIENTE' && (
+                <p className="text-app-text-light text-xs">
+                    Contas de loja, de entregador e de administrador são
+                    excluídas pela plataforma: peça pelo contato da Política de
+                    Privacidade.
+                </p>
+            )}
+            {deleting && (
+                <DeleteAccountModal onClose={() => setDeleting(false)} />
+            )}
+        </div>
+    )
+}
+
+function DeleteAccountModal({ onClose }: { onClose: () => void }) {
+    const { logout } = useAuth()
+    const navigate = useNavigate()
+    const [password, setPassword] = useState('')
+    const [error, setError] = useState<string>()
+    const [busy, setBusy] = useState(false)
+
+    const handleSubmit = async (e: SubmitEvent) => {
+        e.preventDefault()
+        if (!password) {
+            setError('Informe a sua senha.')
+            return
+        }
+        setBusy(true)
+        try {
+            await deleteMyAccount(password)
+        } catch (failure) {
+            setError(
+                failure instanceof ApiError && failure.details?.password
+                    ? failure.details.password
+                    : errorMessage(failure)
+            )
+            setBusy(false)
+            return
+        }
+        // sai de /account antes de encerrar a sessão: se não, a rota protegida
+        // manda para o login ao ver o usuário sumir
+        navigate('/', { replace: true })
+        window.scrollTo(0, 0)
+        // a conta já não existe: encerra a sessão neste navegador
+        await logout()
+        toast.success('Sua conta foi excluída.')
+    }
+
+    return (
+        <Modal
+            title="Excluir minha conta"
+            onClose={onClose}
+        >
+            <form
+                onSubmit={handleSubmit}
+                className="space-y-4 text-sm"
+            >
+                <ul className="list-disc space-y-1 pl-5 text-zinc-700">
+                    <li>
+                        Seu nome, e-mail, telefone e endereços são apagados na
+                        hora.
+                    </li>
+                    <li>Os pedidos ficam para a loja, sem os seus dados.</li>
+                    <li>Não dá para desfazer.</li>
+                </ul>
+                <Field
+                    label="Sua senha"
+                    error={error}
+                >
+                    {(props) => (
+                        <input
+                            {...props}
+                            type="password"
+                            value={password}
+                            onChange={(e) => {
+                                setPassword(e.target.value)
+                                setError(undefined)
+                            }}
+                            autoComplete="current-password"
+                            className={inputClass(error)}
+                        />
+                    )}
+                </Field>
+                <div className="flex justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="border-app-border rounded-xl border px-4 py-2.5 font-medium text-zinc-700 hover:bg-zinc-50"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={busy}
+                        className="flex min-w-32 items-center justify-center rounded-xl bg-red-600 px-4 py-2.5 font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+                    >
+                        {busy ? (
+                            <Loader2Icon className="size-4 animate-spin" />
+                        ) : (
+                            'Excluir conta'
+                        )}
+                    </button>
+                </div>
+            </form>
+        </Modal>
     )
 }
