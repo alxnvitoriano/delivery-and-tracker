@@ -3,20 +3,20 @@ import { Link } from 'react-router-dom'
 
 // Política de Privacidade (/privacidade) e Termos de Uso (/termos).
 //
-// ANTES DE DIVULGAR O APP: preencha LEGAL com os dados de quem responde pela
-// plataforma e peça a um advogado para revisar os textos. Os campos entre
-// colchetes aparecem destacados na página até serem preenchidos.
+// LEGAL tem os dados de quem responde pela plataforma. Peça a um advogado para
+// revisar os textos. Um campo entre colchetes aparece destacado na página até
+// ser preenchido.
 //
 // Mudou o texto? Atualize updatedAt e o TERMS_VERSION do servidor
 // (server/src/services/UserService.ts): o aceite guardado no cadastro diz qual
 // versão a pessoa aceitou.
 const LEGAL = {
     // quem responde pela plataforma (controlador dos dados, na LGPD)
-    controller: '[NOME COMPLETO OU RAZÃO SOCIAL]',
-    document: '[CPF OU CNPJ]',
-    address: '[ENDEREÇO], Mucuri/BA',
+    controller: 'Alan Pereira Vitoriano',
+    document: 'CPF 090.701.315-52',
+    address: 'Rua Santa Catarina, Mucuri/BA',
     // canal para pedidos sobre dados pessoais (encarregado, na LGPD)
-    email: '[E-MAIL DE CONTATO]',
+    email: 'alxnvtn@gmail.com',
     updatedAt: '19 de dezembro de 2026',
 }
 
