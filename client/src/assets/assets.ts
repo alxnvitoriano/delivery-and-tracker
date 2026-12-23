@@ -86,7 +86,7 @@ export const appPromoBannerData = {
 
 export const footerData = {
   brand: {
-    name: "MucuriFoods",
+    name: "MucuriFood",
     description:
       "O melhor lanche da cidade entregue na porta da sua casa. Nutra sua casa com o melhor da hamburgueria nacional.",
     socials: [
@@ -126,7 +126,7 @@ export const footerData = {
   ],
 
   bottom: {
-    copyright: "© 2026 MucuriFoods. Todos os direitos reservados.",
+    copyright: "© 2026 MucuriFood. Todos os direitos reservados.",
     links: [
       { label: "Política de Privacidade", to: "/privacidade" },
       { label: "Termos de Uso", to: "/termos" },

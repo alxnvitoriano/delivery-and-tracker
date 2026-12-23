@@ -21,7 +21,12 @@ import { hashPassword } from '../../src/utils/password.js'
 import { REFRESH_COOKIE_NAME } from '../../src/utils/refreshCookie.js'
 import { FakeGeoProvider } from './fakeGeoProvider.js'
 import { FakePaymentGateway } from './fakePaymentGateway.js'
-import { createInMemoryRepositories, PRIMARY_STORE_ID, type InMemoryRepositories } from './inMemoryRepositories.js'
+import {
+    createInMemoryRepositories,
+    PRIMARY_STORE_ID,
+    type InMemoryRateLimitRepository,
+    type InMemoryRepositories,
+} from './inMemoryRepositories.js'
 
 export const TEST_PASSWORD = 'Senha123'
 export const MINUTE_MS = 60_000
@@ -183,6 +188,8 @@ export interface TestOverrides {
     payments?: Partial<PaymentsConfig>
     // false: servidor sem as chaves VAPID (notificações desligadas)
     push?: boolean
+    // a mesma tabela em dois apps simula duas instâncias da API
+    rateLimits?: InMemoryRateLimitRepository
 }
 
 export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
@@ -356,7 +363,7 @@ export class TestContext {
 
 export async function startTestApp(overrides: TestOverrides = {}): Promise<TestContext> {
     const config = createTestConfig(overrides)
-    const repos = createInMemoryRepositories()
+    const repos = createInMemoryRepositories(overrides.rateLimits)
     const mail = new FakeMailService()
     const clock = new TestClock(new Date('2026-12-12T12:00:00.000Z'))
     const gateway = new FakePaymentGateway()

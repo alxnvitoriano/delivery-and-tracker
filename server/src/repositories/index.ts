@@ -5,6 +5,7 @@ import { PrismaOrderRepository, type OrderRepository } from './OrderRepository.j
 import { PrismaPasswordResetTokenRepository, type PasswordResetTokenRepository } from './PasswordResetTokenRepository.js'
 import { PrismaProductRepository, type ProductRepository } from './ProductRepository.js'
 import { PrismaPushSubscriptionRepository, type PushSubscriptionRepository } from './PushSubscriptionRepository.js'
+import { PrismaRateLimitRepository, type RateLimitRepository } from './RateLimitRepository.js'
 import { PrismaRefreshTokenRepository, type RefreshTokenRepository } from './RefreshTokenRepository.js'
 import { PrismaStoreRepository, type StoreRepository } from './StoreRepository.js'
 import { PrismaUserRepository, type UserRepository } from './UserRepository.js'
@@ -21,6 +22,8 @@ export interface Repositories {
     accounts: AccountRepository
     // aparelhos que recebem as notificações do painel
     pushSubscriptions: PushSubscriptionRepository
+    // contagens dos limites de requisições (login, cadastro...), compartilhadas entre as instâncias
+    rateLimits: RateLimitRepository
 }
 
 export const createPrismaRepositories = (prisma: PrismaClient): Repositories => ({
@@ -33,4 +36,5 @@ export const createPrismaRepositories = (prisma: PrismaClient): Repositories => 
     store: new PrismaStoreRepository(prisma),
     accounts: new PrismaAccountRepository(prisma),
     pushSubscriptions: new PrismaPushSubscriptionRepository(prisma),
+    rateLimits: new PrismaRateLimitRepository(prisma),
 })
