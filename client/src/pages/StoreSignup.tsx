@@ -5,6 +5,7 @@ import { Loader2Icon } from 'lucide-react'
 import AuthCard from '../components/AuthCard'
 import { Field, type FieldInputProps } from '../components/FormField'
 import Loading from '../components/Loading'
+import StoreCategorySelect from '../components/StoreCategorySelect'
 import TermsCheckbox, {
     TERMS_REQUIRED_MESSAGE,
 } from '../components/TermsCheckbox'
@@ -14,6 +15,7 @@ import { fieldErrorsFrom, inputClass } from '../utils/form'
 
 const FIELDS = [
     'storeName',
+    'storeCategory',
     'storePhone',
     'name',
     'email',
@@ -24,6 +26,7 @@ type SignupField = (typeof FIELDS)[number]
 
 const EMPTY: Record<SignupField, string> = {
     storeName: '',
+    storeCategory: '',
     storePhone: '',
     name: '',
     email: '',
@@ -31,7 +34,7 @@ const EMPTY: Record<SignupField, string> = {
     password: '',
 }
 
-// Inscrição pública de uma lanchonete. Cria a loja (fechada, esperando a
+// Inscrição pública de uma loja. Cria a loja (fechada, esperando a
 // aprovação da plataforma) e o login do dono, que entra direto no painel para
 // cadastrar o endereço, os produtos e os entregadores.
 export default function StoreSignup() {
@@ -100,6 +103,7 @@ export default function StoreSignup() {
             const storePhone = form.storePhone.trim()
             const owner = await registerStore({
                 storeName: form.storeName.trim(),
+                storeCategory: form.storeCategory,
                 storePhone: storePhone === '' ? undefined : storePhone,
                 name: form.name.trim(),
                 email: form.email.trim(),
@@ -169,6 +173,22 @@ export default function StoreSignup() {
                             autoComplete: 'organization',
                             placeholder: 'Lanchonete do Bairro',
                         })}
+                    </Field>
+                    <Field
+                        label="Categoria"
+                        error={errors.storeCategory}
+                        hint="Onde os clientes encontram a loja e os produtos dela."
+                    >
+                        {(props) => (
+                            <StoreCategorySelect
+                                {...props}
+                                value={form.storeCategory}
+                                error={errors.storeCategory}
+                                onChange={(value) =>
+                                    update('storeCategory', value)
+                                }
+                            />
+                        )}
                     </Field>
                     <Field
                         label="Telefone da loja (opcional)"

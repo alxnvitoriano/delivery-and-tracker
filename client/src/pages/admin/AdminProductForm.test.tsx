@@ -40,7 +40,7 @@ const PRODUCT = {
     price: 25,
     originalPrice: null,
     image: SAVED,
-    category: 'frutas-vegetais',
+    category: 'lanchonetes',
     unit: 'un',
     stock: 10,
     isOrganic: false,
@@ -87,8 +87,6 @@ const type = (label: string | RegExp, value: string) =>
 
 const fillText = () => {
     type('Nome', 'X-Tudo')
-    const category = screen.getByLabelText('Categoria') as HTMLSelectElement
-    type('Categoria', category.options[1].value)
     type('Preço (R$)', '25')
     type('Unidade', 'un')
     type('Estoque', '10')

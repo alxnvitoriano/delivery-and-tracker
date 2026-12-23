@@ -15,6 +15,7 @@ const store = (id: string, name: string): AdminStore => ({
     id,
     slug: id,
     name,
+    category: 'lanchonetes',
     description: '',
     phone: '',
     logo: '',

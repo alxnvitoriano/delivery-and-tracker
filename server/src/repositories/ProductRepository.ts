@@ -9,7 +9,6 @@ export interface CreateProductData {
     priceCents: number
     originalPriceCents: number | null
     image: string
-    category: string
     unit: string
     stock: number
     isOrganic: boolean
@@ -20,7 +19,7 @@ export interface CreateProductData {
 export type ProductUpdate = Partial<Omit<CreateProductData, 'storeId'>>
 
 // Uma palavra da busca, já normalizada. O produto casa com ela se a palavra
-// aparece no searchText dele ou se ele é de uma das categorias listadas.
+// aparece no searchText dele ou se a loja dele é de uma das categorias listadas.
 export interface SearchTerm {
     text: string
     categories: string[]
@@ -28,6 +27,7 @@ export interface SearchTerm {
 
 export interface ProductListFilter {
     storeId?: string
+    // categoria da loja
     category?: string
     // o produto precisa casar com todas as palavras
     searchTerms: SearchTerm[]
@@ -103,21 +103,23 @@ export class PrismaProductRepository implements ProductRepository {
 
 function toSearchCondition({ text, categories }: SearchTerm): Prisma.ProductWhereInput {
     const inText: Prisma.ProductWhereInput = { searchText: { contains: text } }
-    return categories.length === 0 ? inText : { OR: [inText, { category: { in: categories } }] }
+    return categories.length === 0 ? inText : { OR: [inText, { store: { category: { in: categories } } }] }
 }
 
 function toWhere(filter: Omit<ProductListFilter, 'sort' | 'skip' | 'take'>): Prisma.ProductWhereInput {
     const where: Prisma.ProductWhereInput = {
         storeId: filter.storeId,
-        category: filter.category,
         isOrganic: filter.isOrganic,
         priceCents: { gte: filter.minPriceCents, lte: filter.maxPriceCents },
         AND: filter.searchTerms.map(toSearchCondition),
     }
+    const store: Prisma.StoreWhereInput = {}
+    if (filter.category !== undefined) store.category = filter.category
     if (!filter.includeHidden) {
         where.isActive = true
-        where.store = { status: StoreStatus.ACTIVE }
+        store.status = StoreStatus.ACTIVE
     }
+    if (Object.keys(store).length > 0) where.store = store
     if (filter.inStock !== undefined) where.stock = filter.inStock ? { gt: 0 } : 0
     if (filter.onSale !== undefined) where.originalPriceCents = filter.onSale ? { not: null } : null
     return where

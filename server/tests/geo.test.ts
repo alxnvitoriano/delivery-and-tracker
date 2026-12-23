@@ -53,7 +53,6 @@ beforeEach(async () => {
         priceCents: 690,
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/banana.jpg',
-        category: 'frutas-vegetais',
         unit: 'kg',
         stock: 10,
         isOrganic: false,

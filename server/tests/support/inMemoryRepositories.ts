@@ -386,7 +386,7 @@ export class InMemoryProductRepository implements ProductRepository {
 
     async list({ sort, skip, take, ...filter }: ProductListFilter) {
         const matches = [...this.products.values()]
-            .filter((product) => matchesFilter(product, filter))
+            .filter((product) => matchesFilter(product, filter, this.stores.snapshot(product.storeId)?.category ?? ''))
             // fora do ADMIN, só lojas da vitrine
             .filter((product) => filter.includeHidden || this.stores.snapshot(product.storeId)?.status === StoreStatus.ACTIVE)
             .sort(PRODUCT_COMPARATORS[sort])
@@ -833,17 +833,22 @@ function assertProductChecks(product: Product): void {
     if (product.stock < 0) throw new Error('CHECK Product_stock_not_negative')
 }
 
-function matchesFilter(product: Product, filter: Omit<ProductListFilter, 'sort' | 'skip' | 'take'>): boolean {
+// storeCategory: a categoria do produto é a da loja dele
+function matchesFilter(
+    product: Product,
+    filter: Omit<ProductListFilter, 'sort' | 'skip' | 'take'>,
+    storeCategory: string
+): boolean {
     if (!filter.includeHidden && !product.isActive) return false
     if (filter.storeId !== undefined && product.storeId !== filter.storeId) return false
-    if (filter.category !== undefined && product.category !== filter.category) return false
+    if (filter.category !== undefined && storeCategory !== filter.category) return false
     if (filter.isOrganic !== undefined && product.isOrganic !== filter.isOrganic) return false
     if (filter.minPriceCents !== undefined && product.priceCents < filter.minPriceCents) return false
     if (filter.maxPriceCents !== undefined && product.priceCents > filter.maxPriceCents) return false
     if (filter.inStock !== undefined && product.stock > 0 !== filter.inStock) return false
     if (filter.onSale !== undefined && (product.originalPriceCents !== null) !== filter.onSale) return false
     return filter.searchTerms.every(
-        ({ text, categories }) => product.searchText.includes(text) || categories.includes(product.category),
+        ({ text, categories }) => product.searchText.includes(text) || categories.includes(storeCategory),
     )
 }
 
@@ -945,6 +950,7 @@ export class InMemoryStoreRepository implements StoreRepository {
         const now = new Date(this.lastCreatedAt)
         const store: Store = {
             id,
+            category: 'lanchonetes',
             description: '',
             phone: '',
             logo: '',

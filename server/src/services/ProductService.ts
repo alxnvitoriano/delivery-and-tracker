@@ -37,7 +37,7 @@ export class ProductService {
         const { items, total } = await this.products.list({
             ...filter,
             storeId,
-            // cada palavra vale também pelo nome da categoria: "bebidas" acha os sucos
+            // cada palavra vale também pela categoria da loja: "lanche" acha o cardápio das lanchonetes
             searchTerms: searchTerms.map((text) => ({ text, categories: categoriesMatching(text) })),
             skip: (page - 1) * limit,
             take: limit,

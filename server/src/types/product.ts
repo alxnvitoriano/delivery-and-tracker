@@ -29,6 +29,7 @@ export interface PublicProduct {
     // percentual de desconto arredondado; 0 fora de promoção
     discount: number
     image: string
+    // a da loja
     category: string
     unit: string
     stock: number

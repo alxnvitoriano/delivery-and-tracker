@@ -95,20 +95,17 @@ function ProductDetails({ product }: { product: Product }) {
     // quantidade escolhida antes de ir ao carrinho
     const [localQuantity, setLocalQuantity] = useState(1)
 
-    // mais produtos da mesma categoria, da mesma loja (o carrinho é de uma
-    // loja só); se falharem, a seção só não aparece
-    const related = useRemoteData(
-        `related:${product.storeId}:${product.category}`,
-        (signal) =>
-            listProducts(
-                {
-                    storeId: product.storeId,
-                    category: product.category,
-                    inStock: true,
-                    limit: RELATED_COUNT + 1,
-                },
-                signal
-            )
+    // mais produtos da mesma loja (o carrinho é de uma loja só); se falharem,
+    // a seção só não aparece
+    const related = useRemoteData(`related:${product.storeId}`, (signal) =>
+        listProducts(
+            {
+                storeId: product.storeId,
+                inStock: true,
+                limit: RELATED_COUNT + 1,
+            },
+            signal
+        )
     )
     const relatedProducts = (related.data?.items ?? [])
         .filter((p) => p.id !== product.id)
@@ -374,12 +371,12 @@ function ProductDetails({ product }: { product: Product }) {
                                     Produtos relacionados
                                 </h2>
                                 <p className="text-app-text-light mt-1 text-sm">
-                                    Mais produtos de {categoryName}
+                                    Mais produtos de {product.store.name}
                                 </p>
                             </div>
                             <Link
                                 className="text-app-orange hover:text-app-orange-dark flex items-center gap-1 text-sm font-semibold transition-colors"
-                                to={categoryLink}
+                                to={`/lojas/${product.store.slug}`}
                             >
                                 Ver mais <ArrowRightIcon className="size-4" />
                             </Link>

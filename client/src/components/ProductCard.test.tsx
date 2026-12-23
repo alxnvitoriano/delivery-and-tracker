@@ -18,7 +18,7 @@ const product = (
     originalPrice: null,
     discount: 0,
     image: '',
-    category: 'lanches',
+    category: 'lanchonetes',
     unit: 'un',
     stock: 5,
     isOrganic: false,

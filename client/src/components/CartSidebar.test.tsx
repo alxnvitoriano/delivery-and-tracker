@@ -47,7 +47,7 @@ const product = (overrides: Partial<Product>): Product => ({
     originalPrice: null,
     discount: 0,
     image: '',
-    category: 'fruits_vegetables',
+    category: 'lanchonetes',
     unit: 'kg',
     stock: 10,
     isOrganic: false,

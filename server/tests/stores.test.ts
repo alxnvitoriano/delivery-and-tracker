@@ -89,7 +89,6 @@ const seedProduct = (storeId: string, name: string, priceCents: number) =>
         priceCents,
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/produto.jpg',
-        category: 'frutas-vegetais',
         unit: 'un',
         stock: 50,
         isOrganic: false,
@@ -285,7 +284,6 @@ describe('cadastros do painel atual (transição)', () => {
         name: 'Suco de Laranja',
         price: 8.5,
         image: 'https://cdn.exemplo.com/produtos/suco.jpg',
-        category: 'bebidas',
     }
 
     it('produto sem loja vai para a loja principal; com loja, para ela', async () => {

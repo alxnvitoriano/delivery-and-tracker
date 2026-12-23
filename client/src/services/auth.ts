@@ -16,6 +16,7 @@ export interface RegisterInput {
 // inscrição de uma loja: cria a loja (aguardando aprovação) e o login do dono
 export interface StoreSignupInput {
     storeName: string
+    storeCategory: string
     storePhone?: string
     name: string
     email: string

@@ -25,6 +25,7 @@ export const locationOf = (store: Store): StoreLocationData | null =>
 export interface NewStoreData {
     slug: string
     name: string
+    category: string
     description: string
     phone: string
     status: StoreStatus
@@ -37,7 +38,15 @@ export interface NewStoreData {
 export type StoreSettingsUpdate = Partial<
     Pick<
         Store,
-        'name' | 'description' | 'phone' | 'logo' | 'deliveryFeeCents' | 'freeDeliveryAboveCents' | 'minOrderCents' | 'isOpen'
+        | 'name'
+        | 'category'
+        | 'description'
+        | 'phone'
+        | 'logo'
+        | 'deliveryFeeCents'
+        | 'freeDeliveryAboveCents'
+        | 'minOrderCents'
+        | 'isOpen'
     >
 >
 

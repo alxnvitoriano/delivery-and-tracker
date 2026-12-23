@@ -46,6 +46,7 @@ interface PanelStoreBody {
     id: string
     slug: string
     name: string
+    category: string
     status: StoreStatus
     isOpen: boolean
     deliveryFee: number
@@ -104,7 +105,6 @@ const seedProduct = (storeId: string, name: string, isActive = true) =>
         priceCents: 2500,
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/produto.jpg',
-        category: 'lanches',
         unit: 'un',
         stock: 50,
         isOrganic: false,
@@ -207,7 +207,7 @@ describe('lojista: conta e perfil', () => {
             })
         )
         forbidden(await call('GET', '/api/stores', lojistaB.accessToken))
-        forbidden(await call('POST', '/api/stores', lojistaB.accessToken, { name: 'Outra', deliveryFee: 5 }))
+        forbidden(await call('POST', '/api/stores', lojistaB.accessToken, { name: 'Outra', category: 'lanchonetes', deliveryFee: 5 }))
         forbidden(await call('GET', `/api/users/${partnerB.id}`, lojistaB.accessToken))
     })
 })
@@ -235,7 +235,6 @@ describe('lojista: produtos só da loja dele', () => {
             name: 'X-Salada',
             price: 22,
             image: 'https://cdn.exemplo.com/x-salada.jpg',
-            category: 'lanches',
             unit: 'un',
             stock: 10,
         }
@@ -413,6 +412,22 @@ describe('lojista: dados da própria loja', () => {
         assert.equal(ctx.repos.store.snapshot(PRIMARY_STORE_ID)?.isOpen, true)
     })
 
+    it('troca a categoria da loja, e os produtos dela acompanham', async () => {
+        const inCategory = (category: string) => productNames(`/api/products?category=${category}`, customer.accessToken)
+        assert.ok((await inCategory('lanchonetes')).includes('X-Burguer'))
+
+        const store = expectSuccess<{ store: PanelStoreBody }>(
+            await call('PATCH', `/api/stores/${lojaB.id}`, lojistaB.accessToken, { category: 'restaurantes' }),
+            200
+        ).store
+        assert.equal(store.category, 'restaurantes')
+        assert.deepEqual(await inCategory('restaurantes'), ['X-Burguer'])
+        assert.ok(!(await inCategory('lanchonetes')).includes('X-Burguer'))
+
+        const res = await call('PATCH', `/api/stores/${lojaB.id}`, lojistaB.accessToken, { category: 'bebidas' })
+        assert.ok(expectError(res, 400, ErrorCode.VALIDATION_ERROR).details?.category)
+    })
+
     it('não muda a situação na vitrine nem o link da loja', async () => {
         for (const body of [{ status: StoreStatus.ACTIVE }, { slug: 'outro-link' }]) {
             expectError(await call('PATCH', `/api/stores/${lojaB.id}`, lojistaB.accessToken, body), 400, ErrorCode.VALIDATION_ERROR)
@@ -442,10 +457,11 @@ describe('lojista: dados da própria loja', () => {
 
 describe('ADMIN da plataforma no painel das lojas', () => {
     it('cria lojas fechadas e fora da vitrine, com link tirado do nome', async () => {
-        const body = { name: 'Pão & Cia Lanches', deliveryFee: 5, minOrder: 20 }
+        const body = { name: 'Pão & Cia Lanches', category: 'lanchonetes', deliveryFee: 5, minOrder: 20 }
         const first = expectSuccess<{ store: PanelStoreBody }>(await call('POST', '/api/stores', admin.accessToken, body), 201)
             .store
         assert.equal(first.slug, 'pao-cia-lanches')
+        assert.equal(first.category, 'lanchonetes')
         assert.equal(first.status, StoreStatus.PENDING)
         assert.equal(first.isOpen, false)
         assert.equal(first.freeDeliveryAbove, null)
@@ -470,6 +486,7 @@ describe('ADMIN da plataforma no painel das lojas', () => {
             ErrorCode.VALIDATION_ERROR
         )
         assert.ok(error.details?.name)
+        assert.ok(error.details?.category)
         assert.ok(error.details?.deliveryFee)
     })
 
@@ -503,7 +520,11 @@ describe('ADMIN da plataforma no painel das lojas', () => {
 
     it('produtos de uma loja nova (pendente) não aparecem na vitrine, mas aparecem no painel dela', async () => {
         const store = expectSuccess<{ store: PanelStoreBody }>(
-            await call('POST', '/api/stores', admin.accessToken, { name: 'Açaí da Praia', deliveryFee: 3 }),
+            await call('POST', '/api/stores', admin.accessToken, {
+                name: 'Açaí da Praia',
+                category: 'acaiterias',
+                deliveryFee: 3,
+            }),
             201
         ).store
         const lojista = await ctx.loginAs(UserRole.LOJISTA, { storeId: store.id })
@@ -512,7 +533,6 @@ describe('ADMIN da plataforma no painel das lojas', () => {
                 name: 'Açaí 500 ml',
                 price: 18,
                 image: 'https://cdn.exemplo.com/acai.jpg',
-                category: 'lanches',
                 unit: 'un',
                 stock: 20,
             }),

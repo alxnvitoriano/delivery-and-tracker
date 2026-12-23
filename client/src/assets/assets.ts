@@ -6,53 +6,26 @@ import {
   MapPinIcon,
   PhoneIcon,
   MailIcon,
+  UtensilsIcon,
+  HamburgerIcon,
+  IceCreamBowlIcon,
 } from "lucide-react";
 import { SiFacebook, SiX, SiInstagram } from "@icons-pack/react-simple-icons";
+import type { Category } from "../types";
 import hero_bg from "./hero_bg.webp";
 import delivery_truck from "./delivery_truck.svg";
-import fruits_vegetables from "./fruits_vegetables.webp";
-import dairy_eggs from "./dairy_eggs.webp";
-import bakery from "./bakery.webp";
-import drinks from "./drinks.webp";
-import pantry_staples from "./pantry_staples.webp";
-import snacks from "./snacks.webp";
-import frozen_foods from "./frozen_foods.webp";
-import personal_care from "./personal_care.webp";
-import baby_care from "./baby_care.webp";
-import meat_seafood from "./meat_seafood.webp";
 
 export const assets = {
   delivery_truck,
   hero_bg,
 };
 
-export const categoriesData = [
-  {
-    slug: "frutas-vegetais",
-    name: "Frutas & Vegetais",
-    image: fruits_vegetables,
-  },
-  { slug: "personal-care", name: "Cuidados pessoais", image: personal_care },
-  {
-    slug: "produtos-despensa",
-    name: "Produtos de despensa",
-    image: pantry_staples,
-  },
-  { slug: "confeitaria", name: "Confeitaria", image: bakery },
-  { slug: "bebidas", name: "Bebidas", image: drinks },
-  {
-    slug: "carne-frutosmar",
-    name: "Carne & frutos do mar",
-    image: meat_seafood,
-  },
-  { slug: "lanches", name: "Lanches", image: snacks },
-  {
-    slug: "comidas-congeladas",
-    name: "Comidas congeladas",
-    image: frozen_foods,
-  },
-  { slug: "cuidados-bebe", name: "Cuidados de bebê", image: baby_care },
-  { slug: "laticinios-ovos", name: "Laticínios & Ovos", image: dairy_eggs },
+// Tipos de loja da vitrine. Mesmos slugs do server (STORE_CATEGORIES); a API
+// recusa outros. Os produtos herdam a categoria da loja.
+export const categoriesData: Category[] = [
+  { slug: "restaurantes", name: "Restaurantes", icon: UtensilsIcon },
+  { slug: "lanchonetes", name: "Lanchonetes", icon: HamburgerIcon },
+  { slug: "acaiterias", name: "Açaiterias", icon: IceCreamBowlIcon },
 ];
 
 export const heroSectionData = {

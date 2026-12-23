@@ -21,7 +21,6 @@ import {
     type ProductInput,
     type ProductQuery,
 } from '../../services/products'
-import { getCategoryName } from '../../utils/categories'
 import { formatPrice } from '../../utils/pricing'
 
 const PAGE_SIZE = 50
@@ -45,9 +44,7 @@ function ProductSummary({ product }: { product: Product }) {
                 <p className="truncate font-semibold text-zinc-900">
                     {product.name}
                 </p>
-                <p className="text-xs text-zinc-500">
-                    {getCategoryName(product.category)}
-                </p>
+                <p className="text-xs text-zinc-500">{product.unit}</p>
             </div>
         </div>
     )

@@ -66,6 +66,7 @@ export class UserService {
                 newStore: {
                     slug: await freeSlug(this.deps.stores, store.name),
                     name: store.name,
+                    category: store.category,
                     description: '',
                     phone: store.phone,
                     status: StoreStatus.PENDING,

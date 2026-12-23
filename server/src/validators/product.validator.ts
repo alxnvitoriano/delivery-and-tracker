@@ -1,4 +1,4 @@
-import { PRODUCT_CATEGORIES, type ProductCategory } from '../enums/ProductCategory.js'
+import { STORE_CATEGORIES, type StoreCategory } from '../enums/StoreCategory.js'
 import { Errors } from '../errors/AppError.js'
 import { toSearchTerms } from '../utils/search.js'
 import { InputReader, type MoneyRange, type StringRule } from './InputReader.js'
@@ -26,7 +26,6 @@ const PRODUCT_FIELDS = [
     'price',
     'originalPrice',
     'image',
-    'category',
     'unit',
     'stock',
     'isOrganic',
@@ -36,7 +35,8 @@ const PRODUCT_FIELDS = [
 export interface ListProductsQuery {
     // cardápio de uma loja; ausente lista todas as lojas ativas
     storeId?: string
-    category?: ProductCategory
+    // só os produtos das lojas desta categoria
+    category?: StoreCategory
     // palavras da busca já normalizadas (sem acentos, minúsculas, no singular)
     searchTerms: string[]
     minPriceCents?: number
@@ -59,7 +59,6 @@ export interface CreateProductInput {
     priceCents: number
     originalPriceCents: number | null
     image: string
-    category: ProductCategory
     unit: string
     stock: number
     isOrganic: boolean
@@ -104,7 +103,7 @@ export const validateListProductsQuery = (query: unknown): ListProductsQuery => 
 
     const input: ListProductsQuery = {
         storeId: reader.optionalString('storeId', ID_RULE),
-        category: reader.optionalOneOf('category', PRODUCT_CATEGORIES),
+        category: reader.optionalOneOf('category', STORE_CATEGORIES),
         searchTerms,
         minPriceCents,
         maxPriceCents,
@@ -130,7 +129,6 @@ export const validateCreateProduct = (body: unknown): CreateProductInput => {
         priceCents: reader.requiredMoney('price', PRICE_RANGE),
         originalPriceCents: reader.nullableMoney('originalPrice', PRICE_RANGE) ?? null,
         image: reader.requiredString('image', IMAGE_URL_RULE),
-        category: reader.requiredOneOf('category', PRODUCT_CATEGORIES),
         unit: reader.optionalString('unit', UNIT_RULE) ?? 'un',
         stock: reader.optionalInteger('stock', STOCK_RANGE) ?? 0,
         isOrganic: reader.optionalBoolean('isOrganic') ?? false,
@@ -154,7 +152,6 @@ export const validateUpdateProduct = (body: unknown): UpdateProductInput => {
         priceCents: reader.optionalMoney('price', PRICE_RANGE),
         originalPriceCents: reader.nullableMoney('originalPrice', PRICE_RANGE),
         image: reader.optionalString('image', IMAGE_URL_RULE),
-        category: reader.optionalOneOf('category', PRODUCT_CATEGORIES),
         unit: reader.optionalString('unit', UNIT_RULE),
         stock: reader.optionalInteger('stock', STOCK_RANGE),
         isOrganic: reader.optionalBoolean('isOrganic'),

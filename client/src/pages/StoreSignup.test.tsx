@@ -53,6 +53,7 @@ const type = (label: string, value: string) =>
 
 const fillForm = () => {
     type('Nome da loja', '  Pastelaria da Rua ')
+    type('Categoria', 'restaurantes')
     type('Seu nome', 'Carla Dona')
     type('Seu telefone', '(73) 98888-1111')
     type('E-mail', ' carla@pastelaria.com ')
@@ -74,6 +75,7 @@ describe('Inscrição da loja', () => {
         await waitFor(() => expect(registerStore).toHaveBeenCalled())
         expect(registerStore).toHaveBeenCalledWith({
             storeName: 'Pastelaria da Rua',
+            storeCategory: 'restaurantes',
             storePhone: undefined,
             name: 'Carla Dona',
             email: 'carla@pastelaria.com',
@@ -102,6 +104,19 @@ describe('Inscrição da loja', () => {
                 .getByRole('link', { name: 'Política de Privacidade' })
                 .getAttribute('href')
         ).toBe('/privacidade')
+    })
+
+    it('oferece só restaurantes, lanchonetes e açaiterias', () => {
+        renderPage()
+        const { options } = screen.getByLabelText(
+            'Categoria'
+        ) as HTMLSelectElement
+        expect([...options].map((option) => option.text)).toEqual([
+            'Selecione uma categoria',
+            'Restaurantes',
+            'Lanchonetes',
+            'Açaiterias',
+        ])
     })
 
     it('mostra no campo o erro que a API devolve', async () => {

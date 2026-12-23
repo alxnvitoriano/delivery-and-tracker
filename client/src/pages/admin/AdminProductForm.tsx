@@ -6,7 +6,6 @@ import type { Product } from '../../types'
 import Loading from '../../components/Loading'
 import LoadError from '../../components/LoadError'
 import PhotoField from '../../components/Admin/PhotoField'
-import { categoriesData } from '../../assets/assets'
 import { usePanelStore } from '../../context/usePanelStore'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { ApiError, errorMessage } from '../../services/api'
@@ -26,7 +25,6 @@ interface ProductFormData {
     price: string
     originalPrice: string
     image: string
-    category: string
     unit: string
     stock: string
     isOrganic: boolean
@@ -42,7 +40,6 @@ const EMPTY_FORM: ProductFormData = {
     price: '',
     originalPrice: '',
     image: '',
-    category: '',
     unit: '',
     stock: '',
     isOrganic: false,
@@ -60,7 +57,6 @@ const toFormData = (product: Product): ProductFormData => ({
     originalPrice:
         product.originalPrice === null ? '' : String(product.originalPrice),
     image: product.image,
-    category: product.category,
     unit: product.unit,
     stock: String(product.stock),
     isOrganic: product.isOrganic,
@@ -77,7 +73,6 @@ const toInput = (form: ProductFormData): ProductInput => ({
         ? Number(form.originalPrice)
         : null,
     image: form.image.trim(),
-    category: form.category,
     unit: form.unit.trim(),
     stock: Number(form.stock),
     isOrganic: form.isOrganic,
@@ -265,36 +260,6 @@ function ProductForm({ product }: { product?: Product }) {
                     <FieldError
                         id="name-error"
                         message={fieldErrors.name}
-                    />
-                </div>
-                <div>
-                    <label
-                        htmlFor="product-category"
-                        className={labelClass}
-                    >
-                        Categoria
-                    </label>
-                    <select
-                        id="product-category"
-                        required
-                        value={formData.category}
-                        onChange={(e) => update('category', e.target.value)}
-                        className={`${inputClass} bg-white`}
-                        {...errorProps('category')}
-                    >
-                        <option value="">Selecione uma categoria</option>
-                        {categoriesData.map((c) => (
-                            <option
-                                key={c.slug}
-                                value={c.slug}
-                            >
-                                {c.name}
-                            </option>
-                        ))}
-                    </select>
-                    <FieldError
-                        id="category-error"
-                        message={fieldErrors.category}
                     />
                 </div>
                 <div>

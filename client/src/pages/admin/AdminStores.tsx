@@ -13,6 +13,7 @@ import { Field } from '../../components/FormField'
 import LoadError from '../../components/LoadError'
 import Loading from '../../components/Loading'
 import Modal from '../../components/Modal'
+import StoreCategorySelect from '../../components/StoreCategorySelect'
 import { usePanelStore } from '../../context/usePanelStore'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { errorMessage } from '../../services/api'
@@ -39,6 +40,7 @@ const MONEY_MESSAGE = 'Use um valor em reais, como 4,99.'
 
 const STORE_FIELDS = [
     'name',
+    'category',
     'phone',
     'deliveryFee',
     'freeDeliveryAbove',
@@ -49,6 +51,7 @@ type StoreErrors = Partial<Record<StoreField, string>>
 
 const EMPTY_STORE: Record<StoreField, string> = {
     name: '',
+    category: '',
     phone: '',
     deliveryFee: '4,99',
     freeDeliveryAbove: '',
@@ -81,6 +84,7 @@ function NewStoreModal({
                 : readMoney(form.freeDeliveryAbove)
         const found: StoreErrors = {}
         if (form.name.trim().length < 2) found.name = 'Informe o nome da loja.'
+        if (form.category === '') found.category = 'Escolha a categoria.'
         if (deliveryFee === undefined) found.deliveryFee = MONEY_MESSAGE
         if (minOrder === undefined) found.minOrder = MONEY_MESSAGE
         if (freeDeliveryAbove === undefined)
@@ -98,6 +102,7 @@ function NewStoreModal({
         try {
             const store = await createStore({
                 name: form.name.trim(),
+                category: form.category,
                 phone: form.phone.trim(),
                 deliveryFee,
                 freeDeliveryAbove,
@@ -136,6 +141,16 @@ function NewStoreModal({
                 </p>
                 <Field label="Nome da loja" error={errors.name}>
                     {input('name', { maxLength: 80, autoFocus: true })}
+                </Field>
+                <Field label="Categoria" error={errors.category}>
+                    {(props) => (
+                        <StoreCategorySelect
+                            {...props}
+                            value={form.category}
+                            error={errors.category}
+                            onChange={(value) => update('category', value)}
+                        />
+                    )}
                 </Field>
                 <Field
                     label="Telefone"

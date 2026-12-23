@@ -10,6 +10,7 @@ import {
     ZIP_RULE,
 } from './address.validator.js'
 import { InputReader, type MoneyRange, type StringRule } from './InputReader.js'
+import { STORE_CATEGORIES, type StoreCategory } from '../enums/StoreCategory.js'
 import { StoreStatus } from '../enums/StoreStatus.js'
 import { readTermsAcceptance, type NewAccountInput } from './auth.validator.js'
 import { IMAGE_URL_RULE, LATITUDE_RANGE, LONGITUDE_RANGE, NAME_RULE, PHONE_RULE, UUID_PATTERN } from './rules.js'
@@ -32,6 +33,7 @@ const MIN_ORDER_RANGE: MoneyRange = { minCents: 0, maxCents: 100_000 }
 // null: a entrega nunca é grátis.
 export interface StoreSettingsInput {
     name?: string
+    category?: StoreCategory
     description?: string
     phone?: string
     logo?: string
@@ -45,6 +47,7 @@ export interface StoreSettingsInput {
 // POST /api/stores (ADMIN): loja nova, ainda fechada e fora da vitrine
 export interface NewStoreInput {
     name: string
+    category: StoreCategory
     description: string
     phone: string
     deliveryFeeCents: number
@@ -53,9 +56,18 @@ export interface NewStoreInput {
 }
 
 export const validateCreateStore = (body: unknown): NewStoreInput => {
-    const reader = new InputReader(body, ['name', 'description', 'phone', 'deliveryFee', 'freeDeliveryAbove', 'minOrder'])
+    const reader = new InputReader(body, [
+        'name',
+        'category',
+        'description',
+        'phone',
+        'deliveryFee',
+        'freeDeliveryAbove',
+        'minOrder',
+    ])
     const input: NewStoreInput = {
         name: reader.requiredString('name', STORE_NAME_RULE),
+        category: reader.requiredOneOf('category', STORE_CATEGORIES),
         description: reader.optionalString('description', STORE_DESCRIPTION_RULE) ?? '',
         phone: reader.optionalString('phone', STORE_PHONE_RULE) ?? '',
         deliveryFeeCents: reader.requiredMoney('deliveryFee', DELIVERY_FEE_RANGE),
@@ -69,11 +81,22 @@ export const validateCreateStore = (body: unknown): NewStoreInput => {
 // PATCH /api/stores/:id: só o que veio muda. A situação (vitrine) e o link não
 // mudam por aqui.
 export const validateUpdateStore = (body: unknown): StoreSettingsInput => {
-    const fields = ['name', 'description', 'phone', 'logo', 'deliveryFee', 'freeDeliveryAbove', 'minOrder', 'isOpen'] as const
+    const fields = [
+        'name',
+        'category',
+        'description',
+        'phone',
+        'logo',
+        'deliveryFee',
+        'freeDeliveryAbove',
+        'minOrder',
+        'isOpen',
+    ] as const
     const reader = new InputReader(body, fields)
     reader.requireAtLeastOne(fields)
     const input: StoreSettingsInput = {
         name: reader.optionalString('name', STORE_NAME_RULE),
+        category: reader.optionalOneOf('category', STORE_CATEGORIES),
         description: reader.optionalString('description', STORE_DESCRIPTION_RULE),
         phone: reader.optionalString('phone', STORE_PHONE_RULE),
         logo: reader.optionalString('logo', STORE_LOGO_RULE),
@@ -89,16 +112,26 @@ export const validateUpdateStore = (body: unknown): StoreSettingsInput => {
 // POST /api/auth/register-store: a própria loja se inscreve. Cria a loja
 // (fechada, esperando a aprovação) e o login do dono, que é LOJISTA dela.
 export interface StoreSignupInput {
-    store: { name: string; phone: string }
+    store: { name: string; category: StoreCategory; phone: string }
     // o telefone do dono é obrigatório: é por ele que a plataforma conversa
     owner: NewAccountInput & { phone: string }
 }
 
 export const validateStoreSignup = (body: unknown): StoreSignupInput => {
-    const reader = new InputReader(body, ['storeName', 'storePhone', 'name', 'email', 'password', 'phone', 'acceptTerms'])
+    const reader = new InputReader(body, [
+        'storeName',
+        'storeCategory',
+        'storePhone',
+        'name',
+        'email',
+        'password',
+        'phone',
+        'acceptTerms',
+    ])
     const input: StoreSignupInput = {
         store: {
             name: reader.requiredString('storeName', STORE_NAME_RULE),
+            category: reader.requiredOneOf('storeCategory', STORE_CATEGORIES),
             phone: reader.optionalString('storePhone', STORE_PHONE_RULE) ?? '',
         },
         owner: {

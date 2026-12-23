@@ -25,6 +25,7 @@ interface PanelStoreBody {
     id: string
     slug: string
     name: string
+    category: string
     phone: string
     status: StoreStatus
     statusReason: string
@@ -64,6 +65,7 @@ afterEach(async () => {
 
 const signupBody = (extra: Record<string, unknown> = {}) => ({
     storeName: 'Pastelaria da Rua',
+    storeCategory: 'restaurantes',
     storePhone: '(73) 3333-4444',
     name: 'Carla Dona',
     email: 'carla@pastelaria.com',
@@ -106,7 +108,6 @@ const seedProduct = (storeId: string, name: string, isActive = true) =>
         priceCents: 1200,
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/pastel.jpg',
-        category: 'lanches',
         unit: 'un',
         stock: 30,
         isOrganic: false,
@@ -136,6 +137,7 @@ describe('inscrição de loja', () => {
         ).store
         assert.equal(store.name, 'Pastelaria da Rua')
         assert.equal(store.slug, 'pastelaria-da-rua')
+        assert.equal(store.category, 'restaurantes')
         assert.equal(store.phone, '(73) 3333-4444')
         assert.equal(store.status, StoreStatus.PENDING)
         assert.equal(store.isOpen, false)
@@ -152,6 +154,14 @@ describe('inscrição de loja', () => {
         const { owner } = await signedUpStore()
         const stored = await ctx.repos.users.findById(owner.user.id)
         assert.equal(stored?.termsVersion, TERMS_VERSION)
+    })
+
+    it('pede a categoria da loja, uma das que existem', async () => {
+        for (const storeCategory of [undefined, '', 'padarias']) {
+            const error = expectError(await signup(signupBody({ storeCategory })), 400, ErrorCode.VALIDATION_ERROR)
+            assert.ok(error.details?.storeCategory, String(storeCategory))
+        }
+        assert.equal((await ctx.repos.store.list()).length, 1, 'nenhuma loja nova')
     })
 
     it('nome repetido ganha outro link', async () => {

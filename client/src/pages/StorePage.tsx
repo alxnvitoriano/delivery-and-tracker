@@ -10,7 +10,6 @@ import {
     Share2Icon,
 } from 'lucide-react'
 import type { Product, ShowcaseStore } from '../types'
-import { categoriesData } from '../assets/assets'
 import ProductCard from '../components/ProductCard'
 import { OpenBadge, StoreLogo } from '../components/StoreCard'
 import Loading from '../components/Loading'
@@ -19,11 +18,10 @@ import { useRemoteData } from '../hooks/useRemoteData'
 import { ApiError, errorMessage } from '../services/api'
 import { listProducts, MAX_PAGE_LIMIT } from '../services/products'
 import { getShowcaseStore } from '../services/stores'
-import { getCategoryName } from '../utils/categories'
 import { normalizeText } from '../utils/search'
 import { deliveryText, minOrderText } from '../utils/stores'
 
-// O cardápio de uma lanchonete cabe em poucas páginas da API; o limite evita
+// O cardápio de uma loja cabe em poucas páginas da API; o limite evita
 // um laço sem fim se a contagem mudar no meio
 const MAX_MENU_PAGES = 5
 
@@ -40,25 +38,6 @@ const loadMenu = async (storeId: string, signal: AbortSignal) => {
     }
     return items
 }
-
-// a ordem das categorias é a da Home
-const CATEGORY_ORDER = new Map(categoriesData.map((c, i) => [c.slug, i]))
-
-const groupByCategory = (products: Product[]) => {
-    const groups = new Map<string, Product[]>()
-    for (const product of products) {
-        const group = groups.get(product.category) ?? []
-        group.push(product)
-        groups.set(product.category, group)
-    }
-    return [...groups.entries()].sort(
-        ([a], [b]) =>
-            (CATEGORY_ORDER.get(a) ?? Infinity) -
-            (CATEGORY_ORDER.get(b) ?? Infinity)
-    )
-}
-
-const sectionId = (category: string) => `categoria-${category}`
 
 const StorePage = () => {
     const { slug = '' } = useParams()
@@ -211,12 +190,9 @@ function StoreMenu({ store }: { store: ShowcaseStore }) {
     const words = normalizeText(search).split(' ').filter(Boolean)
     const visible = (menu.data ?? []).filter((product) => {
         if (words.length === 0) return true
-        const text = normalizeText(
-            `${product.name} ${product.description} ${getCategoryName(product.category)}`
-        )
+        const text = normalizeText(`${product.name} ${product.description}`)
         return words.every((word) => text.includes(word))
     })
-    const groups = groupByCategory(visible)
 
     return (
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -266,55 +242,34 @@ function StoreMenu({ store }: { store: ShowcaseStore }) {
                 </p>
             ) : (
                 <>
-                    <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-                        <label className="border-app-border flex flex-1 items-center gap-2 rounded-xl border bg-white px-3 py-2 sm:max-w-sm">
-                            <SearchIcon className="text-app-text-light size-4" />
-                            <input
-                                type="search"
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder={`Buscar em ${store.name}`}
-                                aria-label={`Buscar em ${store.name}`}
-                                className="w-full bg-transparent text-sm outline-none"
-                            />
-                        </label>
-                        <div className="no-scrollbar flex gap-2 overflow-x-auto">
-                            {groups.map(([category]) => (
-                                <a
-                                    key={category}
-                                    href={`#${sectionId(category)}`}
-                                    className="border-app-border hover:bg-app-cream shrink-0 rounded-full border bg-white px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors"
-                                >
-                                    {getCategoryName(category)}
-                                </a>
-                            ))}
-                        </div>
-                    </div>
+                    <label className="border-app-border mt-8 flex items-center gap-2 rounded-xl border bg-white px-3 py-2 sm:max-w-sm">
+                        <SearchIcon className="text-app-text-light size-4" />
+                        <input
+                            type="search"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder={`Buscar em ${store.name}`}
+                            aria-label={`Buscar em ${store.name}`}
+                            className="w-full bg-transparent text-sm outline-none"
+                        />
+                    </label>
 
-                    {groups.length === 0 ? (
+                    {visible.length === 0 ? (
                         <p className="text-app-text-light py-16 text-center text-sm">
                             Nada encontrado para “{search.trim()}”.
                         </p>
                     ) : (
-                        groups.map(([category, products]) => (
-                            <section
-                                key={category}
-                                id={sectionId(category)}
-                                className="mt-10 scroll-mt-24"
-                            >
-                                <h2 className="text-app-green mb-4 text-lg font-semibold">
-                                    {getCategoryName(category)}
-                                </h2>
-                                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:gap-8">
-                                    {products.map((product) => (
-                                        <ProductCard
-                                            key={product.id}
-                                            product={product}
-                                        />
-                                    ))}
-                                </div>
-                            </section>
-                        ))
+                        <section
+                            aria-label="Cardápio"
+                            className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 xl:gap-8"
+                        >
+                            {visible.map((product) => (
+                                <ProductCard
+                                    key={product.id}
+                                    product={product}
+                                />
+                            ))}
+                        </section>
                     )}
                 </>
             )}
