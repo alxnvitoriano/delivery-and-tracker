@@ -1,5 +1,6 @@
 import { ORDER_STATUSES, PAYMENT_METHODS, PaymentMethod, type OrderStatus } from '../enums/OrderStatus.js'
 import { Errors } from '../errors/AppError.js'
+import { REVENUE_GROUPINGS, type RevenueGrouping } from '../utils/revenuePeriods.js'
 import { InputReader, type MoneyRange, type StringRule } from './InputReader.js'
 import { ID_RULE, LATITUDE_RANGE, LONGITUDE_RANGE, UUID_PATTERN } from './rules.js'
 
@@ -59,6 +60,12 @@ export interface OrderListQuery {
     limit: number
 }
 
+export interface RevenueQuery {
+    // faturamento de uma loja
+    storeId?: string
+    groupBy: RevenueGrouping
+}
+
 export interface DeliveryListQuery {
     // true: em andamento; false: entregues e cancelados; ausente: todos
     active?: boolean
@@ -113,6 +120,17 @@ export const validateOrderListQuery = (query: unknown): OrderListQuery => {
         status: reader.optionalOneOf('status', ORDER_STATUSES),
         page: reader.optionalIntegerString('page', PAGE_RANGE) ?? 1,
         limit: reader.optionalIntegerString('limit', LIMIT_RANGE) ?? 20,
+    }
+    reader.finish()
+    return input
+}
+
+// GET /api/orders/revenue ?storeId=&groupBy=day|week|month
+export const validateRevenueQuery = (query: unknown): RevenueQuery => {
+    const reader = new InputReader(query, ['storeId', 'groupBy'])
+    const input: RevenueQuery = {
+        storeId: reader.optionalString('storeId', ID_RULE),
+        groupBy: reader.optionalOneOf('groupBy', REVENUE_GROUPINGS) ?? 'day',
     }
     reader.finish()
     return input

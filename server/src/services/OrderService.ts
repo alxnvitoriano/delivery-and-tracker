@@ -21,6 +21,7 @@ import type { OrderPage, OrderRoute, PricedCart, PricedLine } from '../types/ord
 import type { Clock } from '../utils/clock.js'
 import { deliveryCodeMatches, generateDeliveryCode } from '../utils/deliveryCode.js'
 import { deliveryFeeFor, formatReais } from '../utils/pricing.js'
+import { businessDay, revenuePeriods, sumByPeriod, type RevenuePeriod } from '../utils/revenuePeriods.js'
 import { managesStore, panelStoreScope } from '../utils/storeAccess.js'
 import type { GeoService } from './GeoService.js'
 import type { OrderNotifier } from './OrderNotifier.js'
@@ -32,6 +33,7 @@ import {
     type DeliveryListQuery,
     type GeoPoint,
     type OrderListQuery,
+    type RevenueQuery,
 } from '../validators/order.validator.js'
 
 export interface OrderServiceDeps {
@@ -238,6 +240,16 @@ export class OrderService {
     listForStore({ storeId, status, page, limit }: OrderListQuery, viewer: AuthUser): Promise<OrderPage> {
         const scoped = panelStoreScope(viewer, storeId)
         return this.page({ storeId: scoped, statuses: status && [status], storeVisible: true }, page, limit)
+    }
+
+    // Faturamento da loja no painel: o total dos pedidos entregues (produtos e
+    // taxa de entrega), no dia da entrega. Cancelados e estornados não entram,
+    // porque um pedido entregue não pode mais ser cancelado.
+    async revenue({ storeId, groupBy }: RevenueQuery, viewer: AuthUser): Promise<RevenuePeriod[]> {
+        const scoped = panelStoreScope(viewer, storeId)
+        const periods = revenuePeriods(businessDay(this.deps.clock()), groupBy)
+        const days = await this.deps.orders.dailyRevenue({ storeId: scoped, fromDay: periods[0].start })
+        return sumByPeriod(days, periods)
     }
 
     // ADMIN: tenta de novo o estorno automático que falhou (o dinheiro online

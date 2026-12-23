@@ -3,7 +3,7 @@ import { getAuthUser } from '../middlewares/authenticate.js'
 import type { OrderService } from '../services/OrderService.js'
 import type { AuthUser } from '../types/auth.js'
 import type { OrderPage } from '../types/order.js'
-import { toPublicOrder, toPublicQuote } from '../utils/orderMapper.js'
+import { toPublicOrder, toPublicQuote, toPublicRevenue } from '../utils/orderMapper.js'
 import { sendSuccess } from '../utils/response.js'
 import {
     validateAssign,
@@ -16,6 +16,7 @@ import {
     validateOrderListQuery,
     validateQuote,
     validateRelease,
+    validateRevenueQuery,
 } from '../validators/order.validator.js'
 
 const toPublicPage = (page: OrderPage, viewer: AuthUser) => ({
@@ -64,6 +65,13 @@ export class OrderController {
     list = async (req: Request, res: Response): Promise<void> => {
         const page = await this.orderService.listForStore(validateOrderListQuery(req.query), getAuthUser(req))
         sendSuccess(res, 200, toPublicPage(page, getAuthUser(req)))
+    }
+
+    // GET /api/orders/revenue?storeId=&groupBy= (ADMIN ou LOJISTA, só a loja dele)
+    revenue = async (req: Request, res: Response): Promise<void> => {
+        const query = validateRevenueQuery(req.query)
+        const periods = await this.orderService.revenue(query, getAuthUser(req))
+        sendSuccess(res, 200, toPublicRevenue(query.groupBy, periods))
     }
 
     // GET /api/orders/:id (dono, a loja do pedido ou o entregador dele)

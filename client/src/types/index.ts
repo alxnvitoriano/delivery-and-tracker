@@ -316,6 +316,28 @@ export interface Product {
     updatedAt: string
 }
 
+// --- Faturamento no painel ---
+
+export type RevenueGrouping = 'day' | 'week' | 'month'
+
+export interface RevenuePeriod {
+    // primeiro e último dia (AAAA-MM-DD, horário de Brasília), os dois inclusive
+    start: string
+    end: string
+    // pedidos entregues no período: total pago, com a taxa de entrega
+    total: number
+    orders: number
+}
+
+export interface Revenue {
+    groupBy: RevenueGrouping
+    // soma de todos os períodos
+    total: number
+    orders: number
+    // do mais antigo ao atual
+    periods: RevenuePeriod[]
+}
+
 // --- Avaliações dos produtos ---
 
 export interface ReviewReply {
