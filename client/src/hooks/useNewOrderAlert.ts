@@ -114,7 +114,7 @@ export function useNewOrderAlert(storeId: string | undefined) {
         if (arrived.length > 0) announce(arrived.length)
     }, [latest.data])
 
-    // "(2) Mucuri Foods": o número aparece mesmo com outra aba na frente
+    // "(2) MucuriFood": o número aparece mesmo com outra aba na frente
     useEffect(() => {
         if (!pending) return
         const original = document.title

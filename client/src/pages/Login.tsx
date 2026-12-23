@@ -69,7 +69,7 @@ const Login = () => {
         />
         <div className="relative text-center px-12">
           <h2 className="text-4xl font-semibold text-white mb-4">
-            Bem vindo de volta ao MucuriFoods!
+            Bem-vindo de volta ao MucuriFood!
           </h2>
           <p className="text-white/60 font-serif text-xl max-w-sm mx-auto">
             Espaço de lanchonetes, que entrega até a sua casa.
@@ -85,7 +85,7 @@ const Login = () => {
             <Link to="./" className="inline-flex items-center gap-2 mb-6">
               <BikeIcon className="size-8 text-app-green" />
               <span className="text-2xl font-semibold text-app-green">
-                MucuriFoods
+                MucuriFood
               </span>
             </Link>
             <h1 className="text-2xl font-semibold text-app-green mb-2">

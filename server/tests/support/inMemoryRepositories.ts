@@ -26,6 +26,7 @@ import {
 } from '../../src/repositories/AccountRepository.js'
 import type { AddressData, AddressRepository, AddressUpdate } from '../../src/repositories/AddressRepository.js'
 import type { Repositories } from '../../src/repositories/index.js'
+import type { RateLimitHit, RateLimitRepository } from '../../src/repositories/RateLimitRepository.js'
 import type {
     NewStoreData,
     StoreLocationData,
@@ -1034,6 +1035,41 @@ export class InMemoryPushSubscriptionRepository implements PushSubscriptionRepos
     }
 }
 
+// Contagens dos limites de requisições, como a tabela RateLimitCounter
+export class InMemoryRateLimitRepository implements RateLimitRepository {
+    readonly counters = new Map<string, RateLimitHit>()
+
+    async increment(key: string, now: Date, windowMs: number): Promise<RateLimitHit> {
+        const current = this.counters.get(key)
+        const next =
+            current && current.resetAt > now
+                ? { hits: current.hits + 1, resetAt: current.resetAt }
+                : { hits: 1, resetAt: new Date(now.getTime() + windowMs) }
+        this.counters.set(key, next)
+        return { ...next }
+    }
+
+    async decrement(key: string, now: Date): Promise<void> {
+        const current = this.counters.get(key)
+        if (current && current.resetAt > now && current.hits > 0) current.hits -= 1
+    }
+
+    async reset(key: string): Promise<void> {
+        this.counters.delete(key)
+    }
+
+    async deleteExpired(now: Date): Promise<number> {
+        let deleted = 0
+        for (const [key, counter] of this.counters) {
+            if (counter.resetAt <= now) {
+                this.counters.delete(key)
+                deleted += 1
+            }
+        }
+        return deleted
+    }
+}
+
 export class InMemoryAccountRepository implements AccountRepository {
     constructor(
         private readonly repos: {
@@ -1068,9 +1104,13 @@ export interface InMemoryRepositories extends Repositories {
     store: InMemoryStoreRepository
     accounts: InMemoryAccountRepository
     pushSubscriptions: InMemoryPushSubscriptionRepository
+    rateLimits: InMemoryRateLimitRepository
 }
 
-export const createInMemoryRepositories = (): InMemoryRepositories => {
+// rateLimits: passe a mesma tabela a dois apps para simular duas instâncias da API
+export const createInMemoryRepositories = (
+    rateLimits = new InMemoryRateLimitRepository()
+): InMemoryRepositories => {
     const store = new InMemoryStoreRepository()
     const users = new InMemoryUserRepository(store)
     const products = new InMemoryProductRepository(store)
@@ -1097,6 +1137,7 @@ export const createInMemoryRepositories = (): InMemoryRepositories => {
             pushSubscriptions,
         }),
         pushSubscriptions,
+        rateLimits,
     }
 }
 

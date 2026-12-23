@@ -14,7 +14,12 @@ import { UserController } from './controllers/UserController.js'
 import { createAuthenticate } from './middlewares/authenticate.js'
 import { createClientApp } from './middlewares/clientApp.js'
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
-import { createAuthRateLimiters, createGeoRateLimiter, createLocationRateLimiter } from './middlewares/rateLimiter.js'
+import {
+    createAuthRateLimiters,
+    createGeoRateLimiter,
+    createLocationRateLimiter,
+    createSharedRateLimitStores,
+} from './middlewares/rateLimiter.js'
 import type { Repositories } from './repositories/index.js'
 import { createAddressRouter } from './routes/address.routes.js'
 import { createAuthRouter } from './routes/auth.routes.js'
@@ -101,6 +106,8 @@ export function createApp({
         storeNotifier,
     })
     const authenticate = createAuthenticate({ tokenService, users: repositories.users })
+    // limites de requisições contados no banco: valem entre todas as instâncias da API
+    const rateLimitStores = createSharedRateLimitStores(repositories.rateLimits)
 
     const app = express()
     app.disable('x-powered-by')
@@ -136,7 +143,7 @@ export function createApp({
         createAuthRouter({
             controller: new AuthController(authService, new RefreshCookie(config.cookie)),
             authenticate,
-            limiters: createAuthRateLimiters(config.rateLimit),
+            limiters: createAuthRateLimiters(config.rateLimit, rateLimitStores),
         })
     )
     app.use('/api/users', createUserRouter({ controller: new UserController(userService), authenticate }))
@@ -165,7 +172,7 @@ export function createApp({
         createGeoRouter({
             controller: new GeoController(geoService),
             authenticate,
-            limiter: createGeoRateLimiter(config.rateLimit.geoSearchPerMinute),
+            limiter: createGeoRateLimiter(config.rateLimit.geoSearchPerMinute, rateLimitStores),
         })
     )
 
@@ -219,7 +226,7 @@ export function createApp({
         createOrderRouter({
             controller: new OrderController(orderService),
             authenticate,
-            locationLimiter: createLocationRateLimiter(config.rateLimit.locationPerMinute),
+            locationLimiter: createLocationRateLimiter(config.rateLimit.locationPerMinute, rateLimitStores),
         })
     )
 

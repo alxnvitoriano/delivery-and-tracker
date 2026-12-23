@@ -397,3 +397,14 @@ model StoreManager {
 
   @@index([storeId])
 }
+
+// Contagem dos limites de requisições (login, cadastro, recuperação de senha...).
+// Fica no banco para valer entre todas as instâncias da API: no Vercel cada uma tem
+// a sua memória. A chave é o nome do limitador + o SHA-256 do IP ou do usuário.
+model RateLimitCounter {
+  key     String   @id
+  hits    Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}

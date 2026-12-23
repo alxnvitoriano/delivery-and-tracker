@@ -84,11 +84,15 @@ de pedido. Para ligar:
 4. No Render, preencha `BREVO_API_KEY` com a chave e `MAIL_FROM_EMAIL` com o remetente
    confirmado (`MAIL_FROM_NAME` é opcional; o padrão é `MucuriFood`).
 5. Redeploy. O log de início mostra `E-mail (Brevo): ligado, enviando como ...`.
+6. No Brevo, em **Security → Authorised IPs**, desative o bloqueio de IPs desconhecidos.
+   A hospedagem muda de IP, e com o bloqueio ligado todo envio volta `401 (unauthorized)`
+   com a mensagem "unrecognised IP address" no log. Liberar um IP só não basta.
 
 O cliente recebe e-mail quando a loja recebe o pedido (o pago online, depois de pago),
 quando o pedido sai para entrega (com o código de entrega) e quando é cancelado (com o
 motivo da loja e o estorno, se houver). Pix vencido e cartão recusado não geram e-mail.
-Uma falha no envio só vai para o log: o pedido segue normalmente.
+Uma falha no envio só vai para o log, com o código e a mensagem do Brevo: o pedido segue
+normalmente.
 
 Sem domínio próprio, parte dos e-mails pode cair no spam, porque o remetente é de um
 provedor gratuito (Gmail, Hotmail...). Com um domínio, autentique-o no Brevo
@@ -216,8 +220,9 @@ Diferenças em relação ao Render, porque cada requisição roda numa função 
   só é cancelado (e o estoque devolvido) quando o pedido é aberto ou o webhook chega.
 - **E-mails:** o servidor espera o envio do aviso de pedido antes de responder (uma ação
   pode demorar um pouco mais), porque a função pode ser congelada logo depois da resposta.
-- **Limite de tentativas de login:** fica na memória de cada instância, então é menos
-  rígido quando o Vercel abre várias ao mesmo tempo.
+- **Limites de tentativas** (login, cadastro, recuperação de senha...): a contagem fica
+  no banco (tabela `RateLimitCounter`, com o IP só em hash), então vale igual entre as
+  várias instâncias que o Vercel abre.
 - **Região:** o `vercel.json` fixa as funções em São Paulo (`gru1`), perto do banco da
   Neon. Sem essa linha, o Vercel escolhe a região sozinho (nos testes, rodou nos EUA e
   cada chamada ao banco atravessava o continente). Ela vale mais que a região escolhida
