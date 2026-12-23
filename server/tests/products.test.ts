@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
+import type { StoreCategory } from '../src/enums/StoreCategory.js'
 import { UserRole } from '../src/enums/UserRole.js'
 import { ErrorCode } from '../src/errors/AppError.js'
 import { ORIGINAL_PRICE_MESSAGE } from '../src/validators/product.validator.js'
@@ -48,7 +49,6 @@ const banana = {
     description: 'Cacho com cerca de 1 kg',
     price: 6.9,
     image: 'https://cdn.exemplo.com/produtos/banana.jpg',
-    category: 'frutas-vegetais',
     unit: '1kg',
     stock: 40,
     isOrganic: true,
@@ -58,6 +58,10 @@ const createProduct = async (overrides: Record<string, unknown> = {}): Promise<P
     const res = await ctx.request('POST', '/api/products', { token: adminToken, body: { ...banana, ...overrides } })
     return expectSuccess<{ product: ProductBody }>(res, 201).product
 }
+
+// a categoria é da loja: para ter produtos de outra, é preciso outra loja
+const addStore = (name: string, category: StoreCategory): string =>
+    ctx.repos.store.add({ slug: category, name, category }).id
 
 const listProducts = async (query = '', token?: string): Promise<ProductPageBody> =>
     expectSuccess<ProductPageBody>(await ctx.request('GET', `/api/products${query}`, { token }), 200)
@@ -115,7 +119,7 @@ describe('POST /api/products', () => {
         const error = expectError(res, 400, ErrorCode.VALIDATION_ERROR)
 
         assert.equal(error.message, 'Por favor, preencha todos os campos!')
-        assert.deepEqual(Object.keys(error.details ?? {}).sort(), ['category', 'image', 'name', 'price'])
+        assert.deepEqual(Object.keys(error.details ?? {}).sort(), ['image', 'name', 'price'])
     })
 
     const invalidBodies: Array<[string, Record<string, unknown>, string]> = [
@@ -124,7 +128,7 @@ describe('POST /api/products', () => {
         ['preço como texto', { price: '10' }, 'price'],
         ['preço original igual ao de venda', { price: 10, originalPrice: 10 }, 'originalPrice'],
         ['preço original menor que o de venda', { price: 10, originalPrice: 9.99 }, 'originalPrice'],
-        ['categoria que não existe', { category: 'eletronicos' }, 'category'],
+        ['categoria no produto (ela é da loja)', { category: 'lanchonetes' }, 'category'],
         ['imagem sem http(s)', { image: 'javascript:alert(1)' }, 'image'],
         ['estoque negativo', { stock: -1 }, 'stock'],
         ['estoque fracionado', { stock: 2.5 }, 'stock'],
@@ -177,27 +181,31 @@ describe('GET /api/products', () => {
     })
 
     it('filtra por categoria, orgânico, estoque, promoção e faixa de preço', async () => {
-        await createProduct({ name: 'Banana', category: 'frutas-vegetais', price: 6.9, isOrganic: true, stock: 40 })
-        await createProduct({ name: 'Leite', category: 'laticinios-ovos', price: 5.49, isOrganic: false, stock: 0 })
+        const acaiteria = addStore('Açaí da Praia', 'acaiterias')
+        const restaurante = addStore('Cantina', 'restaurantes')
+        await createProduct({ name: 'Banana', price: 6.9, isOrganic: true, stock: 40 })
+        await createProduct({ name: 'Leite', storeId: acaiteria, price: 5.49, isOrganic: false, stock: 0 })
         await createProduct({
             name: 'Queijo',
-            category: 'laticinios-ovos',
+            storeId: acaiteria,
             price: 39.9,
             originalPrice: 49.9,
             isOrganic: false,
             stock: 5,
         })
-        await createProduct({ name: 'Suco', category: 'bebidas', price: 8.5, isOrganic: false, stock: 10 })
+        await createProduct({ name: 'Suco', storeId: restaurante, price: 8.5, isOrganic: false, stock: 10 })
 
         const cases: Array<[string, string[]]> = [
-            ['?category=laticinios-ovos', ['Leite', 'Queijo']],
+            ['?category=lanchonetes', ['Banana']],
+            ['?category=acaiterias', ['Leite', 'Queijo']],
+            ['?category=restaurantes', ['Suco']],
             ['?organic=true', ['Banana']],
             ['?inStock=false', ['Leite']],
             ['?inStock=true', ['Banana', 'Queijo', 'Suco']],
             ['?onSale=true', ['Queijo']],
             ['?minPrice=6&maxPrice=10', ['Banana', 'Suco']],
             ['?maxPrice=5.49', ['Leite']],
-            ['?category=laticinios-ovos&inStock=true', ['Queijo']],
+            ['?category=acaiterias&inStock=true', ['Queijo']],
         ]
         for (const [query, expected] of cases) {
             assert.deepEqual(sortedNames(await listProducts(query)), expected, query)
@@ -240,18 +248,21 @@ describe('GET /api/products', () => {
     })
 
     it('busca também pelo nome da categoria e acha o singular a partir do plural', async () => {
-        await createProduct({ name: 'Suco de Laranja', description: 'Garrafa de 1 litro', category: 'bebidas' })
-        await createProduct({ name: 'Leite Integral', description: '', category: 'laticinios-ovos' })
+        const acaiteria = addStore('Tigela Roxa', 'acaiterias')
+        const restaurante = addStore('Cantina', 'restaurantes')
+        await createProduct({ name: 'Suco de Laranja', description: 'Garrafa de 1 litro', storeId: restaurante })
+        await createProduct({ name: 'Barca 700 ml', description: '', storeId: acaiteria })
         await createProduct({ name: 'Banana Prata' })
 
         const cases: Array<[string, string[]]> = [
-            ['bebidas', ['Suco de Laranja']],
-            ['frutas', ['Banana Prata']],
-            ['ovos', ['Leite Integral']],
+            ['restaurante', ['Suco de Laranja']],
+            ['açaí', ['Barca 700 ml']],
+            ['lanchonetes', ['Banana Prata']],
+            ['lanche', ['Banana Prata']],
             ['bananas', ['Banana Prata']],
-            ['sucos bebidas', ['Suco de Laranja']],
+            ['sucos restaurantes', ['Suco de Laranja']],
             // a categoria vale por uma palavra; as outras continuam obrigatórias
-            ['leite frutas', []],
+            ['barca restaurantes', []],
         ]
         for (const [search, expected] of cases) {
             const page = await listProducts(`?search=${encodeURIComponent(search)}`)
@@ -273,6 +284,8 @@ describe('GET /api/products', () => {
 
     const invalidQueries: Array<[string, string]> = [
         ['?category=eletronicos', 'category'],
+        // as categorias de mercado saíram
+        ['?category=frutas-vegetais', 'category'],
         ['?minPrice=abc', 'minPrice'],
         ['?minPrice=10.999', 'minPrice'],
         ['?minPrice=10&maxPrice=5', 'minPrice'],
@@ -281,7 +294,7 @@ describe('GET /api/products', () => {
         ['?limit=101', 'limit'],
         ['?page=0', 'page'],
         ['?search=%21%21%21', 'search'],
-        ['?category=bebidas&category=lanches', 'category'],
+        ['?category=lanchonetes&category=acaiterias', 'category'],
         ['?foo=1', 'foo'],
     ]
 

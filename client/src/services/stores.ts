@@ -12,6 +12,7 @@ import { request } from './api'
 
 export interface NewStoreInput {
     name: string
+    category: string
     phone: string
     deliveryFee: number
     // null: a entrega nunca é grátis
@@ -24,6 +25,7 @@ export type StoreChange = Partial<
     Pick<
         PanelStore,
         | 'name'
+        | 'category'
         | 'description'
         | 'phone'
         | 'logo'

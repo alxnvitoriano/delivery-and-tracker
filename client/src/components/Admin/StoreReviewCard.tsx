@@ -10,6 +10,7 @@ import type { AdminStore, PanelStore } from '../../types'
 import ReasonModal from '../ReasonModal'
 import { errorMessage } from '../../services/api'
 import { changeStoreStatus } from '../../services/stores'
+import { getCategoryName } from '../../utils/categories'
 import { formatDateTime } from '../../utils/orders'
 import { formatPrice } from '../../utils/pricing'
 import { STORE_STATUS_LABELS } from '../../utils/stores'
@@ -148,6 +149,7 @@ export default function StoreReviewCard({
                     )}
                 </p>
                 <p className="text-app-text-light text-sm">
+                    {getCategoryName(store.category)} ·{' '}
                     {STORE_STATUS_LABELS[store.status]} ·{' '}
                     {store.isOpen ? 'Aberta' : 'Fechada'} · taxa{' '}
                     {formatPrice(store.deliveryFee)}

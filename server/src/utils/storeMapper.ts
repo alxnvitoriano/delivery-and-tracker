@@ -7,6 +7,7 @@ export interface PanelStore {
     id: string
     slug: string
     name: string
+    category: string
     description: string
     phone: string
     logo: string
@@ -32,6 +33,7 @@ export const toPanelStore = (store: Store): PanelStore => ({
     id: store.id,
     slug: store.slug,
     name: store.name,
+    category: store.category,
     description: store.description,
     phone: store.phone,
     logo: store.logo,

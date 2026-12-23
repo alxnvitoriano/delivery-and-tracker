@@ -1,4 +1,4 @@
-import { PRODUCT_CATEGORIES, PRODUCT_CATEGORY_NAMES, type ProductCategory } from '../enums/ProductCategory.js'
+import { STORE_CATEGORIES, STORE_CATEGORY_SEARCH, type StoreCategory } from '../enums/StoreCategory.js'
 
 // Texto comparável na busca: minúsculas, sem acentos e só letras, números e
 // espaços. "Pão de Queijo!" vira "pao de queijo", então quem digita "pao" acha.
@@ -21,10 +21,10 @@ const toSingular = (word: string): string => (word.length > 3 && word.endsWith('
 export const toSearchTerms = (query: string): string[] =>
     normalizeSearchText(query).split(' ').filter(Boolean).map(toSingular)
 
-const CATEGORY_SEARCH_NAMES = PRODUCT_CATEGORIES.map(
-    (category) => [category, normalizeSearchText(PRODUCT_CATEGORY_NAMES[category])] as const,
+const CATEGORY_SEARCH_TEXTS = STORE_CATEGORIES.map(
+    (category) => [category, normalizeSearchText(STORE_CATEGORY_SEARCH[category])] as const,
 )
 
-// Categorias cujo nome contém a palavra: "fruta" aponta para Frutas & Vegetais
-export const categoriesMatching = (term: string): ProductCategory[] =>
-    CATEGORY_SEARCH_NAMES.filter(([, name]) => name.includes(term)).map(([category]) => category)
+// Categorias de loja cujo texto contém a palavra: "acai" aponta para Açaiterias
+export const categoriesMatching = (term: string): StoreCategory[] =>
+    CATEGORY_SEARCH_TEXTS.filter(([, text]) => text.includes(term)).map(([category]) => category)

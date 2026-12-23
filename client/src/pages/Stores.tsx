@@ -28,7 +28,8 @@ const Stores = () => {
             </nav>
             <h1 className="text-app-green text-2xl font-semibold">Lojas</h1>
             <p className="text-app-text-light mt-1 mb-8 text-sm">
-                As lanchonetes que entregam pelo MucuriFood
+                Restaurantes, lanchonetes e açaiterias que entregam pelo
+                MucuriFood
             </p>
 
             {error !== undefined ? (
@@ -46,7 +47,7 @@ const Stores = () => {
                         Nenhuma loja por aqui ainda
                     </p>
                     <p className="text-app-text-light mt-1 text-sm">
-                        Tem uma lanchonete?{' '}
+                        Tem uma loja?{' '}
                         <Link
                             to="/cadastrar-loja"
                             className="text-app-orange font-semibold hover:underline"

@@ -36,6 +36,7 @@ const STORE: PanelStore = {
     id: 's2',
     slug: 'pao-cia',
     name: 'Pão & Cia',
+    category: 'lanchonetes',
     description: '',
     phone: '',
     logo: '',
@@ -121,6 +122,7 @@ describe('Minha loja', () => {
         vi.mocked(updateStore).mockResolvedValue({ ...STORE, deliveryFee: 3.5 })
         renderPage()
 
+        type('Categoria', 'restaurantes')
         type('Taxa de entrega (R$)', '3,50')
         type('Grátis acima de (R$)', '')
         type('Pedido mínimo (R$)', '1.000,00')
@@ -129,6 +131,7 @@ describe('Minha loja', () => {
         await waitFor(() => expect(storeSaved).toHaveBeenCalled())
         expect(updateStore).toHaveBeenCalledWith('s2', {
             name: 'Pão & Cia',
+            category: 'restaurantes',
             phone: '',
             description: '',
             logo: '',

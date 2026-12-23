@@ -73,7 +73,6 @@ async function setUp(): Promise<void> {
         priceCents: 690,
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/banana.jpg',
-        category: 'frutas-vegetais',
         unit: 'un',
         stock: 10,
         isOrganic: false,

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Product, ShowcaseStore } from '../types'
@@ -32,7 +32,7 @@ const STORE: ShowcaseStore = {
     },
 }
 
-const product = (id: string, name: string, category: string): Product => ({
+const product = (id: string, name: string): Product => ({
     id,
     storeId: STORE.id,
     store: { id: STORE.id, slug: STORE.slug, name: STORE.name, isOpen: true },
@@ -42,7 +42,7 @@ const product = (id: string, name: string, category: string): Product => ({
     originalPrice: null,
     discount: 0,
     image: '',
-    category,
+    category: 'lanchonetes',
     unit: 'un',
     stock: 5,
     isOrganic: false,
@@ -54,9 +54,9 @@ const product = (id: string, name: string, category: string): Product => ({
 })
 
 const MENU = [
-    product('p1', 'Pão de Queijo', 'lanches'),
-    product('p2', 'Suco de Laranja', 'bebidas'),
-    product('p3', 'Água com Gás', 'bebidas'),
+    product('p1', 'Pão de Queijo'),
+    product('p2', 'Suco de Laranja'),
+    product('p3', 'Água com Gás'),
 ]
 
 beforeEach(() => {
@@ -87,11 +87,8 @@ const renderPage = (slug = 'burguer-do-ze') =>
         </MemoryRouter>
     )
 
-const sectionTitles = () =>
-    screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-
 describe('StorePage', () => {
-    it('mostra os dados da loja e o cardápio por categoria', async () => {
+    it('mostra os dados da loja e o cardápio inteiro', async () => {
         renderPage()
         expect(
             await screen.findByRole('heading', { name: 'Burguer do Zé' })
@@ -102,9 +99,9 @@ describe('StorePage', () => {
         ).toBeTruthy()
         expect(screen.getByText('Pedido mínimo R$ 20,00')).toBeTruthy()
 
-        await screen.findByText('Suco de Laranja')
-        // a ordem das categorias é a da Home: Bebidas vem antes de Lanches
-        expect(sectionTitles()).toEqual(['Bebidas', 'Lanches'])
+        const menu = await screen.findByRole('region', { name: 'Cardápio' })
+        for (const { name } of MENU)
+            expect(within(menu).getByText(name)).toBeTruthy()
         expect(listProducts).toHaveBeenCalledWith(
             expect.objectContaining({ storeId: 's1', sort: 'name' }),
             expect.anything()

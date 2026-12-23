@@ -36,7 +36,6 @@ export interface ProductInput {
     price: number
     originalPrice: number | null
     image: string
-    category: string
     unit: string
     stock: number
     isOrganic: boolean

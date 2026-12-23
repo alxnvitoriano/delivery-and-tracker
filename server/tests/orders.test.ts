@@ -86,7 +86,6 @@ const seedProduct = (name: string, priceCents: number, stock: number, overrides:
         priceCents,
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/produto.jpg',
-        category: 'frutas-vegetais',
         unit: 'un',
         stock,
         isOrganic: false,

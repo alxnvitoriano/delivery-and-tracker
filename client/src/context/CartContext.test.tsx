@@ -30,7 +30,7 @@ const product = (id: string, store: ProductStore): Product => ({
     originalPrice: null,
     discount: 0,
     image: '',
-    category: 'lanches',
+    category: 'lanchonetes',
     unit: 'un',
     stock: 10,
     isOrganic: false,

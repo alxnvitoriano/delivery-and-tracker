@@ -175,7 +175,6 @@ describe('notificação de pedido novo', () => {
             priceCents,
             originalPriceCents: null,
             image: 'https://cdn.exemplo.com/produto.jpg',
-            category: 'lanches',
             unit: 'un',
             stock: 10,
             isOrganic: false,

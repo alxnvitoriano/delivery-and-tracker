@@ -7,6 +7,7 @@ import PhotoField from '../../components/Admin/PhotoField'
 import { Field } from '../../components/FormField'
 import LoadError from '../../components/LoadError'
 import Loading from '../../components/Loading'
+import StoreCategorySelect from '../../components/StoreCategorySelect'
 import { usePanelStore } from '../../context/usePanelStore'
 import { ApiError, errorMessage } from '../../services/api'
 import { uploadImage } from '../../services/images'
@@ -35,6 +36,7 @@ const buttonClass =
 
 const SETTINGS_FIELDS = [
     'name',
+    'category',
     'phone',
     'description',
     'logo',
@@ -51,6 +53,7 @@ const toMoneyText = (value: number) => value.toFixed(2).replace('.', ',')
 
 const toSettingsDraft = (store: PanelStore): SettingsDraft => ({
     name: store.name,
+    category: store.category,
     phone: store.phone,
     description: store.description,
     logo: store.logo,
@@ -102,6 +105,7 @@ function SettingsForm({
                 : readMoney(draft.freeDeliveryAbove)
         const found: SettingsErrors = {}
         if (draft.name.trim().length < 2) found.name = 'Informe o nome da loja.'
+        if (draft.category === '') found.category = 'Escolha a categoria.'
         if (!photo && draft.logo.trim() !== '' && !isHttpUrl(draft.logo))
             found.logo = 'Informe um link http(s) de imagem.'
         if (deliveryFee === undefined) found.deliveryFee = MONEY_MESSAGE
@@ -125,6 +129,7 @@ function SettingsForm({
             }
             const saved = await updateStore(store.id, {
                 name: draft.name.trim(),
+                category: draft.category,
                 phone: draft.phone.trim(),
                 description: draft.description.trim(),
                 logo,
@@ -190,6 +195,20 @@ function SettingsForm({
                     })}
                 </Field>
             </div>
+            <Field
+                label="Categoria"
+                error={errors.category}
+                hint="Onde os clientes encontram a loja e os produtos dela."
+            >
+                {(props) => (
+                    <StoreCategorySelect
+                        {...props}
+                        value={draft.category}
+                        error={errors.category}
+                        onChange={(value) => update('category', value)}
+                    />
+                )}
+            </Field>
             <Field
                 label="Descrição"
                 error={errors.description}

@@ -95,7 +95,7 @@ const SearchResults = () => {
                     <SearchEmptyState
                         icon={SearchIcon}
                         title="O que você está procurando?"
-                        description='Busque pelo nome do produto ou por uma categoria, como "pão", "frutas" ou "bebidas".'
+                        description='Busque pelo nome do produto ou por uma categoria, como "lanchonetes" ou "açaiterias".'
                     />
                     <HomeCategories />
                     <PopularProducts />

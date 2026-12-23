@@ -22,6 +22,7 @@ const STORE: AdminStore = {
     id: 's2',
     slug: 'pastelaria-da-rua',
     name: 'Pastelaria da Rua',
+    category: 'restaurantes',
     description: '',
     phone: '(73) 3333-4444',
     logo: '',

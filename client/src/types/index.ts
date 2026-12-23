@@ -1,3 +1,5 @@
+import type { LucideIcon } from 'lucide-react'
+
 // --- Usuário e sessão: mesmo formato que a API devolve (PublicUser do server) ---
 
 // LOJISTA: dono ou atendente de uma loja; ADMIN: a plataforma (todas as lojas)
@@ -126,6 +128,8 @@ export interface PanelStore {
     // pedaço do link da loja
     slug: string
     name: string
+    // slug de categoriesData
+    category: string
     description: string
     phone: string
     logo: string
@@ -277,10 +281,11 @@ export interface ProductStore {
     isOpen: boolean
 }
 
+// tipo de loja (restaurantes, lanchonetes, açaiterias)
 export interface Category {
     slug: string
     name: string
-    image: string
+    icon: LucideIcon
 }
 
 // Mesmo formato que a API devolve (PublicProduct do server). Preços em reais.
@@ -297,6 +302,7 @@ export interface Product {
     // desconto em %, calculado pela API a partir dos dois preços
     discount: number
     image: string
+    // a da loja
     category: string
     unit: string
     stock: number

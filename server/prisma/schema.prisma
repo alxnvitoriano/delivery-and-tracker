@@ -137,7 +137,8 @@ model Product {
   // preço "de", riscado na loja; nulo quando o produto não está em promoção
   originalPriceCents Int?
   image              String
-  category           String // slug de PRODUCT_CATEGORIES (src/enums/ProductCategory.ts)
+  // sem uso: a categoria é a da loja. A coluna sai em uma migration futura
+  category           String      @default("") @ignore
   unit               String      @default("un")
   stock              Int         @default(0)
   isOrganic          Boolean     @default(false)
@@ -333,6 +334,8 @@ model Store {
   // pedaço do link da loja: /loja/x-burguer
   slug            String      @unique
   name            String
+  // slug de STORE_CATEGORIES (src/enums/StoreCategory.ts); os produtos herdam
+  category        String      @default("lanchonetes")
   description     String      @default("")
   phone           String      @default("")
   logo            String      @default("")

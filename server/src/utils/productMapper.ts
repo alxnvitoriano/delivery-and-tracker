@@ -16,7 +16,7 @@ export const toPublicProduct = ({ product, store }: ProductWithStore): PublicPro
     originalPrice: product.originalPriceCents === null ? null : toReais(product.originalPriceCents),
     discount: discountPercent(product.priceCents, product.originalPriceCents),
     image: product.image,
-    category: product.category,
+    category: store.category,
     unit: product.unit,
     stock: product.stock,
     isOrganic: product.isOrganic,
