@@ -5,7 +5,10 @@ import type { Product, ProductStore } from '../types'
 import { CartContext, type CartContextType } from '../context/useCart'
 import ProductCard from './ProductCard'
 
-const product = (store: ProductStore): Product => ({
+const product = (
+    store: ProductStore,
+    changes: Partial<Product> = {}
+): Product => ({
     id: 'p1',
     storeId: store.id,
     store,
@@ -24,15 +27,16 @@ const product = (store: ProductStore): Product => ({
     reviewCount: 0,
     createdAt: '',
     updatedAt: '',
+    ...changes,
 })
 
-const renderCard = (store: ProductStore) => {
+const renderCard = (store: ProductStore, changes?: Partial<Product>) => {
     const addToCart = vi.fn()
     const cart = { addToCart } as unknown as CartContextType
     render(
         <MemoryRouter>
             <CartContext.Provider value={cart}>
-                <ProductCard product={product(store)} />
+                <ProductCard product={product(store, changes)} />
             </CartContext.Provider>
         </MemoryRouter>
     )
@@ -46,6 +50,20 @@ describe('ProductCard', () => {
         renderCard({ ...STORE, isOpen: true })
         const link = screen.getByRole('link', { name: 'Burguer do Zé' })
         expect(link.getAttribute('href')).toBe('/lojas/burguer-do-ze')
+    })
+
+    it('em promoção: mostra o preço antigo riscado, o atual e a unidade', () => {
+        renderCard({ ...STORE, isOpen: true }, { originalPrice: 30.5 })
+        expect(screen.getByText('R$ 30,50').className).toContain('line-through')
+        expect(screen.getByText('R$ 22,00').className).not.toContain(
+            'line-through'
+        )
+        expect(screen.getByText('/un')).toBeTruthy()
+    })
+
+    it('sem promoção: só o preço atual', () => {
+        renderCard({ ...STORE, isOpen: true })
+        expect(screen.getAllByText(/R\$/)).toHaveLength(1)
     })
 
     it('loja aberta: o botão põe no carrinho', () => {

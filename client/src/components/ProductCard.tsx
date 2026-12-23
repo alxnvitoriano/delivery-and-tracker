@@ -17,7 +17,7 @@ const ProductCard = ({ product }: Props) => {
 
     return (
         <div
-            className="group animate-fade-in cursor-pointer overflow-hidden rounded-2xl bg-white shadow transition-all duration-300 hover:shadow-md"
+            className="group animate-fade-in flex cursor-pointer flex-col overflow-hidden rounded-2xl bg-white shadow transition-all duration-300 hover:shadow-md"
             onClick={() => navigate(`/products/${product.id}`)}
         >
             {/* IMG */}
@@ -38,7 +38,7 @@ const ProductCard = ({ product }: Props) => {
                 </div>
             </div>
             {/* INFO */}
-            <div className="p-3.5 text-zinc-700">
+            <div className="flex flex-1 flex-col p-3.5 text-zinc-700">
                 <h3 className="line-clamp-2 text-sm leading-snug">
                     {product.name}
                 </h3>
@@ -63,20 +63,23 @@ const ProductCard = ({ product }: Props) => {
                     </div>
                 )}
 
-                {/* PRICE & ADD */}
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1 truncate">
-                        <span className="text-base font-medium">
-                            {formatPrice(product.price)}
-                        </span>
-                        <span className="text-app-text-light block text-xs">
-                            /{product.unit}
-                        </span>
+                {/* PRICE & ADD: no rodapé, alinhado entre os cartões da mesma linha */}
+                <div className="mt-auto flex items-end justify-between gap-1">
+                    <div className="min-w-0">
+                        {/* em linha própria: ao lado do preço não cabe em cartão estreito */}
                         {product.originalPrice !== null && (
-                            <span className="text-app-text-light ml-1.5 text-xs line-through">
+                            <span className="text-app-text-light block text-xs line-through">
                                 {formatPrice(product.originalPrice)}
                             </span>
                         )}
+                        <div className="flex flex-wrap items-center gap-x-1">
+                            <span className="text-base font-medium whitespace-nowrap">
+                                {formatPrice(product.price)}
+                            </span>
+                            <span className="text-app-text-light text-xs">
+                                /{product.unit}
+                            </span>
+                        </div>
                     </div>
                     <button
                         type="button"
