@@ -44,6 +44,7 @@ import type {
     PartnerLocation,
     PaymentCheckFilter,
     PaymentUpdate,
+    RevenueFilter,
     StatusChange,
 } from '../../src/repositories/OrderRepository.js'
 import type {
@@ -78,6 +79,7 @@ import type {
     UserRepository,
 } from '../../src/repositories/UserRepository.js'
 import type { UserWithProfile } from '../../src/types/auth.js'
+import { businessDay, type DailyRevenue } from '../../src/utils/revenuePeriods.js'
 
 // Implementações em memória das mesmas interfaces usadas com o Prisma.
 // Seguem a semântica do banco (e-mail único, updates condicionais) para que
@@ -742,6 +744,27 @@ export class InMemoryOrderRepository implements OrderRepository {
         const payment: Payment = { ...current, ...definedOnly(update), updatedAt: new Date() }
         assertPaymentChecks(payment)
         this.payments.set(orderId, payment)
+    }
+
+    // Para testes: muda a hora em que o pedido foi entregue
+    setDeliveredAt(orderId: string, at: Date): void {
+        const event = this.events.find((item) => item.orderId === orderId && item.status === OrderStatus.DELIVERED)
+        if (!event) throw new Error(`Pedido ${orderId} não foi entregue`)
+        event.createdAt = at
+    }
+
+    async dailyRevenue({ storeId, fromDay }: RevenueFilter) {
+        const days = new Map<string, DailyRevenue>()
+        for (const event of this.events) {
+            const order = this.orders.get(event.orderId)
+            if (event.status !== OrderStatus.DELIVERED || order?.status !== OrderStatus.DELIVERED) continue
+            if (storeId !== undefined && order.storeId !== storeId) continue
+            const day = businessDay(event.createdAt)
+            if (day < fromDay) continue
+            const sum = days.get(day) ?? { day, totalCents: 0, orders: 0 }
+            days.set(day, { day, totalCents: sum.totalCents + order.totalCents, orders: sum.orders + 1 })
+        }
+        return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1))
     }
 
     private addEvent(orderId: string, status: OrderStatus, actorRole: UserRole | null, note: string): void {

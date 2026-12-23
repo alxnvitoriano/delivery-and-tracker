@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import LoadError from '../../components/LoadError'
 import Loading from '../../components/Loading'
+import RevenueCard from '../../components/Admin/RevenueCard'
 import { OrderCustomer, OrderTotal } from '../../components/Admin/OrderParts'
 import OrderStatusBadge from '../../components/OrderStatusBadge'
 import { usePanelStore } from '../../context/usePanelStore'
@@ -145,6 +146,8 @@ export default function AdminDashboard() {
                     )
                 })}
             </div>
+
+            <RevenueCard storeId={storeId} />
 
             {/* PEDIDOS RECENTES */}
             <div className="border-app-border overflow-hidden rounded-2xl border bg-white">

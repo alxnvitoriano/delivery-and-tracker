@@ -2,9 +2,10 @@ import { FINAL_STATUSES, OrderStatus, PaymentStatus } from '../enums/OrderStatus
 import { UserRole } from '../enums/UserRole.js'
 import type { OrderDetails } from '../repositories/OrderRepository.js'
 import type { AuthUser } from '../types/auth.js'
-import type { PricedCart, PublicOrder, PublicPayment, PublicQuote } from '../types/order.js'
+import type { PricedCart, PublicOrder, PublicPayment, PublicQuote, PublicRevenue } from '../types/order.js'
 import { rejectionMessage } from './paymentMessages.js'
 import { toReais } from './pricing.js'
+import type { RevenueGrouping, RevenuePeriod } from './revenuePeriods.js'
 
 // O banco guarda centavos; as respostas usam reais. O que aparece depende de
 // quem pede: o código de entrega é só do dono, o e-mail do cliente não vai
@@ -117,4 +118,11 @@ export const toPublicQuote = (cart: PricedCart): PublicQuote => ({
     total: toReais(cart.totalCents),
     freeDeliveryAbove: cart.freeDeliveryAboveCents === null ? null : toReais(cart.freeDeliveryAboveCents),
     store: { id: cart.store.id, slug: cart.store.slug, name: cart.store.name },
+})
+
+export const toPublicRevenue = (groupBy: RevenueGrouping, periods: RevenuePeriod[]): PublicRevenue => ({
+    groupBy,
+    total: toReais(periods.reduce((sum, period) => sum + period.totalCents, 0)),
+    orders: periods.reduce((sum, period) => sum + period.orders, 0),
+    periods: periods.map(({ start, end, totalCents, orders }) => ({ start, end, total: toReais(totalCents), orders })),
 })

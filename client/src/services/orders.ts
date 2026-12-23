@@ -5,6 +5,8 @@ import type {
     Paginated,
     PaymentMethod,
     Quote,
+    Revenue,
+    RevenueGrouping,
 } from '../types'
 import { request } from './api'
 
@@ -99,6 +101,12 @@ export const getOrder = (id: string, signal?: AbortSignal) =>
 
 export const listOrders = (query: OrderListQuery, signal?: AbortSignal) =>
     request<Paginated<Order>>('/orders', { query: { ...query }, signal })
+
+// faturamento de uma loja por dia, semana ou mês
+export const getRevenue = (
+    query: { storeId: string; groupBy: RevenueGrouping },
+    signal?: AbortSignal
+) => request<Revenue>('/orders/revenue', { query, signal })
 
 export const confirmOrder = (id: string) =>
     unwrap(request(orderPath(id, 'confirm'), { method: 'POST' }))

@@ -2,6 +2,7 @@ import type { OrderStatus, PaymentMethod, PaymentStatus } from '../enums/OrderSt
 import type { UserRole } from '../enums/UserRole.js'
 import type { Product, Store } from '../generated/prisma/client.js'
 import type { OrderDetails } from '../repositories/OrderRepository.js'
+import type { RevenueGrouping } from '../utils/revenuePeriods.js'
 
 // Carrinho com os preços atuais do catálogo (centavos), antes de virar pedido
 export interface PricedLine {
@@ -136,4 +137,14 @@ export interface PublicOrder {
     statusHistory: PublicOrderEvent[]
     createdAt: Date
     updatedAt: Date
+}
+
+// Faturamento no painel: pedidos entregues, do período mais antigo ao atual
+export interface PublicRevenue {
+    groupBy: RevenueGrouping
+    // soma de todos os períodos, em reais
+    total: number
+    orders: number
+    // start e end: AAAA-MM-DD, os dois inclusive
+    periods: { start: string; end: string; total: number; orders: number }[]
 }

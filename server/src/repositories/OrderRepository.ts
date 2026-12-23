@@ -1,7 +1,8 @@
 import { OFFLINE_PAYMENT_METHODS, OrderStatus, PaymentStatus, type PaymentMethod } from '../enums/OrderStatus.js'
 import { UserRole } from '../enums/UserRole.js'
 import { OrderItemChangedError } from '../errors/AppError.js'
-import type { Prisma, PrismaClient } from '../generated/prisma/client.js'
+import { Prisma, type PrismaClient } from '../generated/prisma/client.js'
+import { BUSINESS_TIME_ZONE, type DailyRevenue } from '../utils/revenuePeriods.js'
 
 // O pedido com tudo que as respostas mostram: itens na ordem do carrinho,
 // linha do tempo, loja, cliente e entregador
@@ -102,6 +103,11 @@ export interface OrderListFilter {
     take: number
 }
 
+export interface RevenueFilter {
+    storeId?: string
+    fromDay: string
+}
+
 export interface PaymentCheckFilter {
     now: Date
     // consulta de novo os pagamentos vistos antes disso
@@ -143,6 +149,10 @@ export interface OrderRepository {
     findById(id: string): Promise<OrderDetails | null>
     // mais recentes primeiro
     list(filter: OrderListFilter): Promise<{ items: OrderDetails[]; total: number }>
+    // Pedidos entregues a partir de um dia (AAAA-MM-DD, horário de Brasília),
+    // somados por dia da entrega; dia sem entrega não vem. Sem storeId, todas
+    // as lojas.
+    dailyRevenue(filter: RevenueFilter): Promise<DailyRevenue[]>
     // o cliente já recebeu este produto em algum pedido
     hasReceived(userId: string, productId: string): Promise<boolean>
     // Muda a etapa e registra na linha do tempo. Devolve null, sem mudar nada,
@@ -263,6 +273,23 @@ export class PrismaOrderRepository implements OrderRepository {
             await tx.orderStatusEvent.create({ data: { orderId, status: to, actorRole, note } })
             return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: ORDER_DETAILS })
         }, TRANSACTION_OPTIONS)
+    }
+
+    async dailyRevenue({ storeId, fromDay }: RevenueFilter) {
+        // o banco guarda as horas em UTC, sem fuso: a primeira conversão diz isso, a
+        // segunda leva para Brasília
+        const rows = await this.prisma.$queryRaw<{ day: string; totalCents: bigint; orders: bigint }[]>`
+            SELECT to_char(e."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${BUSINESS_TIME_ZONE}::text, 'YYYY-MM-DD') AS "day",
+                   SUM(o."totalCents")::bigint AS "totalCents",
+                   COUNT(*)::bigint AS "orders"
+            FROM "Order" o
+            JOIN "OrderStatusEvent" e ON e."orderId" = o."id" AND e."status" = 'DELIVERED'
+            WHERE o."status" = 'DELIVERED'
+              ${storeId === undefined ? Prisma.empty : Prisma.sql`AND o."storeId" = ${storeId}`}
+              AND e."createdAt" >= ${fromDay}::timestamp AT TIME ZONE ${BUSINESS_TIME_ZONE}::text AT TIME ZONE 'UTC'
+            GROUP BY 1
+            ORDER BY 1`
+        return rows.map(({ day, totalCents, orders }) => ({ day, totalCents: Number(totalCents), orders: Number(orders) }))
     }
 
     async updatePartnerLocation(partnerUserId: string, { lat, lng, at }: PartnerLocation) {
