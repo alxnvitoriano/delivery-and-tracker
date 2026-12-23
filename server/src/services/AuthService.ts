@@ -8,12 +8,14 @@ import type { AddressRepository } from '../repositories/AddressRepository.js'
 import type { OrderDetails, OrderRepository } from '../repositories/OrderRepository.js'
 import type { PasswordResetTokenRepository } from '../repositories/PasswordResetTokenRepository.js'
 import type { RefreshTokenRepository } from '../repositories/RefreshTokenRepository.js'
+import type { ReviewRepository } from '../repositories/ReviewRepository.js'
 import type { UserRepository } from '../repositories/UserRepository.js'
 import type { AuthUser, PublicUser, UserWithProfile } from '../types/auth.js'
 import type { PublicAddress } from '../types/address.js'
 import type { PublicOrder } from '../types/order.js'
 import { toPublicAddress } from '../utils/addressMapper.js'
 import { toPublicOrder } from '../utils/orderMapper.js'
+import { toOwnReview, type OwnReview } from '../utils/reviewMapper.js'
 import { toPublicUser } from '../utils/userMapper.js'
 import type { Clock } from '../utils/clock.js'
 import { hashPassword, verifyPassword } from '../utils/password.js'
@@ -48,6 +50,7 @@ export interface AuthServiceDeps {
     accounts: AccountRepository
     addresses: AddressRepository
     orders: OrderRepository
+    reviews: ReviewRepository
 }
 
 // a cópia dos dados pessoais que o titular baixa em "Minha conta"
@@ -56,6 +59,7 @@ export interface AccountDataExport {
     account: PublicUser & { termsAcceptedAt: Date | null; termsVersion: string | null }
     addresses: PublicAddress[]
     orders: PublicOrder[]
+    reviews: OwnReview[]
 }
 
 // pedidos lidos por vez na cópia dos dados
@@ -159,7 +163,7 @@ export class AuthService {
 
     // LGPD (art. 18, II e V): a conta, os endereços e todos os pedidos, como a API os mostra
     async exportData(viewer: AuthUser): Promise<AccountDataExport> {
-        const { users, addresses, orders } = this.deps
+        const { users, addresses, orders, reviews } = this.deps
         const user = await users.findById(viewer.id)
         if (!user) throw Errors.unauthenticated()
 
@@ -174,6 +178,7 @@ export class AuthService {
             account: { ...toPublicUser(user), termsAcceptedAt: user.termsAcceptedAt, termsVersion: user.termsVersion },
             addresses: (await addresses.listByUser(user.id)).map(toPublicAddress),
             orders: placed.map((order) => toPublicOrder(order, viewer)),
+            reviews: (await reviews.listByUser(user.id)).map(toOwnReview),
         }
     }
 

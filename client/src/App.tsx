@@ -41,6 +41,7 @@ const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminProducts = lazy(() => import("./pages/admin/AdminProducts"));
 const AdminProductForm = lazy(() => import("./pages/admin/AdminProductForm"));
 const AdminOrders = lazy(() => import("./pages/admin/AdminOrders"));
+const AdminReviews = lazy(() => import("./pages/admin/AdminReviews"));
 const AdminStore = lazy(() => import("./pages/admin/AdminStore"));
 const AdminStores = lazy(() => import("./pages/admin/AdminStores"));
 const AdminDeliveryPartners = lazy(
@@ -55,6 +56,7 @@ const storePanelRoutes = (
     <Route path="products/new" element={<AdminProductForm />} />
     <Route path="products/:id/edit" element={<AdminProductForm />} />
     <Route path="orders" element={<AdminOrders />} />
+    <Route path="reviews" element={<AdminReviews />} />
     <Route path="delivery-partners" element={<AdminDeliveryPartners />} />
     <Route path="store" element={<AdminStore />} />
   </>

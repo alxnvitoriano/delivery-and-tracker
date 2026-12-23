@@ -8,6 +8,7 @@ import {
     PlusIcon,
     ShieldIcon,
     ShoppingBagIcon,
+    StarIcon,
     StoreIcon,
     TruckIcon,
     Volume2Icon,
@@ -29,6 +30,7 @@ const PANEL_LINKS = [
     { to: '/products/new', label: 'Novo produto', icon: PlusIcon },
     { to: '/products', label: 'Produtos', icon: PackageSearchIcon },
     { to: '/orders', label: 'Pedidos', icon: ShoppingBagIcon },
+    { to: '/reviews', label: 'Avaliações', icon: StarIcon },
     { to: '/delivery-partners', label: 'Entregadores', icon: TruckIcon },
     { to: '/store', label: 'Minha loja', icon: StoreIcon },
 ]

@@ -10,6 +10,7 @@ import { OrderController } from './controllers/OrderController.js'
 import { PaymentController } from './controllers/PaymentController.js'
 import { ProductController } from './controllers/ProductController.js'
 import { PushController } from './controllers/PushController.js'
+import { ReviewController } from './controllers/ReviewController.js'
 import { StoreController } from './controllers/StoreController.js'
 import { UserController } from './controllers/UserController.js'
 import { createAuthenticate } from './middlewares/authenticate.js'
@@ -31,6 +32,7 @@ import { createOrderRouter } from './routes/order.routes.js'
 import { createPaymentRouter } from './routes/payment.routes.js'
 import { createProductRouter } from './routes/product.routes.js'
 import { createPushRouter } from './routes/push.routes.js'
+import { createReviewRouter } from './routes/review.routes.js'
 import { createShowcaseRouter, createStoreRouter, createStoresRouter } from './routes/store.routes.js'
 import { createUserRouter } from './routes/user.routes.js'
 import { AddressService } from './services/AddressService.js'
@@ -46,6 +48,7 @@ import { PaymentService } from './services/PaymentService.js'
 import { ProductService } from './services/ProductService.js'
 import { WebPushSender, type PushSender } from './services/PushSender.js'
 import { PushService } from './services/PushService.js'
+import { ReviewService } from './services/ReviewService.js'
 import { StoreService } from './services/StoreService.js'
 import { TokenService } from './services/TokenService.js'
 import { OrderNotifier } from './services/OrderNotifier.js'
@@ -155,10 +158,15 @@ export function createApp({
         })
     )
     app.use('/api/users', createUserRouter({ controller: new UserController(userService), authenticate }))
+    const productService = new ProductService(repositories.products, repositories.store)
+    const reviewController = new ReviewController(
+        new ReviewService({ reviews: repositories.reviews, orders: repositories.orders, products: productService, clock })
+    )
     app.use(
         '/api/products',
-        createProductRouter({ controller: new ProductController(new ProductService(repositories.products, repositories.store)), authenticate })
+        createProductRouter({ controller: new ProductController(productService), reviews: reviewController, authenticate })
     )
+    app.use('/api/reviews', createReviewRouter({ controller: reviewController, authenticate }))
     app.use(
         '/api/addresses',
         createAddressRouter({ controller: new AddressController(new AddressService(repositories.addresses)), authenticate })

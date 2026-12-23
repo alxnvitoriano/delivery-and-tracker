@@ -28,7 +28,7 @@ const SIGNUP_DELIVERY_FEE_CENTS = 499
 // a data da versão em vigor dos Termos de Uso e da Política de Privacidade (a
 // mesma "Última atualização" das páginas /termos e /privacidade do front).
 // Mudou o texto: mude aqui também.
-export const TERMS_VERSION = '2026-12-19'
+export const TERMS_VERSION = '2026-12-23'
 
 export interface UserServiceDeps {
     users: UserRepository

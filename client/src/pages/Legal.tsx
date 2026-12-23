@@ -17,7 +17,7 @@ const LEGAL = {
     address: 'Rua Santa Catarina, Mucuri/BA',
     // canal para pedidos sobre dados pessoais (encarregado, na LGPD)
     email: 'alxnvtn@gmail.com',
-    updatedAt: '19 de dezembro de 2026',
+    updatedAt: '23 de dezembro de 2026',
 }
 
 // trecho a preencher: destacado até alguém trocar o texto
@@ -118,6 +118,12 @@ export function PrivacyPage() {
                         entrega.
                     </li>
                     <li>
+                        <strong>Avaliações:</strong> a nota e o comentário que
+                        você escolhe dar aos produtos que recebeu. Eles aparecem
+                        para todos na página do produto, com o seu primeiro nome
+                        e a inicial do sobrenome.
+                    </li>
+                    <li>
                         <strong>Pagamento online (Pix ou cartão):</strong> feito
                         no Mercado Pago. Não recebemos nem guardamos o número do
                         cartão; guardamos só a identificação e a situação do
@@ -157,6 +163,10 @@ export function PrivacyPage() {
                     <li>
                         Processar pagamentos online e estornos (execução do
                         contrato).
+                    </li>
+                    <li>
+                        Mostrar as avaliações dos produtos, para ajudar outros
+                        clientes a escolher (legítimo interesse, art. 7º, IX).
                     </li>
                     <li>
                         Proteger as contas e evitar fraudes (legítimo interesse,
@@ -224,8 +234,10 @@ export function PrivacyPage() {
                     <li>Os dados da conta, enquanto ela existir.</li>
                     <li>
                         Ao excluir a conta, apagamos na hora o nome, o e-mail, o
-                        telefone, os endereços e as sessões. Os pedidos ficam,
-                        sem esses dados, como registro de venda da loja.
+                        telefone, os endereços, os comentários das avaliações e
+                        as sessões. Os pedidos ficam, sem esses dados, como
+                        registro de venda da loja, e as notas continuam na média
+                        dos produtos, sem o seu nome.
                     </li>
                     <li>
                         Links de nova senha valem por 30 minutos e uma única
@@ -388,7 +400,7 @@ export function TermsPage() {
                 </List>
             </Section>
 
-            <Section title="5. Cancelamento e estorno">
+            <Section title="5. Cancelamento, estorno e avaliações">
                 <List>
                     <li>
                         Você pode cancelar o pedido no app até a loja passar o
@@ -402,6 +414,12 @@ export function TermsPage() {
                         Problema com o pedido entregue? Fale primeiro com a loja
                         (o telefone está na página do pedido). Os seus direitos
                         do Código de Defesa do Consumidor continuam valendo.
+                    </li>
+                    <li>
+                        Só quem recebeu o produto pode avaliá-lo. A loja pode
+                        responder, mas não apagar a avaliação. A plataforma pode
+                        ocultar avaliações com ofensas, dados pessoais ou
+                        conteúdo ilegal.
                     </li>
                 </List>
             </Section>

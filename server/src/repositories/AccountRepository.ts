@@ -15,7 +15,8 @@ export interface AccountErasure {
 
 // Exclusão da conta a pedido do titular (LGPD, art. 18). Os pedidos ficam,
 // porque são o registro de venda das lojas, mas sem o endereço de entrega; o
-// cliente deles passa a ser "Conta excluída".
+// cliente deles passa a ser "Conta excluída". As notas também ficam, sem o
+// comentário: elas fazem a média dos produtos.
 export interface AccountRepository {
     // tudo numa transação: ou a conta inteira é apagada, ou nada muda
     erase(erasure: AccountErasure): Promise<void>
@@ -47,6 +48,7 @@ export class PrismaAccountRepository implements AccountRepository {
             this.prisma.refreshToken.deleteMany({ where: { userId } }),
             this.prisma.passwordResetToken.deleteMany({ where: { userId } }),
             this.prisma.pushSubscription.deleteMany({ where: { userId } }),
+            this.prisma.review.updateMany({ where: { userId }, data: { comment: '' } }),
             this.prisma.order.updateMany({
                 where: { userId },
                 data: {
