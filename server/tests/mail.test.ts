@@ -98,13 +98,65 @@ describe('BrevoMailService', () => {
         assert.deepEqual(body.tags, ['senha'])
     })
 
-    it('resposta de erro vira MailDeliveryError com o código do Brevo', async () => {
+    it('resposta de erro vira MailDeliveryError com o código e a mensagem do Brevo', async () => {
         reply = { status: 400, body: { code: 'invalid_parameter', message: 'sender is not valid' } }
         await assert.rejects(service().sendOrderUpdate(orderMail('received')), (error: unknown) => {
             assert.ok(error instanceof MailDeliveryError)
             assert.equal(error.status, 400)
             assert.equal(error.code, 'invalid_parameter')
+            assert.equal(error.detail, 'sender is not valid')
+            assert.equal(error.message, 'Brevo respondeu 400 (invalid_parameter): sender is not valid')
             return true
+        })
+    })
+
+    it('o 401 de IP bloqueado se diferencia do de chave errada pela mensagem', async () => {
+        const ipMessage =
+            'We have detected you are using an unrecognised IP address 203.0.113.7. If you performed this action make sure to add the new IP address in this link: https://app.brevo.com/security/authorised_ips'
+        reply = { status: 401, body: { code: 'unauthorized', message: ipMessage } }
+        await assert.rejects(service().sendPasswordReset({ to: TO, resetUrl: 'http://x/r', expiresInMinutes: 30 }), (error: unknown) => {
+            assert.ok(error instanceof MailDeliveryError)
+            assert.equal(error.code, 'unauthorized')
+            assert.match(error.message, /^Brevo respondeu 401 \(unauthorized\): We have detected you are using an unrecognised IP address/)
+            return true
+        })
+
+        reply = { status: 401, body: { code: 'unauthorized', message: 'Key not found' } }
+        await assert.rejects(service().sendOrderUpdate(orderMail('received')), {
+            message: 'Brevo respondeu 401 (unauthorized): Key not found',
+        })
+    })
+
+    it('a mensagem vai para o log em uma linha, sem e-mails e com tamanho limitado', async () => {
+        reply = { status: 400, body: { code: 'invalid_parameter', message: 'email ana@teste.com\nis not valid\r\n  for <loja@teste.com>' } }
+        await assert.rejects(service().sendOrderUpdate(orderMail('received')), (error: unknown) => {
+            assert.ok(error instanceof MailDeliveryError)
+            assert.equal(error.detail, 'email [e-mail] is not valid for <[e-mail]>')
+            assert.ok(!error.message.includes('ana@teste.com'))
+            return true
+        })
+
+        reply = { status: 400, body: { code: 'invalid_parameter', message: 'x'.repeat(1000) } }
+        await assert.rejects(service().sendOrderUpdate(orderMail('received')), (error: unknown) => {
+            assert.ok(error instanceof MailDeliveryError)
+            assert.equal(error.detail?.length, 300)
+            assert.ok(error.detail?.endsWith('…'))
+            return true
+        })
+    })
+
+    it('sem mensagem, ou com um corpo inesperado, fica só o código', async () => {
+        reply = { status: 402, body: { code: 'not_enough_credits' } }
+        await assert.rejects(service().sendOrderUpdate(orderMail('received')), (error: unknown) => {
+            assert.ok(error instanceof MailDeliveryError)
+            assert.equal(error.detail, null)
+            assert.equal(error.message, 'Brevo respondeu 402 (not_enough_credits)')
+            return true
+        })
+
+        reply = { status: 502, body: '<html>Bad Gateway</html>' }
+        await assert.rejects(service().sendOrderUpdate(orderMail('received')), {
+            message: 'Brevo respondeu 502 (unknown)',
         })
     })
 })
