@@ -7,6 +7,10 @@ export const inputClass = (error?: string) =>
         error ? 'border-app-error' : 'border-app-border focus:border-app-green'
     }`
 
+// link de imagem, como a API aceita
+export const isHttpUrl = (value: string) =>
+    /^https?:\/\/\S+$/i.test(value.trim())
+
 // erros de validação da API que pertencem aos campos do formulário
 export const fieldErrorsFrom = <K extends string>(
     error: unknown,

@@ -6,12 +6,25 @@ import {
     type PanelStoreContextType,
 } from '../../context/usePanelStore'
 import { ApiError } from '../../services/api'
+import { getImageStatus, uploadImage } from '../../services/images'
 import { updateStore } from '../../services/stores'
+import { preparePhoto } from '../../utils/photo'
 import AdminStore from './AdminStore'
 
 vi.mock('../../services/stores', () => ({
     updateStore: vi.fn(),
     saveStoreLocation: vi.fn(),
+}))
+
+vi.mock('../../services/images', () => ({
+    getImageStatus: vi.fn(),
+    uploadImage: vi.fn(),
+}))
+
+// o jsdom não desenha imagens: a redução da foto é conferida no navegador
+vi.mock('../../utils/photo', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../utils/photo')>()),
+    preparePhoto: vi.fn(),
 }))
 
 // o formulário de endereço tem testes próprios; aqui só ocupa o lugar
@@ -67,6 +80,9 @@ const type = (label: string, value: string) =>
 describe('Minha loja', () => {
     beforeEach(() => {
         vi.mocked(updateStore).mockReset()
+        vi.mocked(getImageStatus).mockResolvedValue({ enabled: true })
+        URL.createObjectURL = vi.fn(() => 'blob:previa')
+        URL.revokeObjectURL = vi.fn()
     })
 
     it('avisa que a loja espera aprovação e mostra os valores atuais em reais', () => {
@@ -126,6 +142,7 @@ describe('Minha loja', () => {
         vi.mocked(updateStore).mockResolvedValue(STORE)
         renderPage()
 
+        fireEvent.click(screen.getByRole('button', { name: 'Usar um link' }))
         type('Logo (link da imagem)', 'javascript:alert(1)')
         fireEvent.click(screen.getByText('Salvar dados da loja'))
         expect(
@@ -134,7 +151,7 @@ describe('Minha loja', () => {
         expect(updateStore).not.toHaveBeenCalled()
 
         type('Logo (link da imagem)', ' https://cdn.exemplo.com/logo.png ')
-        expect(screen.getByAltText('Prévia do logo').getAttribute('src')).toBe(
+        expect(screen.getByAltText('Prévia: logo').getAttribute('src')).toBe(
             'https://cdn.exemplo.com/logo.png'
         )
         fireEvent.click(screen.getByText('Salvar dados da loja'))
@@ -144,6 +161,65 @@ describe('Minha loja', () => {
             expect.objectContaining({
                 logo: 'https://cdn.exemplo.com/logo.png',
             })
+        )
+    })
+
+    it('logo escolhida no aparelho: envia a foto e salva o endereço dela', async () => {
+        const photo = new Blob(['menor'], { type: 'image/jpeg' })
+        const uploaded = 'https://fotos.teste/stores/s2/logo.jpg'
+        vi.mocked(preparePhoto).mockResolvedValue(photo)
+        vi.mocked(uploadImage).mockResolvedValue(uploaded)
+        vi.mocked(updateStore).mockResolvedValue({ ...STORE, logo: uploaded })
+        renderPage()
+
+        fireEvent.change(screen.getByLabelText('Arquivo da foto'), {
+            target: { files: [new File(['x'], 'logo.png')] },
+        })
+        await screen.findByText(/será enviada quando você salvar/)
+        expect(uploadImage).not.toHaveBeenCalled()
+        fireEvent.click(screen.getByText('Salvar dados da loja'))
+
+        await waitFor(() => expect(storeSaved).toHaveBeenCalled())
+        expect(uploadImage).toHaveBeenCalledWith(photo, 's2')
+        expect(updateStore).toHaveBeenCalledWith(
+            's2',
+            expect.objectContaining({ logo: uploaded })
+        )
+    })
+
+    it('mostra no campo a recusa da foto, sem salvar a loja', async () => {
+        vi.mocked(preparePhoto).mockResolvedValue(new Blob(['menor']))
+        vi.mocked(uploadImage).mockRejectedValue(
+            new ApiError(400, 'VALIDATION_ERROR', 'Dados inválidos.', {
+                image: 'Envie uma foto em JPG, PNG ou WebP.',
+            })
+        )
+        renderPage()
+
+        fireEvent.change(screen.getByLabelText('Arquivo da foto'), {
+            target: { files: [new File(['x'], 'logo.png')] },
+        })
+        await screen.findByText(/será enviada quando você salvar/)
+        fireEvent.click(screen.getByText('Salvar dados da loja'))
+
+        expect(
+            await screen.findByText('Envie uma foto em JPG, PNG ou WebP.')
+        ).toBeTruthy()
+        expect(updateStore).not.toHaveBeenCalled()
+    })
+
+    it('tira a logo da loja', async () => {
+        vi.mocked(updateStore).mockResolvedValue(STORE)
+        renderPage({ ...STORE, logo: 'https://cdn.exemplo.com/logo.png' })
+
+        fireEvent.click(screen.getByRole('button', { name: 'Tirar a imagem' }))
+        expect(screen.queryByAltText('Prévia: logo')).toBeNull()
+        fireEvent.click(screen.getByText('Salvar dados da loja'))
+
+        await waitFor(() => expect(storeSaved).toHaveBeenCalled())
+        expect(updateStore).toHaveBeenCalledWith(
+            's2',
+            expect.objectContaining({ logo: '' })
         )
     })
 

@@ -5,16 +5,19 @@ import { ArrowLeftIcon } from 'lucide-react'
 import type { Product } from '../../types'
 import Loading from '../../components/Loading'
 import LoadError from '../../components/LoadError'
+import PhotoField from '../../components/Admin/PhotoField'
 import { categoriesData } from '../../assets/assets'
 import { usePanelStore } from '../../context/usePanelStore'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { ApiError, errorMessage } from '../../services/api'
+import { uploadImage } from '../../services/images'
 import {
     createProduct,
     getProduct,
     updateProduct,
     type ProductInput,
 } from '../../services/products'
+import type { PickedPhoto } from '../../utils/photo'
 
 // campos numéricos ficam como texto enquanto o usuário digita
 interface ProductFormData {
@@ -48,6 +51,7 @@ const EMPTY_FORM: ProductFormData = {
 
 const ORIGINAL_PRICE_MESSAGE =
     'O preço original deve ser maior que o preço de venda.'
+const MISSING_IMAGE_MESSAGE = 'Escolha a foto do produto.'
 
 const toFormData = (product: Product): ProductFormData => ({
     name: product.name,
@@ -79,8 +83,6 @@ const toInput = (form: ProductFormData): ProductInput => ({
     isOrganic: form.isOrganic,
     isActive: form.isActive,
 })
-
-const isHttpUrl = (value: string) => /^https?:\/\/\S+$/i.test(value.trim())
 
 const inputClass =
     'w-full rounded-lg border border-zinc-200 px-4 py-2.5 outline-none transition-all focus:border-app-green focus:ring-1 focus:ring-app-green aria-invalid:border-red-400'
@@ -175,11 +177,9 @@ function ProductForm({ product }: { product?: Product }) {
     )
     const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
     const [saving, setSaving] = useState(false)
-    // URL cuja imagem não carregou: a prévia some até a URL mudar
-    const [brokenImage, setBrokenImage] = useState<string | null>(null)
-
-    const showPreview =
-        isHttpUrl(formData.image) && brokenImage !== formData.image
+    // foto escolhida no aparelho: só vai para a API ao salvar
+    const [photo, setPhoto] = useState<PickedPhoto | null>(null)
+    const [preparingPhoto, setPreparingPhoto] = useState(false)
 
     const update = <K extends keyof ProductFormData>(
         field: K,
@@ -206,9 +206,23 @@ function ProductForm({ product }: { product?: Product }) {
             toast.error(ORIGINAL_PRICE_MESSAGE)
             return
         }
+        if (!photo && input.image === '') {
+            setFieldErrors({ image: MISSING_IMAGE_MESSAGE })
+            toast.error(MISSING_IMAGE_MESSAGE)
+            return
+        }
 
         setSaving(true)
         try {
+            if (photo) {
+                input.image = await uploadImage(
+                    photo.blob,
+                    product?.storeId ?? storeId
+                )
+                // se salvar falhar, a próxima tentativa não envia a foto de novo
+                update('image', input.image)
+                setPhoto(null)
+            }
             if (product) await updateProduct(product.id, input)
             else await createProduct(input, storeId)
             toast.success(
@@ -386,47 +400,23 @@ function ProductForm({ product }: { product?: Product }) {
                     />
                 </div>
                 <div className="md:col-span-2">
-                    <label
-                        htmlFor="product-image"
-                        className={labelClass}
-                    >
-                        URL da imagem
-                    </label>
-                    <div className="flex items-center gap-4">
-                        {showPreview && (
-                            <div className="bg-app-cream size-16 shrink-0 overflow-hidden rounded-lg border border-zinc-200">
-                                <img
-                                    src={formData.image.trim()}
-                                    alt="Pré-visualização"
-                                    onError={() =>
-                                        setBrokenImage(formData.image)
-                                    }
-                                    className="h-full w-full object-contain p-1"
-                                />
-                            </div>
-                        )}
-                        <input
-                            id="product-image"
-                            required
-                            type="url"
-                            maxLength={2048}
-                            pattern="https?://\S+"
-                            placeholder="https://..."
-                            value={formData.image}
-                            onChange={(e) => update('image', e.target.value)}
-                            className={inputClass}
-                            {...errorProps('image')}
-                        />
-                    </div>
-                    {brokenImage === formData.image && formData.image && (
-                        <p className="mt-1.5 text-xs text-amber-700">
-                            Não foi possível abrir esta imagem. Confira se o
-                            link aponta direto para o arquivo.
-                        </p>
-                    )}
-                    <FieldError
-                        id="image-error"
-                        message={fieldErrors.image}
+                    <PhotoField
+                        label="Foto do produto"
+                        linkLabel="URL da imagem"
+                        hint="A foto aparece quadrada na vitrine: deixe o produto no centro."
+                        error={fieldErrors.image}
+                        url={formData.image}
+                        onUrlChange={(url) => update('image', url)}
+                        photo={photo}
+                        preparing={preparingPhoto}
+                        onPreparingChange={setPreparingPhoto}
+                        onPhotoChange={(picked) => {
+                            setPhoto(picked)
+                            setFieldErrors((prev) => ({
+                                ...prev,
+                                image: undefined,
+                            }))
+                        }}
                     />
                 </div>
                 <div className="md:col-span-2">
@@ -493,7 +483,7 @@ function ProductForm({ product }: { product?: Product }) {
                     Cancelar
                 </Link>
                 <button
-                    disabled={saving}
+                    disabled={saving || preparingPhoto}
                     type="submit"
                     className="bg-app-orange rounded-lg px-6 py-2.5 font-medium text-white transition-colors hover:bg-orange-600 disabled:opacity-50"
                 >

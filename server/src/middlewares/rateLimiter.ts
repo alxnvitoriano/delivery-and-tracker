@@ -7,6 +7,7 @@ import { systemClock, type Clock } from '../utils/clock.js'
 import { getAuthUser } from './authenticate.js'
 
 const MINUTE_MS = 60 * 1000
+const HOUR_MS = 60 * MINUTE_MS
 // as contagens vencidas saem do banco no máximo uma vez a cada 10 minutos por instância
 const SWEEP_INTERVAL_MS = 10 * MINUTE_MS
 
@@ -76,17 +77,22 @@ class SharedRateLimitStore implements Store {
 // Envio da posição pelo entregador: limite por usuário (a rota exige login), por
 // minuto. O app envia a cada 15 segundos; o limite segura um app com defeito.
 export const createLocationRateLimiter = (perMinute: number, stores: RateLimitStores): RateLimitRequestHandler =>
-    perUserPerMinute(perMinute, stores('location'))
+    perUser(perMinute, MINUTE_MS, stores('location'))
 
 // Busca de CEP e de endereço: por usuário (a rota exige login), por minuto. A busca
 // do formulário espera a pessoa parar de digitar; o limite segura um abuso.
 export const createGeoRateLimiter = (perMinute: number, stores: RateLimitStores): RateLimitRequestHandler =>
-    perUserPerMinute(perMinute, stores('geo'))
+    perUser(perMinute, MINUTE_MS, stores('geo'))
 
-const perUserPerMinute = (perMinute: number, store: Store): RateLimitRequestHandler =>
+// Envio de fotos: por usuário (a rota exige login), por hora. Dá para cadastrar um
+// cardápio inteiro de uma vez; o limite segura quem tentar encher o armazenamento.
+export const createImageRateLimiter = (perHour: number, stores: RateLimitStores): RateLimitRequestHandler =>
+    perUser(perHour, HOUR_MS, stores('image'))
+
+const perUser = (limit: number, windowMs: number, store: Store): RateLimitRequestHandler =>
     rateLimit({
-        windowMs: MINUTE_MS,
-        limit: perMinute,
+        windowMs,
+        limit,
         store,
         keyGenerator: (req) => getAuthUser(req).id,
         standardHeaders: 'draft-8',

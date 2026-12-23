@@ -25,6 +25,7 @@ export const ErrorCode = {
     PAYMENT_UNAVAILABLE: 'PAYMENT_UNAVAILABLE',
     GEO_UNAVAILABLE: 'GEO_UNAVAILABLE',
     PUSH_UNAVAILABLE: 'PUSH_UNAVAILABLE',
+    IMAGE_STORAGE_UNAVAILABLE: 'IMAGE_STORAGE_UNAVAILABLE',
     WEBHOOK_SIGNATURE_INVALID: 'WEBHOOK_SIGNATURE_INVALID',
     PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
     RATE_LIMITED: 'RATE_LIMITED',
@@ -109,6 +110,9 @@ export const Errors = {
     // sem as chaves VAPID no servidor
     pushUnavailable: () =>
         new AppError(503, ErrorCode.PUSH_UNAVAILABLE, 'As notificações não estão ligadas no servidor.'),
+    // sem o armazenamento de fotos configurado, ou ele não respondeu
+    imageStorageUnavailable: (message = 'Não foi possível guardar a foto agora. Tente de novo em instantes.') =>
+        new AppError(503, ErrorCode.IMAGE_STORAGE_UNAVAILABLE, message),
     webhookSignatureInvalid: () =>
         new AppError(401, ErrorCode.WEBHOOK_SIGNATURE_INVALID, 'Assinatura do webhook inválida.'),
     payloadTooLarge: () => new AppError(413, ErrorCode.PAYLOAD_TOO_LARGE, 'Requisição muito grande.'),

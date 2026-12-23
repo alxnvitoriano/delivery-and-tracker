@@ -43,6 +43,9 @@ services:
         sync: false
       - key: MERCADO_PAGO_WEBHOOK_SECRET
         sync: false
+      # fotos dos produtos e logos: a chave do armazenamento Vercel Blob
+      - key: BLOB_READ_WRITE_TOKEN
+        sync: false
       # e-mail pelo Brevo: a chave da API e o remetente verificado no painel do Brevo
       - key: BREVO_API_KEY
         sync: false
