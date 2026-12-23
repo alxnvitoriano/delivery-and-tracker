@@ -48,6 +48,7 @@ type Query = Record<string, string | number | boolean | undefined>
 
 export interface RequestOptions {
     method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+    // um Blob (foto) vai como está; o resto vai em JSON
     body?: unknown
     query?: Query
     // rotas que não usam o access token (login, cadastro...): um 401 ali não renova a sessão
@@ -89,9 +90,15 @@ const toQueryString = (query?: Query) => {
     return text ? `?${text}` : ''
 }
 
+const encodeBody = (body: unknown): { type: string; content: BodyInit } =>
+    body instanceof Blob
+        ? { type: body.type, content: body }
+        : { type: 'application/json', content: JSON.stringify(body) }
+
 const send = async <T>(path: string, options: RequestOptions, token: string | null): Promise<T> => {
     const headers: Record<string, string> = { Accept: 'application/json' }
-    if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+    const body = options.body === undefined ? undefined : encodeBody(options.body)
+    if (body) headers['Content-Type'] = body.type
     if (token) headers.Authorization = `Bearer ${token}`
 
     let response: Response
@@ -99,7 +106,7 @@ const send = async <T>(path: string, options: RequestOptions, token: string | nu
         response = await fetch(`${API_URL}${path}${toQueryString(options.query)}`, {
             method: options.method ?? 'GET',
             headers,
-            body: options.body === undefined ? undefined : JSON.stringify(options.body),
+            body: body?.content,
             credentials: 'include',
             signal: options.signal,
         })

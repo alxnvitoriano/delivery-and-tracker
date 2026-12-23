@@ -5,6 +5,7 @@ import type { AppConfig } from './config/env.js'
 import { AddressController } from './controllers/AddressController.js'
 import { AuthController } from './controllers/AuthController.js'
 import { GeoController } from './controllers/GeoController.js'
+import { ImageController } from './controllers/ImageController.js'
 import { OrderController } from './controllers/OrderController.js'
 import { PaymentController } from './controllers/PaymentController.js'
 import { ProductController } from './controllers/ProductController.js'
@@ -17,6 +18,7 @@ import { errorHandler, notFoundHandler } from './middlewares/errorHandler.js'
 import {
     createAuthRateLimiters,
     createGeoRateLimiter,
+    createImageRateLimiter,
     createLocationRateLimiter,
     createSharedRateLimitStores,
 } from './middlewares/rateLimiter.js'
@@ -24,6 +26,7 @@ import type { Repositories } from './repositories/index.js'
 import { createAddressRouter } from './routes/address.routes.js'
 import { createAuthRouter } from './routes/auth.routes.js'
 import { createGeoRouter } from './routes/geo.routes.js'
+import { createImageRouter } from './routes/image.routes.js'
 import { createOrderRouter } from './routes/order.routes.js'
 import { createPaymentRouter } from './routes/payment.routes.js'
 import { createProductRouter } from './routes/product.routes.js'
@@ -34,6 +37,8 @@ import { AddressService } from './services/AddressService.js'
 import { AuthService } from './services/AuthService.js'
 import { HttpGeoProvider, type GeoProvider } from './services/GeoProvider.js'
 import { GeoService } from './services/GeoService.js'
+import { ImageService } from './services/ImageService.js'
+import { BlobImageStorage, type ImageStorage } from './services/ImageStorage.js'
 import type { MailService } from './services/MailService.js'
 import { MercadoPagoGateway } from './services/MercadoPagoGateway.js'
 import { OrderService } from './services/OrderService.js'
@@ -61,6 +66,8 @@ export interface AppDependencies {
     geoProvider?: GeoProvider
     // ausente: Web Push de verdade quando há chaves VAPID; os testes passam um falso
     pushSender?: PushSender | null
+    // ausente: o Vercel Blob quando configurado; os testes passam um falso
+    imageStorage?: ImageStorage | null
     // varredura dos pagamentos pendentes (só no servidor de verdade, não nos testes)
     backgroundJobs?: boolean
 }
@@ -78,6 +85,7 @@ export function createApp({
     paymentGateway,
     geoProvider,
     pushSender,
+    imageStorage,
     backgroundJobs = false,
 }: AppDependencies): Express {
     const tokenService = new TokenService(config.auth, clock)
@@ -173,6 +181,21 @@ export function createApp({
             controller: new GeoController(geoService),
             authenticate,
             limiter: createGeoRateLimiter(config.rateLimit.geoSearchPerMinute, rateLimitStores),
+        })
+    )
+
+    // fotos dos produtos e logos das lojas
+    const blob = config.images.blob
+    const imageService = new ImageService({
+        stores: repositories.store,
+        storage: imageStorage !== undefined ? imageStorage : blob ? new BlobImageStorage(blob) : null,
+    })
+    app.use(
+        '/api/images',
+        createImageRouter({
+            controller: new ImageController(imageService),
+            authenticate,
+            limiter: createImageRateLimiter(config.rateLimit.imageUploadsPerHour, rateLimitStores),
         })
     )
 

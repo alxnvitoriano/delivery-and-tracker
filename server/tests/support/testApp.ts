@@ -20,6 +20,7 @@ import type { UserWithProfile } from '../../src/types/auth.js'
 import { hashPassword } from '../../src/utils/password.js'
 import { REFRESH_COOKIE_NAME } from '../../src/utils/refreshCookie.js'
 import { FakeGeoProvider } from './fakeGeoProvider.js'
+import { FakeImageStorage } from './fakeImageStorage.js'
 import { FakePaymentGateway } from './fakePaymentGateway.js'
 import {
     createInMemoryRepositories,
@@ -188,6 +189,8 @@ export interface TestOverrides {
     payments?: Partial<PaymentsConfig>
     // false: servidor sem as chaves VAPID (notificações desligadas)
     push?: boolean
+    // false: servidor sem o armazenamento de fotos
+    images?: boolean
     // a mesma tabela em dois apps simula duas instâncias da API
     rateLimits?: InMemoryRateLimitRepository
 }
@@ -217,6 +220,7 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
         sessionMax: 1000,
         locationPerMinute: 1000,
         geoSearchPerMinute: 1000,
+        imageUploadsPerHour: 1000,
         ...overrides.rateLimit,
     },
     orders: {
@@ -243,6 +247,8 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
                 ? null
                 : { publicKey: TEST_VAPID_PUBLIC_KEY, privateKey: 'A'.repeat(43), subject: 'mailto:teste@teste.com' },
     },
+    // os testes usam o FakeImageStorage, não o Vercel Blob
+    images: { blob: null },
     // nunca chamados: os testes usam o FakeGeoProvider
     geo: {
         cepUrl: 'http://127.0.0.1:9',
@@ -268,6 +274,8 @@ export interface SeedOptions {
 export interface RequestOptions {
     body?: unknown
     rawBody?: string
+    // corpo binário (foto); o content-type vai em headers
+    bytes?: Uint8Array<ArrayBuffer>
     token?: string
     authorization?: string
     refreshToken?: string
@@ -288,12 +296,13 @@ export class TestContext {
         readonly config: AppConfig,
         readonly gateway: FakePaymentGateway,
         readonly geo: FakeGeoProvider,
-        readonly push: FakePushSender
+        readonly push: FakePushSender,
+        readonly images: FakeImageStorage
     ) {}
 
     async request(method: string, path: string, options: RequestOptions = {}): Promise<ApiResponse> {
         const headers: Record<string, string> = { ...options.headers }
-        let body: string | undefined
+        let body: string | Uint8Array<ArrayBuffer> | undefined = options.bytes
         if (options.rawBody !== undefined || options.body !== undefined) {
             headers['content-type'] = 'application/json'
             body = options.rawBody ?? JSON.stringify(options.body)
@@ -369,6 +378,7 @@ export async function startTestApp(overrides: TestOverrides = {}): Promise<TestC
     const gateway = new FakePaymentGateway()
     const geo = new FakeGeoProvider()
     const push = new FakePushSender()
+    const images = new FakeImageStorage()
 
     const app = createApp({
         config,
@@ -378,10 +388,11 @@ export async function startTestApp(overrides: TestOverrides = {}): Promise<TestC
         paymentGateway: gateway,
         geoProvider: geo,
         pushSender: overrides.push === false ? null : push,
+        imageStorage: overrides.images === false ? null : images,
     })
     const server = app.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const { port } = server.address() as AddressInfo
 
-    return new TestContext(`http://127.0.0.1:${port}`, server, repos, mail, clock, config, gateway, geo, push)
+    return new TestContext(`http://127.0.0.1:${port}`, server, repos, mail, clock, config, gateway, geo, push, images)
 }

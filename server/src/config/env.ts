@@ -27,6 +27,8 @@ export interface RateLimitConfig {
     locationPerMinute: number
     // buscas de CEP e de endereço por usuário, por minuto
     geoSearchPerMinute: number
+    // fotos enviadas por usuário, por hora
+    imageUploadsPerHour: number
 }
 
 export interface CookieConfig {
@@ -92,6 +94,15 @@ export interface PushConfig {
     vapid: VapidConfig | null
 }
 
+// Vercel Blob, onde ficam as fotos dos produtos e as logos. No Vercel basta o id do
+// armazenamento (o acesso usa o token que o próprio Vercel renova); fora dele, a chave.
+export type BlobConfig = { token: string } | { storeId: string }
+
+export interface ImagesConfig {
+    // null: envio de fotos desligado (o painel mostra só o campo de link)
+    blob: BlobConfig | null
+}
+
 // Serviços públicos de mapas, sem chave: CEP (ViaCEP), busca de endereço (Photon,
 // sobre o OpenStreetMap) e rotas (OSRM). O front só fala com a API, então trocar
 // de serviço é trocar estas URLs (ou o GeoProvider).
@@ -117,6 +128,7 @@ export interface AppConfig {
     payments: PaymentsConfig
     mail: MailConfig
     push: PushConfig
+    images: ImagesConfig
     geo: GeoConfig
     // pasta do build do front (client/dist); com ela, o mesmo serviço entrega o site
     clientDistDir?: string
@@ -193,6 +205,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             sessionMax: 60,
             locationPerMinute: 12,
             geoSearchPerMinute: 40,
+            imageUploadsPerHour: 100,
         },
         orders: {
             deliveryCodeMaxAttempts: 5,
@@ -206,6 +219,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         },
         mail: { brevo: parseBrevo(env, errors), waitForDelivery: Boolean(env.VERCEL) },
         push: { vapid: parseVapid(env, appUrl, errors) },
+        images: { blob: parseBlob(env, errors) },
         geo: {
             cepUrl: urlOrDefault(env.GEO_CEP_URL, 'https://viacep.com.br'),
             searchUrl: urlOrDefault(env.GEO_SEARCH_URL, 'https://photon.komoot.io'),
@@ -333,6 +347,21 @@ function parseVapid(env: NodeJS.ProcessEnv, appUrl: string, errors: string[]): V
         return null
     }
     return { publicKey, privateKey, subject }
+}
+
+const BLOB_TOKEN_PATTERN = /^vercel_blob_rw_\w+$/
+
+// A chave vale em qualquer lugar. Só o id do armazenamento (que o Vercel cria ao
+// conectá-lo ao projeto) serve dentro do Vercel; fora dele, sem a chave, fica desligado.
+function parseBlob(env: NodeJS.ProcessEnv, errors: string[]): BlobConfig | null {
+    const token = env.BLOB_READ_WRITE_TOKEN?.trim() ?? ''
+    if (token !== '') {
+        if (BLOB_TOKEN_PATTERN.test(token)) return { token }
+        errors.push('BLOB_READ_WRITE_TOKEN inválido: copie a chave do armazenamento no painel do Vercel')
+        return null
+    }
+    const storeId = env.BLOB_STORE_ID?.trim() ?? ''
+    return env.VERCEL && storeId !== '' ? { storeId } : null
 }
 
 const urlOrDefault = (value: string | undefined, fallback: string): string =>

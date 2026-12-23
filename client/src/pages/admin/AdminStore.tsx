@@ -3,11 +3,13 @@ import toast from 'react-hot-toast'
 import { Loader2Icon, MapPinIcon, PowerIcon, StoreIcon } from 'lucide-react'
 import type { PanelStore } from '../../types'
 import LocationFields from '../../components/Address/LocationFields'
+import PhotoField from '../../components/Admin/PhotoField'
 import { Field } from '../../components/FormField'
 import LoadError from '../../components/LoadError'
 import Loading from '../../components/Loading'
 import { usePanelStore } from '../../context/usePanelStore'
 import { ApiError, errorMessage } from '../../services/api'
+import { uploadImage } from '../../services/images'
 import { saveStoreLocation, updateStore } from '../../services/stores'
 import {
     composeAddress,
@@ -20,7 +22,8 @@ import {
     type LocationDraft,
     type LocationErrors,
 } from '../../utils/address'
-import { fieldErrorsFrom, inputClass } from '../../utils/form'
+import { fieldErrorsFrom, inputClass, isHttpUrl } from '../../utils/form'
+import type { PickedPhoto } from '../../utils/photo'
 import { parsePrice } from '../../utils/pricing'
 import { STORE_STATUS_LABELS } from '../../utils/stores'
 
@@ -77,6 +80,9 @@ function SettingsForm({
     onSaved: (store: PanelStore) => void
 }) {
     const [draft, setDraft] = useState(() => toSettingsDraft(store))
+    // logo escolhida no aparelho: só vai para a API ao salvar
+    const [photo, setPhoto] = useState<PickedPhoto | null>(null)
+    const [preparingPhoto, setPreparingPhoto] = useState(false)
     const [errors, setErrors] = useState<SettingsErrors>({})
     const [saving, setSaving] = useState(false)
 
@@ -96,10 +102,7 @@ function SettingsForm({
                 : readMoney(draft.freeDeliveryAbove)
         const found: SettingsErrors = {}
         if (draft.name.trim().length < 2) found.name = 'Informe o nome da loja.'
-        if (
-            draft.logo.trim() !== '' &&
-            !/^https?:\/\/\S+$/i.test(draft.logo.trim())
-        )
+        if (!photo && draft.logo.trim() !== '' && !isHttpUrl(draft.logo))
             found.logo = 'Informe um link http(s) de imagem.'
         if (deliveryFee === undefined) found.deliveryFee = MONEY_MESSAGE
         if (minOrder === undefined) found.minOrder = MONEY_MESSAGE
@@ -113,11 +116,18 @@ function SettingsForm({
 
         setSaving(true)
         try {
+            let logo = draft.logo.trim()
+            if (photo) {
+                logo = await uploadImage(photo.blob, store.id)
+                // se salvar falhar, a próxima tentativa não envia a foto de novo
+                update('logo', logo)
+                setPhoto(null)
+            }
             const saved = await updateStore(store.id, {
                 name: draft.name.trim(),
                 phone: draft.phone.trim(),
                 description: draft.description.trim(),
-                logo: draft.logo.trim(),
+                logo,
                 deliveryFee,
                 freeDeliveryAbove,
                 minOrder,
@@ -125,7 +135,12 @@ function SettingsForm({
             toast.success('Dados da loja salvos!')
             onSaved(saved)
         } catch (error) {
-            const fieldErrors = fieldErrorsFrom(error, SETTINGS_FIELDS)
+            const fieldErrors: SettingsErrors = {
+                ...fieldErrorsFrom(error, SETTINGS_FIELDS),
+            }
+            // recusa do envio da foto (/api/images)
+            const { image } = fieldErrorsFrom(error, ['image'])
+            if (image) fieldErrors.logo = image
             if (Object.keys(fieldErrors).length > 0) setErrors(fieldErrors)
             else toast.error(errorMessage(error))
         } finally {
@@ -191,29 +206,22 @@ function SettingsForm({
                     />
                 )}
             </Field>
-            <div className="flex items-start gap-4">
-                <div className="min-w-0 flex-1">
-                    <Field
-                        label="Logo (link da imagem)"
-                        error={errors.logo}
-                        hint="Opcional: aparece na vitrine. Sem logo, vale a inicial do nome."
-                    >
-                        {textInput('logo', {
-                            type: 'url',
-                            inputMode: 'url',
-                            maxLength: 2048,
-                            placeholder: 'https://...',
-                        })}
-                    </Field>
-                </div>
-                {/^https?:\/\/\S+$/i.test(draft.logo.trim()) && (
-                    <img
-                        src={draft.logo.trim()}
-                        alt="Prévia do logo"
-                        className="border-app-border mt-6 size-14 shrink-0 rounded-2xl border object-cover"
-                    />
-                )}
-            </div>
+            <PhotoField
+                label="Logo"
+                linkLabel="Logo (link da imagem)"
+                hint="Opcional: aparece na vitrine. Sem logo, vale a inicial do nome."
+                error={errors.logo}
+                url={draft.logo}
+                onUrlChange={(url) => update('logo', url)}
+                photo={photo}
+                preparing={preparingPhoto}
+                onPreparingChange={setPreparingPhoto}
+                onPhotoChange={(picked) => {
+                    setPhoto(picked)
+                    setErrors((prev) => ({ ...prev, logo: undefined }))
+                }}
+                removable
+            />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <Field
                     label="Taxa de entrega (R$)"
@@ -239,7 +247,7 @@ function SettingsForm({
             </div>
             <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || preparingPhoto}
                 className={buttonClass}
             >
                 {saving && <Loader2Icon className="size-4 animate-spin" />}

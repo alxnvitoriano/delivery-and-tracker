@@ -119,6 +119,29 @@ Não troque o par depois: os aparelhos ativados param de receber até ativarem d
 No iPhone (iOS 16.4 ou mais), as notificações só funcionam com o site adicionado à Tela
 de Início (Compartilhar → Adicionar à Tela de Início) e aberto por lá.
 
+### 2.4 Fotos dos produtos e logos (Vercel Blob)
+
+O lojista escolhe a foto no celular ou no computador; o navegador a reduz (até 1200 px,
+em JPG, sem a localização GPS) e o servidor a guarda no
+[Vercel Blob](https://vercel.com/docs/vercel-blob). Sem o armazenamento, o painel mostra só
+o campo de link. Para ligar:
+
+1. No Vercel, em **Storage**, crie um armazenamento **Blob** com acesso **público**, na
+   região **São Paulo (gru1)**. Nem o acesso nem a região mudam depois.
+2. **App no Vercel:** conecte o armazenamento ao projeto, só no ambiente Production. O
+   Vercel cria a `BLOB_STORE_ID`, e o acesso usa um token que ele mesmo renova.
+   **App no Render:** copie a chave de leitura e escrita do armazenamento para a
+   `BLOB_READ_WRITE_TOKEN`. Ela é segredo: não vai para o Git.
+3. Redeploy. O log de início mostra `Envio de fotos (Vercel Blob): ligado`.
+
+Se o acesso sem chave falhar no Vercel (o log mostra `[fotos] Falha ao guardar a foto`),
+marque **Add a read-write token env var** na conexão do armazenamento com o projeto: com a
+`BLOB_READ_WRITE_TOKEN` presente, o servidor usa a chave.
+
+Cada foto tem até 2 MB (JPG, PNG ou WebP), e cada usuário envia até 100 por hora. A foto
+trocada **não é apagada**: os pedidos antigos guardam o endereço dela. Para os testes
+locais, use outro armazenamento, com a chave no `server/.env`.
+
 ## 3. Primeiro administrador
 
 O site não deixa criar ADMIN pelo cadastro público. Rode o script na sua máquina,
@@ -207,6 +230,8 @@ caminho completo (`/api/orders`), igual ao do Render.
    - `DATABASE_URL` e `DATABASE_URL_UNPOOLED` da branch `production` da Neon (o build
      não precisa delas: o `prisma generate` não conecta ao banco);
    - as do Mercado Pago (2.1), do Brevo (2.2) e das notificações (2.3), se for usar.
+
+   A das fotos (2.4) o Vercel cria sozinho ao conectar o armazenamento ao projeto.
 
    `CORS_ORIGINS` e `APP_URL` podem ficar vazios: valem o domínio de produção do projeto
    (`VERCEL_PROJECT_PRODUCTION_URL`). Deixe marcada a opção de expor as variáveis de

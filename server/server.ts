@@ -26,4 +26,5 @@ app.listen(config.port, () => {
     console.log(`Pagamento online (Mercado Pago): ${config.payments.mercadoPago ? 'ligado' : 'desligado'}`)
     console.log(`E-mail (Brevo): ${brevo ? `ligado, enviando como ${brevo.sender.email}` : 'desligado'}`)
     console.log(`Notificações do painel (push): ${config.push.vapid ? 'ligadas' : 'desligadas'}`)
+    console.log(`Envio de fotos (Vercel Blob): ${config.images.blob ? 'ligado' : 'desligado'}`)
 })

@@ -130,6 +130,20 @@ describe('configuração de produção', () => {
         assert.equal(named.mail.brevo?.sender.name, 'Mucuri Foods')
     })
 
+    it('fotos: a chave vale em qualquer lugar; só o id do armazenamento, apenas no Vercel', () => {
+        const env = production({ CORS_ORIGINS: 'https://a.com' })
+        assert.equal(loadConfig(env).images.blob, null)
+
+        const token = 'vercel_blob_rw_loja_segredo'
+        assert.deepEqual(loadConfig({ ...env, BLOB_READ_WRITE_TOKEN: ` ${token} ` }).images.blob, { token })
+        assert.throws(() => loadConfig({ ...env, BLOB_READ_WRITE_TOKEN: 'outra-chave' }), /BLOB_READ_WRITE_TOKEN inválido/)
+
+        const store = { BLOB_STORE_ID: 'store_loja' }
+        assert.equal(loadConfig({ ...env, ...store }).images.blob, null)
+        assert.deepEqual(loadConfig({ ...env, ...store, VERCEL: '1' }).images.blob, { storeId: 'store_loja' })
+        assert.deepEqual(loadConfig({ ...env, ...store, VERCEL: '1', BLOB_READ_WRITE_TOKEN: token }).images.blob, { token })
+    })
+
     it('sem CLIENT_DIST_DIR, a API não entrega o front', () => {
         assert.equal(loadConfig(production({ CORS_ORIGINS: 'https://a.com' })).clientDistDir, undefined)
     })
