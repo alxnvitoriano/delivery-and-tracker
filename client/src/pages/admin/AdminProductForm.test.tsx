@@ -42,7 +42,7 @@ const PRODUCT = {
     image: SAVED,
     category: 'lanchonetes',
     unit: 'un',
-    stock: 10,
+    isAvailable: true,
     isOrganic: false,
     isActive: true,
 } as Product
@@ -89,7 +89,6 @@ const fillText = () => {
     type('Nome', 'X-Tudo')
     type('Preço (R$)', '25')
     type('Unidade', 'un')
-    type('Estoque', '10')
 }
 
 const pickPhoto = async () => {

@@ -109,7 +109,7 @@ const seedProduct = (storeId: string, name: string, isActive = true) =>
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/pastel.jpg',
         unit: 'un',
-        stock: 30,
+        isAvailable: true,
         isOrganic: false,
         isActive,
         searchText: name.toLowerCase(),

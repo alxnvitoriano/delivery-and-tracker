@@ -106,7 +106,7 @@ const seedProduct = (storeId: string, name: string, isActive = true) =>
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/produto.jpg',
         unit: 'un',
-        stock: 50,
+        isAvailable: true,
         isOrganic: false,
         isActive,
         searchText: name.toLowerCase(),
@@ -236,7 +236,7 @@ describe('lojista: produtos só da loja dele', () => {
             price: 22,
             image: 'https://cdn.exemplo.com/x-salada.jpg',
             unit: 'un',
-            stock: 10,
+            isAvailable: true,
         }
         const created = expectSuccess<{ product: ProductBody }>(
             await call('POST', '/api/products', lojistaB.accessToken, body),
@@ -248,15 +248,14 @@ describe('lojista: produtos só da loja dele', () => {
     })
 
     it('edita só os produtos da loja dele', async () => {
-        const stockBefore = (await ctx.repos.products.findById(produtoA.id))?.stock
-        notFound(await call('PATCH', `/api/products/${produtoA.id}`, lojistaB.accessToken, { stock: 0 }))
-        assert.equal((await ctx.repos.products.findById(produtoA.id))?.stock, stockBefore)
+        notFound(await call('PATCH', `/api/products/${produtoA.id}`, lojistaB.accessToken, { isAvailable: false }))
+        assert.equal((await ctx.repos.products.findById(produtoA.id))?.isAvailable, true)
 
-        const updated = expectSuccess<{ product: { stock: number } }>(
-            await call('PATCH', `/api/products/${produtoB.id}`, lojistaB.accessToken, { stock: 7 }),
+        const updated = expectSuccess<{ product: { isAvailable: boolean } }>(
+            await call('PATCH', `/api/products/${produtoB.id}`, lojistaB.accessToken, { isAvailable: false }),
             200
         ).product
-        assert.equal(updated.stock, 7)
+        assert.equal(updated.isAvailable, false)
     })
 })
 
@@ -534,7 +533,7 @@ describe('ADMIN da plataforma no painel das lojas', () => {
                 price: 18,
                 image: 'https://cdn.exemplo.com/acai.jpg',
                 unit: 'un',
-                stock: 20,
+                isAvailable: true,
             }),
             201
         )

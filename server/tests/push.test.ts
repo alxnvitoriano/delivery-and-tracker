@@ -176,7 +176,7 @@ describe('notificação de pedido novo', () => {
             originalPriceCents: null,
             image: 'https://cdn.exemplo.com/produto.jpg',
             unit: 'un',
-            stock: 10,
+            isAvailable: true,
             isOrganic: false,
             isActive: true,
             searchText: name.toLowerCase(),

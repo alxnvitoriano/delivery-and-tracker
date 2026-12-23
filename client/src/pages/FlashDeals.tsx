@@ -11,7 +11,7 @@ import { listProducts, type ProductQuery } from '../services/products'
 // múltiplo de 2, 4 e 5: as linhas da grade ficam completas na maioria das telas
 const PAGE_SIZE = 20
 
-// Produtos em promoção (com preço "de") e com estoque
+// Produtos em promoção (com preço "de") e disponíveis
 const FlashDeals = () => {
     const [searchParams, setSearchParams] = useSearchParams()
     // de 1 a 10.000, o limite da API
@@ -22,7 +22,7 @@ const FlashDeals = () => {
 
     const query: ProductQuery = {
         onSale: true,
-        inStock: true,
+        available: true,
         page,
         limit: PAGE_SIZE,
     }

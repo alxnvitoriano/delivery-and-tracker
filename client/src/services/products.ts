@@ -18,7 +18,8 @@ export interface ProductQuery {
     minPrice?: string
     maxPrice?: string
     organic?: boolean
-    inStock?: boolean
+    // só os disponíveis (true) ou só os em falta (false)
+    available?: boolean
     onSale?: boolean
     // inclui os ocultos; só quem cuida da loja pode pedir (o lojista, só a dele)
     includeHidden?: boolean
@@ -37,7 +38,7 @@ export interface ProductInput {
     originalPrice: number | null
     image: string
     unit: string
-    stock: number
+    isAvailable: boolean
     isOrganic: boolean
     isActive: boolean
 }

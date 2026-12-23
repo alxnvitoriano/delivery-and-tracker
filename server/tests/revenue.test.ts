@@ -96,7 +96,7 @@ describe('faturamento no painel', () => {
             originalPriceCents: null,
             image: 'https://cdn.exemplo.com/produto.jpg',
             unit: 'un',
-            stock: 50,
+            isAvailable: true,
             isOrganic: false,
             isActive: true,
             searchText: name.toLowerCase(),
@@ -127,7 +127,6 @@ describe('faturamento no painel', () => {
             paidAt: to === OrderStatus.DELIVERED ? ctx.clock.now() : undefined,
             actorRole: UserRole.ADMIN,
             note: '',
-            restoreStock: false,
         })
         assert.ok(changed)
     }

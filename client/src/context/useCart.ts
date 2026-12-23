@@ -1,6 +1,9 @@
 import { createContext, useContext } from "react";
 import type { CartItem, Product, ProductStore, Quote } from "../types";
 
+// máximo de unidades de um produto por pedido (o mesmo da API)
+export const MAX_ITEM_QUANTITY = 99;
+
 // produto de outra loja: o cliente escolhe se esvazia o carrinho para ele
 export interface PendingStoreSwitch {
   from: ProductStore;
@@ -23,7 +26,7 @@ export interface CartContextType {
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
-  // traz para o carrinho salvo os preços e estoques atuais de uma cotação
+  // traz para o carrinho salvo os preços atuais de uma cotação
   syncWithQuote: (quote: Quote) => void;
   cartCount: number;
   cartTotal: number;

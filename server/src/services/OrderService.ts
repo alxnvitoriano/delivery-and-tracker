@@ -72,8 +72,8 @@ export class OrderService {
 
     // Preços atuais do carrinho, sem gravar nada, com as regras de entrega da
     // loja. O carrinho é de uma loja só. Item que saiu da loja (ou de loja fora
-    // da vitrine) ou sem estoque suficiente vira 409, com o motivo por produto;
-    // loja fechada também é 409.
+    // da vitrine) ou que a loja marcou como indisponível vira 409, com o motivo
+    // por produto; loja fechada também é 409.
     async quote(items: CartItemInput[]): Promise<PricedCart> {
         const products = await this.deps.products.findManyByIds(items.map((item) => item.productId))
         const byId = new Map(products.map((product) => [product.id, product]))
@@ -90,9 +90,8 @@ export class OrderService {
         const lines: PricedLine[] = []
         for (const { productId, quantity } of items) {
             const product = byId.get(productId)
-            if (!product || !product.isActive || !storeActive) problems[productId] = 'Produto indisponível.'
-            else if (product.stock < quantity) problems[productId] = stockMessage(product.stock)
-            else lines.push({ product, quantity })
+            if (product?.isActive && product.isAvailable && storeActive) lines.push({ product, quantity })
+            else problems[productId] = 'Produto indisponível.'
         }
         if (Object.keys(problems).length > 0 || !store) throw Errors.itemsUnavailable(problems)
         if (!store.isOpen) throw Errors.storeClosed(store.name)
@@ -180,7 +179,7 @@ export class OrderService {
             })
         } catch (error) {
             if (!(error instanceof OrderItemChangedError)) throw error
-            // Outro pedido ou a loja mexeu num produto entre a cotação e a gravação.
+            // A loja mexeu num produto entre a cotação e a gravação.
             // A nova cotação diz o que mudou; se tudo segue disponível, foi o preço.
             await this.quote(input.items)
             throw Errors.priceChanged()
@@ -265,7 +264,6 @@ export class OrderService {
             to: OrderStatus.CONFIRMED,
             actorRole: viewer.role,
             note: '',
-            restoreStock: false,
         })
     }
 
@@ -297,7 +295,6 @@ export class OrderService {
             deliveryPartnerId: profile.id,
             actorRole: viewer.role,
             note: `Entregador: ${partner.name}`,
-            restoreStock: false,
         })
     }
 
@@ -308,7 +305,6 @@ export class OrderService {
             to: OrderStatus.PACKED,
             actorRole: UserRole.ENTREGADOR,
             note: '',
-            restoreStock: false,
         })
     }
 
@@ -319,7 +315,6 @@ export class OrderService {
             to: OrderStatus.OUT_FOR_DELIVERY,
             actorRole: UserRole.ENTREGADOR,
             note: '',
-            restoreStock: false,
         })
         await this.deps.notifier.outForDelivery(dispatched)
         return dispatched
@@ -350,7 +345,6 @@ export class OrderService {
             paidAt: order.paidAt ?? now,
             actorRole: UserRole.ENTREGADOR,
             note: '',
-            restoreStock: false,
         })
     }
 
@@ -370,14 +364,13 @@ export class OrderService {
             deliveryPartnerId: null,
             actorRole: UserRole.ENTREGADOR,
             note: reason,
-            restoreStock: false,
         })
     }
 
     // CLIENTE (só o dono) ou a loja (LOJISTA da loja do pedido ou ADMIN), que
     // precisa informar o motivo.
-    // O estoque baixado pelo pedido volta para a loja. Pedido pago online
-    // recebe estorno total; a cobrança ainda não paga é cancelada no Mercado Pago.
+    // Pedido pago online recebe estorno total; a cobrança ainda não paga é
+    // cancelada no Mercado Pago.
     async cancel(id: string, viewer: AuthUser, reason: string): Promise<OrderDetails> {
         let order = await this.getById(id, viewer)
         const byStore = viewer.role === UserRole.ADMIN || viewer.role === UserRole.LOJISTA
@@ -396,7 +389,6 @@ export class OrderService {
                 to: OrderStatus.CANCELLED,
                 actorRole: viewer.role,
                 note: reason,
-                restoreStock: true,
                 payment: paymentPending ? { status: PaymentStatus.CANCELLED, checkedAt: this.deps.clock() } : undefined,
             }
         )
@@ -467,9 +459,4 @@ function requireStatus(order: OrderDetails, from: readonly OrderStatus[], messag
     if (order.status === OrderStatus.DELIVERED) throw Errors.orderStatusConflict('Este pedido já foi entregue.')
     if (order.status === OrderStatus.CANCELLED) throw Errors.orderStatusConflict('Este pedido já foi cancelado.')
     throw Errors.orderStatusConflict(message)
-}
-
-function stockMessage(stock: number): string {
-    if (stock === 0) return 'Produto esgotado.'
-    return stock === 1 ? 'Só resta 1 unidade.' : `Só restam ${stock} unidades.`
 }

@@ -9,7 +9,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 50,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/zvoeqbvrbrt7atqj0dbu.png',
         unit: '100g',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -19,7 +18,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 450,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/cxrrgnf12xuhkr4dyhi2.png',
         unit: '500g',
-        stock: 100,
         isOrganic: true,
     },
     {
@@ -29,7 +27,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 40,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/vy1xa7zovcu22smzapzv.png',
         unit: '400g',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -39,7 +36,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 150,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/spb5sgy8g24rned9nwog.png',
         unit: '1kg',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -49,7 +45,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 35,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/vnzb2qbwtpab5gnqvx0f.png',
         unit: '70g',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -59,7 +54,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 55,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/dsep7owmwvfrukzbslqo.png',
         unit: '280g',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -69,7 +63,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 75,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/daiglpvgna1dlhjplbve.png',
         unit: '1.5L',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -79,7 +72,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 50,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/ceqgisupuizyste9aifg.png',
         unit: '500g',
-        stock: 100,
         isOrganic: true,
     },
     {
@@ -89,7 +81,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 80,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/eljxcdud6fduwfim5rdx.png',
         unit: '1.5L',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -99,7 +90,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 120,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/dboutcrkdjhoxcvbbqne.png',
         unit: '1kg',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -109,7 +99,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 90,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/cnjrpbcnqesqxy1wr30g.png',
         unit: '12pcs',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -119,7 +108,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 50,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/dsnmko6gqtyw31okby80.png',
         unit: '1kg',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -129,7 +117,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 550,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/evuovl2nlwdjukosfz23.png',
         unit: '5kg',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -139,7 +126,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 50,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/wnvtwlm2tphqburhsmyc.png',
         unit: '500g',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -149,7 +135,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 76,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/qt1ypzsoqni12ghf2ryp.png',
         unit: '1.5L',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -159,7 +144,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 18,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/bhrtl76sscvmeiq4kchm.png',
         unit: '500g',
-        stock: 100,
         isOrganic: true,
     },
     {
@@ -169,7 +153,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 80,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/r1wxfortw5h12g7egx7k.png',
         unit: '1kg',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -179,7 +162,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 250,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/ooitbkcjcky0gkjmkatb.png',
         unit: '5kg',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -189,7 +171,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 70,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/jsmb7caaokhnyci2coga.png',
         unit: '500g',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -199,7 +180,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 70,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/nexecd3mgyzrpeun1bee.png',
         unit: '1.5L',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -209,7 +189,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 90,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/vihqr6wquv57byurvz46.png',
         unit: '200g',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -219,7 +198,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 150,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/nb1mpxuo4fdcik6ey5yj.png',
         unit: '1kg',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -229,7 +207,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 30,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/kdbfytxisrjymgy0ubhk.png',
         unit: '1kg',
-        stock: 100,
         isOrganic: true,
     },
     {
@@ -239,7 +216,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 40,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/tzibj2ntsnbn4e0u5kwv.png',
         unit: '500g',
-        stock: 100,
         isOrganic: true,
     },
     {
@@ -249,7 +225,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 140,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/gek3mmiig3lixlkpxks8.png',
         unit: '200g',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -259,7 +234,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 60,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/ooamzy497lhsj2gjuwby.png',
         unit: '1L',
-        stock: 100,
         isOrganic: false,
     },
     {
@@ -269,7 +243,6 @@ export const SAMPLE_PRODUCTS = [
         originalPrice: 100,
         image: 'https://raw.githubusercontent.com/avinashdm/gs-images/main/greencart/pjt1y6xdo46tluemhf0o.png',
         unit: '1kg',
-        stock: 100,
         isOrganic: false,
     },
 ]

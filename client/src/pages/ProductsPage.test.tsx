@@ -30,7 +30,7 @@ const PRODUCT: Product = {
     image: '',
     category: 'lanchonetes',
     unit: 'un',
-    stock: 5,
+    isAvailable: true,
     isOrganic: false,
     isActive: true,
     rating: 4.5,
@@ -119,6 +119,33 @@ const renderPage = () =>
             </AuthContext.Provider>
         </MemoryRouter>
     )
+
+describe('disponibilidade na página do produto', () => {
+    const button = (name: string) =>
+        screen.findByRole<HTMLButtonElement>('button', { name })
+
+    it('disponível: dá para escolher a quantidade, sem falar em estoque', async () => {
+        renderPage()
+        const plus = await button('Aumentar quantidade')
+        for (let i = 0; i < 7; i++) fireEvent.click(plus)
+
+        expect(screen.getByText('8')).toBeTruthy()
+        expect((await button('Adicionar ao carrinho')).disabled).toBe(false)
+        expect(screen.queryByText(/indisponível|estoque/i)).toBeNull()
+    })
+
+    it('em falta: avisa e não deixa pedir', async () => {
+        vi.mocked(getProduct).mockResolvedValue({
+            ...PRODUCT,
+            isAvailable: false,
+        })
+        renderPage()
+
+        expect(await screen.findByText('Indisponível no momento.')).toBeTruthy()
+        expect((await button('Adicionar ao carrinho')).disabled).toBe(true)
+        expect((await button('Aumentar quantidade')).disabled).toBe(true)
+    })
+})
 
 describe('avaliações na página do produto', () => {
     it('mostra a nota da loja ao lado do nome dela', async () => {

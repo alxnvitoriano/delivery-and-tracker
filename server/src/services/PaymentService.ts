@@ -59,7 +59,7 @@ const PIX_EXPIRED_NOTE = 'Pix não pago no prazo.'
 
 // Pagamento online pelo Mercado Pago (Orders API). Regras escolhidas pela loja:
 // - o pedido online nasce "aguardando pagamento" e só vai para a loja depois de pago;
-// - cartão recusado ou Pix vencido cancelam o pedido e devolvem o estoque;
+// - cartão recusado ou Pix vencido cancelam o pedido;
 // - pedido pago que é cancelado recebe estorno total automático; se o estorno
 //   falhar, fica marcado para a loja tentar de novo.
 // O estado vem sempre do Mercado Pago (consulta na API), nunca do corpo do webhook.
@@ -147,7 +147,7 @@ export class PaymentService {
 
         const now = this.deps.clock()
         if (!payment.providerOrderId) {
-            // a cobrança nunca chegou a ser criada: libera o estoque depois de um tempo
+            // a cobrança nunca chegou a ser criada: cancela depois de um tempo
             if (now.getTime() - order.createdAt.getTime() < ORPHAN_AFTER_MS) return order
             return this.cancelLocally(order, PaymentStatus.REJECTED, 'creation_interrupted', 'Pagamento não iniciado.')
         }
@@ -297,7 +297,6 @@ export class PaymentService {
                         paidAt: now,
                         actorRole: null,
                         note: 'Pagamento aprovado.',
-                        restoreStock: false,
                         payment: { ...seen, status: PaymentStatus.APPROVED },
                     })
                     // null: webhook, varredura e página chegaram juntos e outro já aplicou (e avisou)
@@ -363,8 +362,8 @@ export class PaymentService {
         return this.cancelLocally(order, PaymentStatus.EXPIRED, 'expired', PIX_EXPIRED_NOTE)
     }
 
-    // Cancela o pedido que aguardava pagamento (devolvendo o estoque) ou, se ele
-    // já mudou, só registra o pagamento
+    // Cancela o pedido que aguardava pagamento ou, se ele já mudou, só registra
+    // o pagamento
     private async cancelLocally(
         order: OrderDetails,
         status: PaymentStatus,
@@ -378,7 +377,6 @@ export class PaymentService {
                 to: OrderStatus.CANCELLED,
                 actorRole: null,
                 note,
-                restoreStock: true,
                 payment,
             })
         }

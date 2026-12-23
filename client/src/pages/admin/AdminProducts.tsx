@@ -1,13 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import {
-    EditIcon,
-    EyeIcon,
-    EyeOffIcon,
-    PackageXIcon,
-    PlusIcon,
-} from 'lucide-react'
+import { EditIcon, EyeIcon, EyeOffIcon, PlusIcon } from 'lucide-react'
 import type { Product } from '../../types'
 import Loading from '../../components/Loading'
 import LoadError from '../../components/LoadError'
@@ -63,15 +57,41 @@ function ProductPrice({ product }: { product: Product }) {
     )
 }
 
-function StockBadge({ stock }: { stock: number }) {
-    return stock > 0 ? (
-        <span className={`${badgeClass} bg-green-100 text-green-700`}>
-            {stock} em estoque
-        </span>
-    ) : (
-        <span className={`${badgeClass} bg-red-100 text-red-700`}>
-            Sem estoque
-        </span>
+interface AvailabilitySwitchProps {
+    product: Product
+    busy: boolean
+    onToggle: () => void
+}
+
+// Faltou o produto? A loja desliga aqui e liga de novo quando ele voltar.
+function AvailabilitySwitch({
+    product,
+    busy,
+    onToggle,
+}: AvailabilitySwitchProps) {
+    const { isAvailable } = product
+    return (
+        <button
+            type="button"
+            role="switch"
+            aria-checked={isAvailable}
+            aria-label={`${product.name} disponível`}
+            onClick={onToggle}
+            disabled={busy}
+            className="flex items-center gap-2 text-xs font-semibold disabled:opacity-60"
+        >
+            <span
+                aria-hidden
+                className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${isAvailable ? 'bg-green-600' : 'bg-zinc-400'}`}
+            >
+                <span
+                    className={`size-5 rounded-full bg-white shadow transition-transform ${isAvailable ? 'translate-x-5' : ''}`}
+                />
+            </span>
+            <span className={isAvailable ? 'text-green-700' : 'text-red-700'}>
+                {isAvailable ? 'Disponível' : 'Indisponível'}
+            </span>
+        </button>
     )
 }
 
@@ -91,14 +111,12 @@ interface ProductActionsProps {
     product: Product
     busy: boolean
     onToggleVisibility: () => void
-    onMarkOutOfStock: () => void
 }
 
 function ProductActions({
     product,
     busy,
     onToggleVisibility,
-    onMarkOutOfStock,
 }: ProductActionsProps) {
     const { base } = usePanelStore()
     return (
@@ -128,16 +146,6 @@ function ProductActions({
                 ) : (
                     <EyeIcon className="size-4" />
                 )}
-            </button>
-            <button
-                type="button"
-                onClick={onMarkOutOfStock}
-                disabled={product.stock <= 0 || busy}
-                aria-label={`Marcar ${product.name} como sem estoque`}
-                title="Marcar sem estoque"
-                className={`${actionClass} hover:bg-red-50 hover:text-red-600 disabled:hover:bg-zinc-100 disabled:hover:text-zinc-500`}
-            >
-                <PackageXIcon className="size-4" />
             </button>
         </div>
     )
@@ -188,13 +196,15 @@ export default function AdminProducts() {
         }
     }
 
-    const handleMarkOutOfStock = (product: Product) => {
-        if (!window.confirm(`Marcar "${product.name}" como sem estoque?`))
-            return
+    // sem confirmação: dá para desfazer no mesmo botão
+    const handleToggleAvailability = (product: Product) => {
+        const available = !product.isAvailable
         void saveChange(
             product,
-            { stock: 0 },
-            `"${product.name}" marcado como sem estoque`
+            { isAvailable: available },
+            available
+                ? `"${product.name}" disponível para pedidos`
+                : `"${product.name}" indisponível: os clientes não podem pedir`
         )
     }
 
@@ -227,7 +237,14 @@ export default function AdminProducts() {
             product={product}
             busy={busyId === product.id}
             onToggleVisibility={() => handleToggleVisibility(product)}
-            onMarkOutOfStock={() => handleMarkOutOfStock(product)}
+        />
+    )
+
+    const availabilityOf = (product: Product) => (
+        <AvailabilitySwitch
+            product={product}
+            busy={busyId === product.id}
+            onToggle={() => handleToggleAvailability(product)}
         />
     )
 
@@ -283,10 +300,8 @@ export default function AdminProducts() {
                                             </div>
                                         </div>
                                         <div className="flex flex-wrap items-center justify-between gap-3">
-                                            <div className="flex flex-wrap gap-2">
-                                                <StockBadge
-                                                    stock={product.stock}
-                                                />
+                                            <div className="flex flex-wrap items-center gap-3">
+                                                {availabilityOf(product)}
                                                 <VisibilityBadge
                                                     isActive={product.isActive}
                                                 />
@@ -307,7 +322,7 @@ export default function AdminProducts() {
                                             </th>
                                             <th className="px-6 py-4">Preço</th>
                                             <th className="px-6 py-4">
-                                                Estoque
+                                                Disponibilidade
                                             </th>
                                             <th className="px-6 py-4">
                                                 Status
@@ -334,9 +349,7 @@ export default function AdminProducts() {
                                                     />
                                                 </td>
                                                 <td className="px-6 py-4">
-                                                    <StockBadge
-                                                        stock={product.stock}
-                                                    />
+                                                    {availabilityOf(product)}
                                                 </td>
                                                 <td className="px-6 py-4">
                                                     <VisibilityBadge

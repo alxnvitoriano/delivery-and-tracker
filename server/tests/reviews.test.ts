@@ -91,7 +91,7 @@ const seedProduct = (storeId: string, name: string) =>
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/produto.jpg',
         unit: 'un',
-        stock: 50,
+        isAvailable: true,
         isOrganic: false,
         isActive: true,
         searchText: name.toLowerCase(),
@@ -133,7 +133,6 @@ async function receive(customer: Login, products: Product[]): Promise<string> {
         paidAt: ctx.clock.now(),
         actorRole: UserRole.ADMIN,
         note: '',
-        restoreStock: false,
     })
     assert.ok(delivered)
     return orderId

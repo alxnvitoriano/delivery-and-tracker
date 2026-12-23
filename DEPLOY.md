@@ -56,7 +56,7 @@ Com domínio próprio, defina os dois com o domínio (ex.: `https://mucurifood.c
 
 Como funciona: o pedido online nasce *aguardando pagamento* e só aparece para a loja
 depois de pago. Um Pix não pago em 30 minutos (`PIX_EXPIRATION_MINUTES`) e um cartão
-recusado cancelam o pedido e devolvem o estoque. Cancelar um pedido pago estorna o
+recusado cancelam o pedido. Cancelar um pedido pago estorna o
 valor inteiro; se o estorno falhar, o pedido mostra **Estorno pendente** e o admin
 tenta de novo pelo detalhe do pedido. O servidor confere os pagamentos pendentes a
 cada minuto, além do webhook.
@@ -199,7 +199,7 @@ cria o catálogo de exemplo e é só para desenvolvimento: não rode contra a `p
 - **Mercado Pago com o serviço hibernando:** a conferência a cada minuto só roda com o
   serviço acordado. O webhook e a abertura da página do pedido acordam o serviço e
   atualizam o pagamento, mas um Pix vencido de um pedido que ninguém abriu só é
-  cancelado (e o estoque devolvido) quando o serviço acordar.
+  cancelado quando o serviço acordar.
 - **Plano gratuito do Render:** o serviço hiberna sem uso, e o primeiro acesso depois disso demora.
 - **Região:** o Render não tem região na América do Sul. O serviço fica na Virgínia (EUA),
   e o banco em São Paulo, então cada consulta faz essa viagem.
@@ -245,7 +245,7 @@ Diferenças em relação ao Render, porque cada requisição roda numa função 
   registros do Vercel. Confira pelo próprio site (por exemplo, o botão **Escolher foto** no
   cadastro de produto).
 - **Varredura de pagamentos desligada:** um Pix vencido de um pedido que ninguém abriu
-  só é cancelado (e o estoque devolvido) quando o pedido é aberto ou o webhook chega.
+  só é cancelado quando o pedido é aberto ou o webhook chega.
 - **E-mails:** o servidor espera o envio do aviso de pedido antes de responder (uma ação
   pode demorar um pouco mais), porque a função pode ser congelada logo depois da resposta.
 - **Limites de tentativas** (login, cadastro, recuperação de senha...): a contagem fica

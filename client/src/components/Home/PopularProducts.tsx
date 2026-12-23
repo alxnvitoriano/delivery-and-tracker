@@ -7,7 +7,7 @@ import { useRemoteData } from '../../hooks/useRemoteData'
 import { errorMessage } from '../../services/api'
 import { listProducts, type ProductQuery } from '../../services/products'
 
-const QUERY: ProductQuery = { sort: 'rating', inStock: true, limit: 10 }
+const QUERY: ProductQuery = { sort: 'rating', available: true, limit: 10 }
 
 const PopularProducts = () => {
     const { data, error, reload } = useRemoteData(
@@ -15,7 +15,7 @@ const PopularProducts = () => {
         (signal) => listProducts(QUERY, signal)
     )
 
-    // loja sem produtos com estoque: a seção não aparece
+    // nenhum produto disponível: a seção não aparece
     if (data?.items.length === 0) return null
 
     return (

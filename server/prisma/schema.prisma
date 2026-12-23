@@ -141,7 +141,10 @@ model Product {
   // sem uso: a categoria é a da loja. A coluna sai em uma migration futura
   category           String      @default("") @ignore
   unit               String      @default("un")
-  stock              Int         @default(0)
+  // a loja liga e desliga: em falta, sai da vitrine e não entra em pedido
+  isAvailable        Boolean     @default(true)
+  // sem uso: a loja não conta mais unidades. A coluna sai em uma migration futura
+  stock              Int         @default(0) @ignore
   isOrganic          Boolean     @default(false)
   // false: some da loja sem apagar; pedidos antigos guardam nome e preço próprios
   isActive           Boolean     @default(true)

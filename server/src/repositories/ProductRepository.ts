@@ -10,7 +10,7 @@ export interface CreateProductData {
     originalPriceCents: number | null
     image: string
     unit: string
-    stock: number
+    isAvailable: boolean
     isOrganic: boolean
     isActive: boolean
     searchText: string
@@ -34,7 +34,7 @@ export interface ProductListFilter {
     minPriceCents?: number
     maxPriceCents?: number
     isOrganic?: boolean
-    inStock?: boolean
+    isAvailable?: boolean
     onSale?: boolean
     // inclui os produtos ocultos e os das lojas fora da vitrine (pendentes, suspensas)
     includeHidden: boolean
@@ -110,6 +110,7 @@ function toWhere(filter: Omit<ProductListFilter, 'sort' | 'skip' | 'take'>): Pri
     const where: Prisma.ProductWhereInput = {
         storeId: filter.storeId,
         isOrganic: filter.isOrganic,
+        isAvailable: filter.isAvailable,
         priceCents: { gte: filter.minPriceCents, lte: filter.maxPriceCents },
         AND: filter.searchTerms.map(toSearchCondition),
     }
@@ -120,7 +121,6 @@ function toWhere(filter: Omit<ProductListFilter, 'sort' | 'skip' | 'take'>): Pri
         store.status = StoreStatus.ACTIVE
     }
     if (Object.keys(store).length > 0) where.store = store
-    if (filter.inStock !== undefined) where.stock = filter.inStock ? { gt: 0 } : 0
     if (filter.onSale !== undefined) where.originalPriceCents = filter.onSale ? { not: null } : null
     return where
 }

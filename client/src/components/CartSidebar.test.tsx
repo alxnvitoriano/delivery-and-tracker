@@ -49,7 +49,7 @@ const product = (overrides: Partial<Product>): Product => ({
     image: '',
     category: 'lanchonetes',
     unit: 'kg',
-    stock: 10,
+    isAvailable: true,
     isOrganic: false,
     isActive: true,
     rating: 4.5,

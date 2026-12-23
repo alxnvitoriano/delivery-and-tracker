@@ -23,14 +23,14 @@ const RECENT_ORDERS = 5
 
 // Números da loja aberta no painel. Nas contagens, limit 1: só o total importa.
 const loadDashboard = async (storeId: string, signal: AbortSignal) => {
-    const [orders, pending, partners, products, outOfStock] =
+    const [orders, pending, partners, products, unavailable] =
         await Promise.all([
             listOrders({ storeId, limit: RECENT_ORDERS }, signal),
             listOrders({ storeId, status: 'PENDING', limit: 1 }, signal),
             countUsers('ENTREGADOR', storeId, signal),
             listProducts({ storeId, includeHidden: true, limit: 1 }, signal),
             listProducts(
-                { storeId, includeHidden: true, inStock: false, limit: 1 },
+                { storeId, includeHidden: true, available: false, limit: 1 },
                 signal
             ),
         ])
@@ -40,7 +40,7 @@ const loadDashboard = async (storeId: string, signal: AbortSignal) => {
         pendingOrders: pending.total,
         partners,
         products: products.total,
-        outOfStock: outOfStock.total,
+        unavailable: unavailable.total,
     }
 }
 
@@ -93,9 +93,9 @@ export default function AdminDashboard() {
             label: 'Produtos',
             value: data.products,
             hint:
-                data.outOfStock > 0
-                    ? `${data.outOfStock} sem estoque`
-                    : 'Todos com estoque',
+                data.unavailable > 0
+                    ? `${data.unavailable} em falta`
+                    : 'Todos disponíveis',
             to: `${base}/products`,
             icon: PackageIcon,
         },

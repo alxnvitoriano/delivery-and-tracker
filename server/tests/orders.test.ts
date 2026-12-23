@@ -36,7 +36,7 @@ interface OrderBody {
 
 interface QuoteBody {
     quote: {
-        items: { productId: string; price: number; quantity: number; total: number; stock: number }[]
+        items: { productId: string; price: number; quantity: number; total: number }[]
         subtotal: number
         deliveryFee: number
         total: number
@@ -68,8 +68,8 @@ beforeEach(async () => {
     partner = await ctx.loginAs(UserRole.ENTREGADOR, { name: 'Carlos Entregador' })
     await ctx.repos.users.setAvailability(partner.record.id, true)
     addressId = await createAddress(customer.accessToken)
-    banana = await seedProduct('Banana Prata', 690, 10)
-    leite = await seedProduct('Leite Integral', 549, 3)
+    banana = await seedProduct('Banana Prata', 690)
+    leite = await seedProduct('Leite Integral', 549)
 })
 
 afterEach(async () => {
@@ -78,7 +78,7 @@ afterEach(async () => {
 
 // ---- ajudantes ----
 
-const seedProduct = (name: string, priceCents: number, stock: number, overrides: Partial<CreateProductData> = {}) =>
+const seedProduct = (name: string, priceCents: number, overrides: Partial<CreateProductData> = {}) =>
     ctx.repos.products.create({
         storeId: PRIMARY_STORE_ID,
         name,
@@ -87,14 +87,13 @@ const seedProduct = (name: string, priceCents: number, stock: number, overrides:
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/produto.jpg',
         unit: 'un',
-        stock,
+        isAvailable: true,
         isOrganic: false,
         isActive: true,
         searchText: name.toLowerCase(),
         ...overrides,
     })
 
-const stockOf = async (product: Product): Promise<number> => (await ctx.repos.products.findById(product.id))?.stock ?? -1
 
 async function createAddress(token: string, body: Record<string, unknown> = {}): Promise<string> {
     const res = await ctx.request('POST', '/api/addresses', {
@@ -167,7 +166,7 @@ describe('POST /api/orders/quote', () => {
     })
 
     it('a entrega só é grátis acima de R$ 60', async () => {
-        const cesta = await seedProduct('Cesta de frutas', 3000, 5)
+        const cesta = await seedProduct('Cesta de frutas', 3000)
         const exactly60 = expectSuccess<QuoteBody>(
             await post('/api/orders/quote', customer.accessToken, { items: [{ productId: cesta.id, quantity: 2 }] }),
             200
@@ -189,26 +188,29 @@ describe('POST /api/orders/quote', () => {
     })
 
     it('diz o que mudou em cada item indisponível', async () => {
-        const oculto = await seedProduct('Produto oculto', 1000, 5, { isActive: false })
-        const esgotado = await seedProduct('Produto esgotado', 1000, 0)
+        const oculto = await seedProduct('Produto oculto', 1000, { isActive: false })
+        const emFalta = await seedProduct('Produto em falta', 1000, { isAvailable: false })
         const missingId = randomUUID()
 
         const res = await post('/api/orders/quote', customer.accessToken, {
             items: [
                 { productId: banana.id, quantity: 1 },
-                { productId: leite.id, quantity: 5 },
                 { productId: oculto.id, quantity: 1 },
-                { productId: esgotado.id, quantity: 1 },
+                { productId: emFalta.id, quantity: 1 },
                 { productId: missingId, quantity: 1 },
             ],
         })
         const error = expectError(res, 409, ErrorCode.ITEMS_UNAVAILABLE)
         assert.deepEqual(error.details, {
-            [leite.id]: 'Só restam 3 unidades.',
             [oculto.id]: 'Produto indisponível.',
-            [esgotado.id]: 'Produto esgotado.',
+            [emFalta.id]: 'Produto indisponível.',
             [missingId]: 'Produto indisponível.',
         })
+    })
+
+    it('produto disponível não tem limite de unidades além do máximo por item', async () => {
+        const res = await post('/api/orders/quote', customer.accessToken, { items: [{ productId: banana.id, quantity: 99 }] })
+        assert.equal(expectSuccess<QuoteBody>(res, 200).quote.subtotal, 683.1)
     })
 
     it('valida o carrinho: lista, quantidade, produto repetido e campos de preço', async () => {
@@ -238,7 +240,7 @@ describe('POST /api/orders/quote', () => {
 })
 
 describe('POST /api/orders', () => {
-    it('grava o pedido com preço e endereço copiados e baixa o estoque', async () => {
+    it('grava o pedido com preço e endereço copiados', async () => {
         const order = await placeOrder({
             items: [
                 { productId: banana.id, quantity: 2 },
@@ -272,8 +274,6 @@ describe('POST /api/orders', () => {
         assert.equal(order.customer.email, customer.record.email)
         assert.equal(order.deliveryPartner, null)
         assert.deepEqual(order.statusHistory.map((event) => [event.status, event.actorRole]), [['PENDING', 'CLIENTE']])
-        assert.equal(await stockOf(banana), 8)
-        assert.equal(await stockOf(leite), 2)
 
         // mudar o produto ou o endereço depois não altera o pedido
         ctx.repos.products.set(banana.id, { priceCents: 990, name: 'Banana Nanica' })
@@ -289,7 +289,6 @@ describe('POST /api/orders', () => {
 
     it('recusa o pedido se o total visto na revisão mudou', async () => {
         expectError(await orderRequest({ expectedTotal: 18 }), 409, ErrorCode.PRICE_CHANGED)
-        assert.equal(await stockOf(banana), 10)
 
         const order = await placeOrder({ expectedTotal: 18.79 })
         assert.equal(order.total, 18.79)
@@ -321,7 +320,8 @@ describe('POST /api/orders', () => {
         assert.equal(expectError(res, 400, ErrorCode.VALIDATION_ERROR).details?.addressId, 'Endereço não encontrado.')
     })
 
-    it('sem estoque para um item, nada é gravado', async () => {
+    it('com um item indisponível, nada é gravado', async () => {
+        ctx.repos.products.set(leite.id, { isAvailable: false })
         const res = await orderRequest({
             items: [
                 { productId: banana.id, quantity: 2 },
@@ -329,7 +329,6 @@ describe('POST /api/orders', () => {
             ],
         })
         expectError(res, 409, ErrorCode.ITEMS_UNAVAILABLE)
-        assert.equal(await stockOf(banana), 10)
         const mine = expectSuccess<OrderPageBody>(
             await ctx.request('GET', '/api/orders/mine', { token: customer.accessToken }),
             200
@@ -341,15 +340,13 @@ describe('POST /api/orders', () => {
         // a loja muda o preço no meio do caminho
         ctx.repos.orders.beforeNextCreate(async () => ctx.repos.products.set(banana.id, { priceCents: 790 }))
         expectError(await orderRequest(), 409, ErrorCode.PRICE_CHANGED)
-        assert.equal(await stockOf(banana), 10)
 
-        // outro pedido leva quase todo o estoque no meio do caminho
-        ctx.repos.orders.beforeNextCreate(async () => ctx.repos.products.set(banana.id, { stock: 1 }))
+        // o produto acaba no meio do caminho
+        ctx.repos.orders.beforeNextCreate(async () => ctx.repos.products.set(banana.id, { isAvailable: false }))
         const res = await orderRequest()
         assert.deepEqual(expectError(res, 409, ErrorCode.ITEMS_UNAVAILABLE).details, {
-            [banana.id]: 'Só resta 1 unidade.',
+            [banana.id]: 'Produto indisponível.',
         })
-        assert.equal(await stockOf(banana), 1)
     })
 
     it('só clientes fazem pedidos', async () => {
@@ -527,9 +524,8 @@ describe('etapas do pedido', () => {
 })
 
 describe('cancelamento', () => {
-    it('o cliente cancela antes do entregador, e o estoque volta', async () => {
+    it('o cliente cancela antes do entregador', async () => {
         const { id } = await placeOrder()
-        assert.equal(await stockOf(banana), 8)
 
         const cancelled = orderOf(await post(`/api/orders/${id}/cancel`, customer.accessToken))
         assert.equal(cancelled.status, 'CANCELLED')
@@ -537,11 +533,9 @@ describe('cancelamento', () => {
             [cancelled.statusHistory.slice(-1)[0]?.status, cancelled.statusHistory.slice(-1)[0]?.actorRole],
             ['CANCELLED', 'CLIENTE']
         )
-        assert.equal(await stockOf(banana), 10)
 
         const again = await post(`/api/orders/${id}/cancel`, customer.accessToken)
         assert.equal(expectError(again, 409, ErrorCode.ORDER_STATUS_CONFLICT).message, 'Este pedido já foi cancelado.')
-        assert.equal(await stockOf(banana), 10)
     })
 
     it('com o entregador, só a loja cancela, e precisa do motivo', async () => {
@@ -557,7 +551,6 @@ describe('cancelamento', () => {
         const cancelled = orderOf(await post(`/api/orders/${id}/cancel`, adminToken, { reason: 'Cliente ausente' }))
         assert.equal(cancelled.status, 'CANCELLED')
         assert.equal(cancelled.statusHistory.slice(-1)[0]?.note, 'Cliente ausente')
-        assert.equal(await stockOf(banana), 10)
         // o entregador continua vendo o pedido, agora cancelado
         assert.equal((await getOrder(id, partner.accessToken)).status, 'CANCELLED')
     })
@@ -569,7 +562,6 @@ describe('cancelamento', () => {
 
         const res = await post(`/api/orders/${id}/cancel`, adminToken, { reason: 'Engano' })
         assert.equal(expectError(res, 409, ErrorCode.ORDER_STATUS_CONFLICT).message, 'Este pedido já foi entregue.')
-        assert.equal(await stockOf(banana), 8)
     })
 
     it('entregador não cancela pedido', async () => {
