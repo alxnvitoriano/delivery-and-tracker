@@ -241,6 +241,9 @@ caminho completo (`/api/orders`), igual ao do Render.
 
 Diferenças em relação ao Render, porque cada requisição roda numa função serverless:
 
+- **Log de início:** as linhas "ligado/desligado" das seções 2.1 a 2.4 não aparecem nos
+  registros do Vercel. Confira pelo próprio site (por exemplo, o botão **Escolher foto** no
+  cadastro de produto).
 - **Varredura de pagamentos desligada:** um Pix vencido de um pedido que ninguém abriu
   só é cancelado (e o estoque devolvido) quando o pedido é aberto ou o webhook chega.
 - **E-mails:** o servidor espera o envio do aviso de pedido antes de responder (uma ação

@@ -165,7 +165,7 @@ export interface OrderRepository {
 const NO_PARTNER_LOCATION = { partnerLat: null, partnerLng: null, partnerLocatedAt: null }
 
 // várias consultas na mesma transação: folga para a latência até a Neon
-const TRANSACTION_OPTIONS = { maxWait: 5_000, timeout: 20_000 }
+const TRANSACTION_OPTIONS = { timeout: 20_000 }
 
 const NEWEST_FIRST: Prisma.OrderOrderByWithRelationInput[] = [{ createdAt: 'desc' }, { id: 'asc' }]
 
@@ -216,7 +216,7 @@ export class PrismaOrderRepository implements OrderRepository {
 
     async list({ skip, take, ...filter }: OrderListFilter) {
         const where = toWhere(filter)
-        const [items, total] = await this.prisma.$transaction([
+        const [items, total] = await Promise.all([
             this.prisma.order.findMany({ where, include: ORDER_DETAILS, orderBy: NEWEST_FIRST, skip, take }),
             this.prisma.order.count({ where }),
         ])
