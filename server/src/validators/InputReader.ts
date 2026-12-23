@@ -7,6 +7,8 @@ export interface StringRule {
     patternMessage?: string
     // troca sequências de espaços por um só (nomes)
     collapseSpaces?: boolean
+    // mantém as quebras de linha (comentários); sem isso elas são removidas
+    multiline?: boolean
     // aceita "" como valor (ex.: apagar uma descrição) em vez de tratar como ausente
     allowEmpty?: boolean
 }
@@ -18,6 +20,7 @@ export interface MoneyRange {
 }
 
 const CONTROL_CHARS = /[\u0000-\u001F\u007F]/g
+const CONTROL_CHARS_EXCEPT_NEWLINE = /[\u0000-\u0009\u000B-\u001F\u007F]/g
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 // limite do bcrypt: bytes além de 72 são ignorados no hash
 const PASSWORD_MAX_BYTES = 72
@@ -311,7 +314,7 @@ export class InputReader {
             return undefined
         }
 
-        let value = raw.replace(CONTROL_CHARS, '').trim()
+        let value = (rule.multiline ? cleanLines(raw) : raw.replace(CONTROL_CHARS, '')).trim()
         if (rule.collapseSpaces) value = value.replace(/\s+/g, ' ')
 
         if (rule.min !== undefined && value.length < rule.min) {
@@ -352,6 +355,13 @@ export class InputReader {
         this.errors[field] ??= message
     }
 }
+
+// texto de várias linhas: no máximo uma linha em branco seguida
+const cleanLines = (text: string): string =>
+    text
+        .replace(/\r\n?/g, '\n')
+        .replace(CONTROL_CHARS_EXCEPT_NEWLINE, '')
+        .replace(/\n{3,}/g, '\n\n')
 
 // Aceita objetos literais e os de protótipo nulo (como o req.query do Express).
 function isPlainObject(value: unknown): value is Record<string, unknown> {

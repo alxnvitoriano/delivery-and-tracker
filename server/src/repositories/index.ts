@@ -7,6 +7,7 @@ import { PrismaProductRepository, type ProductRepository } from './ProductReposi
 import { PrismaPushSubscriptionRepository, type PushSubscriptionRepository } from './PushSubscriptionRepository.js'
 import { PrismaRateLimitRepository, type RateLimitRepository } from './RateLimitRepository.js'
 import { PrismaRefreshTokenRepository, type RefreshTokenRepository } from './RefreshTokenRepository.js'
+import { PrismaReviewRepository, type ReviewRepository } from './ReviewRepository.js'
 import { PrismaStoreRepository, type StoreRepository } from './StoreRepository.js'
 import { PrismaUserRepository, type UserRepository } from './UserRepository.js'
 
@@ -17,6 +18,7 @@ export interface Repositories {
     products: ProductRepository
     addresses: AddressRepository
     orders: OrderRepository
+    reviews: ReviewRepository
     store: StoreRepository
     // exclusão da conta a pedido do titular
     accounts: AccountRepository
@@ -33,6 +35,7 @@ export const createPrismaRepositories = (prisma: PrismaClient): Repositories => 
     products: new PrismaProductRepository(prisma),
     addresses: new PrismaAddressRepository(prisma),
     orders: new PrismaOrderRepository(prisma),
+    reviews: new PrismaReviewRepository(prisma),
     store: new PrismaStoreRepository(prisma),
     accounts: new PrismaAccountRepository(prisma),
     pushSubscriptions: new PrismaPushSubscriptionRepository(prisma),

@@ -14,6 +14,7 @@ import type {
     Payment,
     Product,
     RefreshToken,
+    Review,
     Store,
     User,
 } from '../../src/generated/prisma/client.js'
@@ -62,6 +63,13 @@ import {
     type StoredPushSubscription,
 } from '../../src/repositories/PushSubscriptionRepository.js'
 import type { NewRefreshToken, RefreshTokenRepository } from '../../src/repositories/RefreshTokenRepository.js'
+import type {
+    NewReviewData,
+    RatingSummary,
+    ReviewDetails,
+    ReviewListFilter,
+    ReviewRepository,
+} from '../../src/repositories/ReviewRepository.js'
 import type {
     CreateUserData,
     DeliveryPartnerUpdate,
@@ -625,6 +633,15 @@ export class InMemoryOrderRepository implements OrderRepository {
         return { items: matches.slice(skip, skip + take).map((order) => this.details(order)), total: matches.length }
     }
 
+    async hasReceived(userId: string, productId: string) {
+        return [...this.orders.values()].some(
+            (order) =>
+                order.userId === userId &&
+                order.status === OrderStatus.DELIVERED &&
+                this.items.some((item) => item.orderId === order.id && item.productId === productId)
+        )
+    }
+
     async changeStatus(change: StatusChange) {
         const current = this.orders.get(change.orderId)
         if (!current || !change.from.includes(current.status) || current.deliveryPartnerId !== change.expectedPartnerId) {
@@ -1076,12 +1093,138 @@ export class InMemoryRateLimitRepository implements RateLimitRepository {
     }
 }
 
+export class InMemoryReviewRepository implements ReviewRepository {
+    private readonly reviews = new Map<string, Review>()
+    private lastCreatedAt = 0
+
+    constructor(
+        private readonly users: InMemoryUserRepository,
+        private readonly products: InMemoryProductRepository
+    ) {}
+
+    // conta excluída: as notas ficam, sem o comentário
+    eraseCommentsOfUser(userId: string): void {
+        for (const review of this.reviews.values()) {
+            if (review.userId === userId) this.reviews.set(review.id, { ...review, comment: '' })
+        }
+    }
+
+    async save({ userId, productId, rating, comment }: NewReviewData) {
+        const current = [...this.reviews.values()].find((item) => item.userId === userId && item.productId === productId)
+        // datas sempre crescentes: "a mais recente" fica previsível nos testes
+        this.lastCreatedAt = Math.max(Date.now(), this.lastCreatedAt + 1)
+        const now = new Date(this.lastCreatedAt)
+        return this.write(
+            current
+                ? { ...current, rating, comment, updatedAt: now }
+                : {
+                      id: randomUUID(),
+                      productId,
+                      userId,
+                      rating,
+                      comment,
+                      reply: '',
+                      repliedAt: null,
+                      hiddenAt: null,
+                      createdAt: now,
+                      updatedAt: now,
+                  }
+        )
+    }
+
+    async findById(id: string) {
+        const review = this.reviews.get(id)
+        return review ? this.details(review) : null
+    }
+
+    async list({ productId, storeId, visibleOnly, unanswered, skip, take }: ReviewListFilter) {
+        const all = await this.newestFirst()
+        const matches = all
+            .filter((review) => productId === undefined || review.productId === productId)
+            .filter((review) => storeId === undefined || review.product.storeId === storeId)
+            .filter((review) => !(visibleOnly || unanswered) || review.hiddenAt === null)
+            .filter((review) => !unanswered || review.reply === '')
+        return { items: matches.slice(skip, skip + take), total: matches.length }
+    }
+
+    async listByUser(userId: string, productIds?: string[]) {
+        const all = await this.newestFirst()
+        return all.filter(
+            (review) => review.userId === userId && (productIds === undefined || productIds.includes(review.productId))
+        )
+    }
+
+    async countByRating(productId: string) {
+        const counts = new Map<number, number>()
+        for (const review of this.reviews.values()) {
+            if (review.productId !== productId || review.hiddenAt) continue
+            counts.set(review.rating, (counts.get(review.rating) ?? 0) + 1)
+        }
+        return counts
+    }
+
+    async storeSummary(storeId: string) {
+        return summarizeRatings((await this.newestFirst()).filter((review) => review.product.storeId === storeId))
+    }
+
+    async reply(id: string, reply: string, at: Date) {
+        return this.write({ ...this.existing(id), reply, repliedAt: at, updatedAt: new Date() })
+    }
+
+    async setHidden(id: string, hiddenAt: Date | null) {
+        return this.write({ ...this.existing(id), hiddenAt, updatedAt: new Date() })
+    }
+
+    private existing(id: string): Review {
+        const review = this.reviews.get(id)
+        if (!review) throw new Error(`Avaliação ${id} não existe`)
+        return review
+    }
+
+    // grava com os CHECKs da migration 20261223180000_product_reviews e refaz a média do produto
+    private async write(review: Review): Promise<ReviewDetails> {
+        if (review.rating < 1 || review.rating > 5) throw new Error('CHECK Review_rating_range')
+        if ((review.reply === '') !== (review.repliedAt === null)) throw new Error('CHECK Review_reply_dated')
+        this.reviews.set(review.id, review)
+        const { average, count } = summarizeRatings(
+            [...this.reviews.values()].filter((item) => item.productId === review.productId)
+        )
+        this.products.set(review.productId, { rating: average, reviewCount: count })
+        return this.details(review)
+    }
+
+    private async newestFirst(): Promise<ReviewDetails[]> {
+        const all = await Promise.all([...this.reviews.values()].map((review) => this.details(review)))
+        return all.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : 1))
+    }
+
+    private async details(review: Review): Promise<ReviewDetails> {
+        const [user, product] = await Promise.all([
+            this.users.findById(review.userId),
+            this.products.findById(review.productId),
+        ])
+        if (!user || !product) throw new Error('FOREIGN KEY Review')
+        return {
+            ...review,
+            user: { name: user.name, deletedAt: user.deletedAt },
+            product: { id: product.id, name: product.name, image: product.image, storeId: product.storeId },
+        }
+    }
+}
+
+function summarizeRatings(reviews: Review[]): RatingSummary {
+    const visible = reviews.filter((review) => review.hiddenAt === null)
+    const points = visible.reduce((sum, review) => sum + review.rating, 0)
+    return { average: visible.length === 0 ? 0 : points / visible.length, count: visible.length }
+}
+
 export class InMemoryAccountRepository implements AccountRepository {
     constructor(
         private readonly repos: {
             users: InMemoryUserRepository
             addresses: InMemoryAddressRepository
             orders: InMemoryOrderRepository
+            reviews: InMemoryReviewRepository
             refreshTokens: InMemoryRefreshTokenRepository
             passwordResetTokens: InMemoryPasswordResetTokenRepository
             pushSubscriptions: InMemoryPushSubscriptionRepository
@@ -1089,10 +1232,11 @@ export class InMemoryAccountRepository implements AccountRepository {
     ) {}
 
     async erase(erasure: AccountErasure): Promise<void> {
-        const { users, addresses, orders, refreshTokens, passwordResetTokens, pushSubscriptions } = this.repos
+        const { users, addresses, orders, reviews, refreshTokens, passwordResetTokens, pushSubscriptions } = this.repos
         users.erase(erasure)
         addresses.deleteAllOfUser(erasure.userId)
         orders.eraseShippingOfUser(erasure.userId)
+        reviews.eraseCommentsOfUser(erasure.userId)
         pushSubscriptions.deleteAllOfUser(erasure.userId)
         for (const [id, token] of refreshTokens.tokens) if (token.userId === erasure.userId) refreshTokens.tokens.delete(id)
         for (const [id, token] of passwordResetTokens.tokens)
@@ -1107,6 +1251,7 @@ export interface InMemoryRepositories extends Repositories {
     products: InMemoryProductRepository
     addresses: InMemoryAddressRepository
     orders: InMemoryOrderRepository
+    reviews: InMemoryReviewRepository
     store: InMemoryStoreRepository
     accounts: InMemoryAccountRepository
     pushSubscriptions: InMemoryPushSubscriptionRepository
@@ -1125,6 +1270,7 @@ export const createInMemoryRepositories = (
     const passwordResetTokens = new InMemoryPasswordResetTokenRepository()
     const addresses = new InMemoryAddressRepository()
     const orders = new InMemoryOrderRepository(users, products, store)
+    const reviews = new InMemoryReviewRepository(users, products)
     const pushSubscriptions = new InMemoryPushSubscriptionRepository()
     return {
         users,
@@ -1133,11 +1279,13 @@ export const createInMemoryRepositories = (
         products,
         addresses,
         orders,
+        reviews,
         store,
         accounts: new InMemoryAccountRepository({
             users,
             addresses,
             orders,
+            reviews,
             refreshTokens,
             passwordResetTokens,
             pushSubscriptions,

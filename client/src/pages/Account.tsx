@@ -458,6 +458,10 @@ function DeleteAccountModal({ onClose }: { onClose: () => void }) {
                         hora.
                     </li>
                     <li>Os pedidos ficam para a loja, sem os seus dados.</li>
+                    <li>
+                        Os comentários das suas avaliações também são apagados;
+                        as notas ficam, sem o seu nome.
+                    </li>
                     <li>Não dá para desfazer.</li>
                 </ul>
                 <Field

@@ -19,7 +19,7 @@ export const ORIGINAL_PRICE_MESSAGE = 'O preço original deve ser maior que o pr
 export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'rating', 'name'] as const
 export type ProductSort = (typeof PRODUCT_SORTS)[number]
 
-// Campos que o admin envia. rating e reviewCount virão das avaliações.
+// Campos que o admin envia. rating e reviewCount vêm das avaliações.
 const PRODUCT_FIELDS = [
     'name',
     'description',

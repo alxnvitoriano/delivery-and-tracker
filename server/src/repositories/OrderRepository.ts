@@ -143,6 +143,8 @@ export interface OrderRepository {
     findById(id: string): Promise<OrderDetails | null>
     // mais recentes primeiro
     list(filter: OrderListFilter): Promise<{ items: OrderDetails[]; total: number }>
+    // o cliente já recebeu este produto em algum pedido
+    hasReceived(userId: string, productId: string): Promise<boolean>
     // Muda a etapa e registra na linha do tempo. Devolve null, sem mudar nada,
     // se o pedido mudou de etapa ou de entregador desde a leitura. Apaga a
     // posição do entregador, que só vale para a etapa "saiu para entrega".
@@ -212,6 +214,14 @@ export class PrismaOrderRepository implements OrderRepository {
 
     findById(id: string) {
         return this.prisma.order.findUnique({ where: { id }, include: ORDER_DETAILS })
+    }
+
+    async hasReceived(userId: string, productId: string) {
+        const order = await this.prisma.order.findFirst({
+            where: { userId, status: OrderStatus.DELIVERED, items: { some: { productId } } },
+            select: { id: true },
+        })
+        return order !== null
     }
 
     async list({ skip, take, ...filter }: OrderListFilter) {

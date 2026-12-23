@@ -15,16 +15,18 @@ import {
 import type { Product } from '../types'
 import { useAuth } from '../context/useAuth'
 import { useCart } from '../context/useCart'
-import DummyReviewsSection from '../assets/DummyReviewsSection'
 import ProductCard from '../components/ProductCard'
+import ProductReviewsSection from '../components/ProductReviewsSection'
+import StarRating from '../components/StarRating'
 import Loading from '../components/Loading'
 import LoadError from '../components/LoadError'
 import { useRemoteData } from '../hooks/useRemoteData'
 import { ApiError, errorMessage } from '../services/api'
 import { getProduct, listProducts } from '../services/products'
+import { listProductReviews } from '../services/reviews'
 import { getCategoryName } from '../utils/categories'
 import { formatPrice } from '../utils/pricing'
-import { formatRating } from '../utils/rating'
+import { formatRating, formatReviewCount } from '../utils/rating'
 
 const RELATED_COUNT = 5
 
@@ -110,6 +112,16 @@ function ProductDetails({ product }: { product: Product }) {
     const relatedProducts = (related.data?.items ?? [])
         .filter((p) => p.id !== product.id)
         .slice(0, RELATED_COUNT)
+
+    // avaliações do produto e a nota da loja, que vem na mesma resposta
+    const [reviewsPage, setReviewsPage] = useState(1)
+    const reviews = useRemoteData(
+        `reviews:${product.id}:${reviewsPage}`,
+        (signal) => listProductReviews(product.id, reviewsPage, signal)
+    )
+    // ao mudar de página, a anterior fica até a nova chegar
+    const shownReviews = reviews.data ?? reviews.lastData
+    const storeRating = shownReviews?.store
 
     const cartItem = items.find((item) => item.product.id === product.id)
     const inCart = !!cartItem
@@ -232,6 +244,19 @@ function ProductDetails({ product }: { product: Product }) {
                                 >
                                     {product.store.name}
                                 </Link>
+                                {storeRating && storeRating.count > 0 && (
+                                    <span
+                                        role="img"
+                                        aria-label={`Nota da loja: ${formatRating(storeRating.average)} de 5, ${formatReviewCount(storeRating.count)}`}
+                                        className="ml-2 inline-flex items-center gap-1 align-middle text-sm"
+                                    >
+                                        <StarIcon className="text-app-warning fill-app-warning size-3.5" />
+                                        <span className="text-app-text font-medium">
+                                            {formatRating(storeRating.average)}
+                                        </span>
+                                        ({storeRating.count})
+                                    </span>
+                                )}
                                 {!storeOpen && (
                                     <span className="ml-2 rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">
                                         Fechada agora
@@ -242,21 +267,14 @@ function ProductDetails({ product }: { product: Product }) {
                             {/* RATING */}
                             {product.rating > 0 && (
                                 <div className="mb-5 flex items-center gap-2">
-                                    <div className="flex items-center gap-0.5">
-                                        {[1, 2, 3, 4, 5].map((star) => (
-                                            <StarIcon
-                                                key={star}
-                                                className={`h-4 w-4 ${star <= Math.round(product.rating) ? 'text-app-warning fill-app-warning' : 'text-app-border'}`}
-                                            />
-                                        ))}
-                                    </div>
+                                    <StarRating value={product.rating} />
 
                                     <span className="text-sm font-medium">
                                         {formatRating(product.rating)}
                                     </span>
 
                                     <span className="text-app-text-light text-sm">
-                                        {product.reviewCount} avaliações
+                                        {formatReviewCount(product.reviewCount)}
                                     </span>
                                 </div>
                             )}
@@ -358,9 +376,14 @@ function ProductDetails({ product }: { product: Product }) {
                     </div>
                 </div>
                 {/* CUSTOMER REVIEWS */}
-                {product.reviewCount > 0 && (
-                    <DummyReviewsSection product={product} />
-                )}
+                <ProductReviewsSection
+                    storeName={product.store.name}
+                    reviews={shownReviews}
+                    error={reviews.error}
+                    loading={reviews.loading}
+                    onRetry={reviews.reload}
+                    onPageChange={setReviewsPage}
+                />
 
                 {/* RELATED PRODUCTS */}
                 {relatedProducts.length > 0 && (

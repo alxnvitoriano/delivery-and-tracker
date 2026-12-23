@@ -309,10 +309,67 @@ export interface Product {
     isOrganic: boolean
     // false: oculto na loja, só o ADMIN vê
     isActive: boolean
+    // média das avaliações dos clientes; 0 enquanto não há nenhuma
     rating: number
     reviewCount: number
     createdAt: string
     updatedAt: string
+}
+
+// --- Avaliações dos produtos ---
+
+export interface ReviewReply {
+    text: string
+    at: string
+}
+
+// Na página do produto: o nome vem só com a inicial do sobrenome ("Ana S.")
+export interface Review {
+    id: string
+    author: string
+    // de 1 a 5
+    rating: number
+    // '' quando o cliente deu só a nota
+    comment: string
+    // a resposta da loja; null enquanto ela não responde
+    reply: ReviewReply | null
+    createdAt: string
+}
+
+export interface RatingSummary {
+    // 0 quando não há avaliação
+    average: number
+    count: number
+}
+
+export interface ProductReviews extends Paginated<Review> {
+    // do produto todo, não só da página; stars vai da nota 5 para a 1
+    summary: RatingSummary & { stars: { rating: number; count: number }[] }
+    // a nota da loja: média de todos os produtos dela
+    store: RatingSummary
+}
+
+// A avaliação do próprio cliente
+export interface OwnReview {
+    productId: string
+    productName: string
+    rating: number
+    comment: string
+    reply: ReviewReply | null
+    // ocultada pela plataforma: não aparece no produto nem conta na média
+    hidden: boolean
+    createdAt: string
+}
+
+export interface ReviewInput {
+    rating: number
+    comment: string
+}
+
+// No painel da loja
+export interface PanelReview extends Review {
+    product: { id: string; name: string; image: string }
+    hidden: boolean
 }
 
 export interface CartItem {

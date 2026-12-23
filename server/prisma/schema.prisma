@@ -45,6 +45,7 @@ model User {
   refreshTokens       RefreshToken[]
   passwordResetTokens PasswordResetToken[]
   pushSubscriptions   PushSubscription[]
+  reviews             Review[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -144,16 +145,40 @@ model Product {
   isOrganic          Boolean     @default(false)
   // false: some da loja sem apagar; pedidos antigos guardam nome e preço próprios
   isActive           Boolean     @default(true)
+  // média e quantidade das avaliações visíveis, refeitas a cada mudança nelas
   rating             Float       @default(0)
   reviewCount        Int         @default(0)
   // nome e descrição em minúsculas e sem acentos, mantido pela API para a busca
   searchText         String      @default("")
   orderItems         OrderItem[]
+  reviews            Review[]
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
   @@index([isActive, category])
   @@index([storeId, isActive])
+}
+
+// Avaliação de um produto por um cliente que o recebeu: uma por cliente e
+// produto, que ele pode refazer. A loja responde uma vez (e pode corrigir a
+// resposta); só a plataforma oculta, e a oculta não conta na média.
+model Review {
+  id        String    @id @default(uuid())
+  productId String
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating    Int // de 1 a 5 estrelas
+  comment   String    @default("")
+  // "" enquanto a loja não responde
+  reply     String    @default("")
+  repliedAt DateTime?
+  hiddenAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@unique([userId, productId])
+  @@index([productId, createdAt])
 }
 
 // Etapas do pedido, na ordem. Cancelado pode vir de qualquer etapa antes de

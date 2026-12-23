@@ -18,6 +18,7 @@ import OrderStatusBadge from '../components/OrderStatusBadge'
 import ReasonModal from '../components/ReasonModal'
 import OrderOTP from '../components/OrderTracking/OrderOTP'
 import LiveMap from '../components/OrderTracking/LiveMap'
+import OrderReviews from '../components/OrderTracking/OrderReviews'
 import OrderTimeLine from '../components/OrderTracking/OrderTimeLine'
 import PixPayment from '../components/OrderTracking/PixPayment'
 import { getVehicleLabel } from '../components/Admin/vehicleOptions'
@@ -217,6 +218,9 @@ const OrdersTracking = () => {
                             )}
                         {order.deliveryCode && (
                             <OrderOTP code={order.deliveryCode} />
+                        )}
+                        {order.status === 'DELIVERED' && (
+                            <OrderReviews order={order} />
                         )}
                         <LiveMap order={order} />
                         <OrderTimeLine order={order} />
