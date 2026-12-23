@@ -49,7 +49,6 @@ export interface PublicQuote {
         price: number
         quantity: number
         total: number
-        stock: number
     }[]
     subtotal: number
     deliveryFee: number

@@ -13,7 +13,7 @@ import {
 export class ProductController {
     constructor(private readonly productService: ProductService) {}
 
-    // GET /api/products?category=&search=&minPrice=&maxPrice=&organic=&inStock=&onSale=&sort=&page=&limit=
+    // GET /api/products?category=&search=&minPrice=&maxPrice=&organic=&available=&onSale=&sort=&page=&limit=
     // Público. includeHidden=true inclui os ocultos: ADMIN (de qualquer loja) ou
     // LOJISTA (só os da loja dele).
     list = async (req: Request, res: Response): Promise<void> => {

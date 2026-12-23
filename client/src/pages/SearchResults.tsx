@@ -46,10 +46,10 @@ const SearchResults = () => {
 
     // Uma página só, com o máximo da API: os chips de categoria contam e
     // filtram esses resultados, e a relevância é calculada aqui no front.
-    // Sem estoque fica fora, como na listagem de produtos.
+    // Produto em falta fica fora, como na listagem de produtos.
     const apiQuery: ProductQuery = {
         search: query,
-        inStock: true,
+        available: true,
         sort: toApiSort(sort),
         limit: MAX_PAGE_LIMIT,
     }

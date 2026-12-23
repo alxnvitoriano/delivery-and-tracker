@@ -44,7 +44,7 @@ const product = (id: string, name: string): Product => ({
     image: '',
     category: 'lanchonetes',
     unit: 'un',
-    stock: 5,
+    isAvailable: true,
     isOrganic: false,
     isActive: true,
     rating: 0,

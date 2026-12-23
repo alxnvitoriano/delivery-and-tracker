@@ -12,7 +12,6 @@ const SEARCH_RULE: StringRule = { max: 100 }
 const PRICE_RANGE: MoneyRange = { minCents: 1, maxCents: 10_000_000 }
 // filtro de preço da loja: aceita 0 como mínimo
 const PRICE_FILTER_RANGE: MoneyRange = { minCents: 0, maxCents: 10_000_000 }
-const STOCK_RANGE = { min: 0, max: 1_000_000 }
 
 export const ORIGINAL_PRICE_MESSAGE = 'O preço original deve ser maior que o preço de venda.'
 
@@ -27,7 +26,7 @@ const PRODUCT_FIELDS = [
     'originalPrice',
     'image',
     'unit',
-    'stock',
+    'isAvailable',
     'isOrganic',
     'isActive',
 ] as const
@@ -42,7 +41,7 @@ export interface ListProductsQuery {
     minPriceCents?: number
     maxPriceCents?: number
     isOrganic?: boolean
-    inStock?: boolean
+    isAvailable?: boolean
     onSale?: boolean
     // inclui os ocultos; só ADMIN pode pedir
     includeHidden: boolean
@@ -60,7 +59,7 @@ export interface CreateProductInput {
     originalPriceCents: number | null
     image: string
     unit: string
-    stock: number
+    isAvailable: boolean
     isOrganic: boolean
     isActive: boolean
 }
@@ -74,7 +73,7 @@ export const validateProductId = (id: unknown): string => {
     return id
 }
 
-// GET /api/products?storeId=&category=&search=&minPrice=&maxPrice=&organic=&inStock=&onSale=&includeHidden=&sort=&page=&limit=
+// GET /api/products?storeId=&category=&search=&minPrice=&maxPrice=&organic=&available=&onSale=&includeHidden=&sort=&page=&limit=
 export const validateListProductsQuery = (query: unknown): ListProductsQuery => {
     const reader = new InputReader(query, [
         'storeId',
@@ -83,7 +82,7 @@ export const validateListProductsQuery = (query: unknown): ListProductsQuery => 
         'minPrice',
         'maxPrice',
         'organic',
-        'inStock',
+        'available',
         'onSale',
         'includeHidden',
         'sort',
@@ -108,7 +107,7 @@ export const validateListProductsQuery = (query: unknown): ListProductsQuery => 
         minPriceCents,
         maxPriceCents,
         isOrganic: reader.optionalBooleanString('organic'),
-        inStock: reader.optionalBooleanString('inStock'),
+        isAvailable: reader.optionalBooleanString('available'),
         onSale: reader.optionalBooleanString('onSale'),
         includeHidden: reader.optionalBooleanString('includeHidden') ?? false,
         sort: reader.optionalOneOf('sort', PRODUCT_SORTS) ?? 'newest',
@@ -130,7 +129,7 @@ export const validateCreateProduct = (body: unknown): CreateProductInput => {
         originalPriceCents: reader.nullableMoney('originalPrice', PRICE_RANGE) ?? null,
         image: reader.requiredString('image', IMAGE_URL_RULE),
         unit: reader.optionalString('unit', UNIT_RULE) ?? 'un',
-        stock: reader.optionalInteger('stock', STOCK_RANGE) ?? 0,
+        isAvailable: reader.optionalBoolean('isAvailable') ?? true,
         isOrganic: reader.optionalBoolean('isOrganic') ?? false,
         isActive: reader.optionalBoolean('isActive') ?? true,
     }
@@ -153,7 +152,7 @@ export const validateUpdateProduct = (body: unknown): UpdateProductInput => {
         originalPriceCents: reader.nullableMoney('originalPrice', PRICE_RANGE),
         image: reader.optionalString('image', IMAGE_URL_RULE),
         unit: reader.optionalString('unit', UNIT_RULE),
-        stock: reader.optionalInteger('stock', STOCK_RANGE),
+        isAvailable: reader.optionalBoolean('isAvailable'),
         isOrganic: reader.optionalBoolean('isOrganic'),
         isActive: reader.optionalBoolean('isActive'),
     }

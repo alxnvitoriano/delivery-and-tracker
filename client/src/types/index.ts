@@ -241,7 +241,6 @@ export interface QuoteItem {
     price: number
     quantity: number
     total: number
-    stock: number
 }
 
 export interface Quote {
@@ -305,7 +304,8 @@ export interface Product {
     // a da loja
     category: string
     unit: string
-    stock: number
+    // a loja liga e desliga; em falta, sai das listas e não entra em pedido
+    isAvailable: boolean
     isOrganic: boolean
     // false: oculto na loja, só o ADMIN vê
     isActive: boolean

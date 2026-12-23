@@ -129,8 +129,6 @@ export interface StatusChange {
     actorRole: UserRole | null
     // motivo, entregador atribuído etc.; vai para a linha do tempo
     note: string
-    // cancelamento: devolve ao estoque o que o pedido tinha baixado
-    restoreStock: boolean
     // muda o pagamento online na mesma transação
     payment?: PaymentUpdate
 }
@@ -142,9 +140,8 @@ export interface PartnerLocation {
 }
 
 export interface OrderRepository {
-    // Baixa o estoque e grava o pedido numa transação. Lança
-    // OrderItemChangedError, sem gravar nada, se um produto mudou de preço,
-    // saiu da loja ou ficou sem estoque depois da cotação.
+    // Grava o pedido. Lança OrderItemChangedError, sem gravar nada, se um produto
+    // mudou de preço, saiu da loja ou ficou indisponível depois da cotação.
     create(data: NewOrderData): Promise<OrderDetails>
     findById(id: string): Promise<OrderDetails | null>
     // mais recentes primeiro
@@ -186,21 +183,14 @@ export class PrismaOrderRepository implements OrderRepository {
 
     create({ userId, shipping, items, payment, ...data }: NewOrderData) {
         return this.prisma.$transaction(async (tx) => {
-            // Baixa condicional: só se o produto segue ativo, com o preço cotado e
-            // estoque suficiente. Sempre na ordem do id, para que dois pedidos com
-            // os mesmos produtos não se travem um ao outro.
-            for (const item of [...items].sort(byProductId)) {
-                const { count } = await tx.product.updateMany({
-                    where: {
-                        id: item.productId,
-                        isActive: true,
-                        priceCents: item.priceCents,
-                        stock: { gte: item.quantity },
-                    },
-                    data: { stock: { decrement: item.quantity } },
-                })
-                if (count === 0) throw new OrderItemChangedError(item.productId)
-            }
+            // confere de novo: a loja pode ter mexido num produto depois da cotação
+            const products = await tx.product.findMany({
+                where: { id: { in: items.map((item) => item.productId) }, isActive: true, isAvailable: true },
+                select: { id: true, priceCents: true },
+            })
+            const prices = new Map(products.map(({ id, priceCents }) => [id, priceCents]))
+            const changed = items.find((item) => prices.get(item.productId) !== item.priceCents)
+            if (changed) throw new OrderItemChangedError(changed.productId)
 
             return tx.order.create({
                 data: {
@@ -252,7 +242,6 @@ export class PrismaOrderRepository implements OrderRepository {
         paidAt,
         actorRole,
         note,
-        restoreStock,
         payment,
     }: StatusChange) {
         return this.prisma.$transaction(async (tx) => {
@@ -264,12 +253,6 @@ export class PrismaOrderRepository implements OrderRepository {
             if (count === 0) return null
 
             if (payment) await tx.payment.update({ where: { orderId }, data: payment })
-            if (restoreStock) {
-                const items = await tx.orderItem.findMany({ where: { orderId }, orderBy: { productId: 'asc' } })
-                for (const { productId, quantity } of items) {
-                    if (productId) await tx.product.update({ where: { id: productId }, data: { stock: { increment: quantity } } })
-                }
-            }
             await tx.orderStatusEvent.create({ data: { orderId, status: to, actorRole, note } })
             return tx.order.findUniqueOrThrow({ where: { id: orderId }, include: ORDER_DETAILS })
         }, TRANSACTION_OPTIONS)
@@ -341,9 +324,6 @@ export class PrismaOrderRepository implements OrderRepository {
         })
     }
 }
-
-const byProductId = (a: NewOrderItem, b: NewOrderItem): number =>
-    a.productId < b.productId ? -1 : a.productId > b.productId ? 1 : 0
 
 function toWhere({
     storeId,

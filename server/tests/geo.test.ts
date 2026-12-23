@@ -54,7 +54,7 @@ beforeEach(async () => {
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/banana.jpg',
         unit: 'kg',
-        stock: 10,
+        isAvailable: true,
         isOrganic: false,
         isActive: true,
         searchText: 'banana prata',
@@ -292,6 +292,5 @@ describe('pedido com endereço sem ponto no mapa', () => {
             paymentMethod: 'CASH',
         })
         assert.match(expectError(res, 400, ErrorCode.VALIDATION_ERROR).details?.addressId ?? '', /ponto deste endereço/)
-        assert.equal((await ctx.repos.products.findById(banana.id))?.stock, 10)
     })
 })

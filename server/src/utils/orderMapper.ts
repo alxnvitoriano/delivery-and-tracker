@@ -111,7 +111,6 @@ export const toPublicQuote = (cart: PricedCart): PublicQuote => ({
         price: toReais(product.priceCents),
         quantity,
         total: toReais(product.priceCents * quantity),
-        stock: product.stock,
     })),
     subtotal: toReais(cart.subtotalCents),
     deliveryFee: toReais(cart.deliveryFeeCents),

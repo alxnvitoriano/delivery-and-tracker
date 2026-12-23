@@ -90,7 +90,7 @@ const seedProduct = (storeId: string, name: string, priceCents: number) =>
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/produto.jpg',
         unit: 'un',
-        stock: 50,
+        isAvailable: true,
         isOrganic: false,
         isActive: true,
         searchText: name.toLowerCase(),
@@ -215,7 +215,6 @@ describe('carrinho e entrega por loja', () => {
             paymentMethod: 'CASH',
         })
         expectError(order, 409, ErrorCode.STORE_CLOSED)
-        assert.equal((await ctx.repos.products.findById(xBurguer.id))?.stock, 50, 'nada sai do estoque')
     })
 })
 

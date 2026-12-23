@@ -118,8 +118,8 @@ const Checkout = () => {
     }
 
     const handleOrderError = (error: unknown) => {
-        // cartão recusado: o pedido foi cancelado e o estoque voltou; o motivo
-        // aparece junto do formulário, para tentar outro cartão
+        // cartão recusado: o pedido foi cancelado; o motivo aparece junto do
+        // formulário, para tentar outro cartão
         if (error instanceof ApiError && error.code === 'PAYMENT_REJECTED') {
             setCardError(error.message)
             return
@@ -131,7 +131,7 @@ const Checkout = () => {
             )
         )
         if (!(error instanceof ApiError)) return
-        // preço ou estoque mudaram: a nova cotação mostra o que mudou
+        // preço ou disponibilidade mudaram: a nova cotação mostra o que mudou
         if (
             error.code === 'PRICE_CHANGED' ||
             error.code === 'ITEMS_UNAVAILABLE'

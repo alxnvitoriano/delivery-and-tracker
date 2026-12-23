@@ -12,7 +12,7 @@ const QuoteAlert = ({ quoteState }: { quoteState: QuoteState }) => {
         return (
             <p className="text-app-text-light flex items-center gap-2 text-xs">
                 <Loader2Icon className="size-3 animate-spin" />
-                Conferindo preços e estoque...
+                Conferindo preços e disponibilidade...
             </p>
         )
     }

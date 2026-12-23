@@ -74,7 +74,7 @@ async function setUp(): Promise<void> {
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/banana.jpg',
         unit: 'un',
-        stock: 10,
+        isAvailable: true,
         isOrganic: false,
         isActive: true,
         searchText: 'banana prata',
@@ -101,7 +101,6 @@ const getOrder = async (id: string, token = customer.accessToken): Promise<Order
 
 const post = (path: string, token: string, body?: unknown) => ctx.request('POST', path, { token, body })
 
-const stock = async (): Promise<number> => (await ctx.repos.products.findById(banana.id))?.stock ?? -1
 
 const adminList = async (): Promise<string[]> => {
     const res = await ctx.request('GET', '/api/orders', { token: adminToken })
@@ -157,7 +156,6 @@ describe('GET /api/payments/config', () => {
 
         const res = await orderRequest()
         assert.match(expectError(res, 400, ErrorCode.VALIDATION_ERROR).details?.paymentMethod ?? '', /indisponível/)
-        assert.equal(await stock(), 10)
     })
 })
 
@@ -169,7 +167,6 @@ describe('Pix', () => {
         assert.equal(order.payment?.status, 'PENDING')
         assert.equal(order.payment?.pix?.qrCode, '00020126PIXORD000001')
         assert.equal(order.payment?.expiresAt, new Date(ctx.clock.now().getTime() + 30 * MINUTE_MS).toISOString())
-        assert.equal(await stock(), 8, 'o estoque fica reservado enquanto o Pix não vence')
 
         const sent = ctx.gateway.created[0]
         assert.equal(sent?.externalReference, order.id)
@@ -204,7 +201,7 @@ describe('Pix', () => {
         assert.deepEqual(await adminList(), [order.id])
     })
 
-    it('vencido, cancela a cobrança e o pedido e devolve o estoque', async () => {
+    it('vencido, cancela a cobrança e o pedido', async () => {
         const order = await placePix()
         await passTheDeadline()
 
@@ -212,7 +209,6 @@ describe('Pix', () => {
         assert.equal(expired.status, 'CANCELLED')
         assert.equal(expired.payment?.status, 'EXPIRED')
         assert.deepEqual(lastEvent(expired), { status: 'CANCELLED', actorRole: null, note: 'Pix não pago no prazo.' })
-        assert.equal(await stock(), 10)
         assert.ok(ctx.gateway.calls.includes(`cancel:${ctx.gateway.lastOrderId()}`))
         assert.equal(ctx.gateway.get(ctx.gateway.lastOrderId()).status, 'canceled')
     })
@@ -232,7 +228,6 @@ describe('Pix', () => {
         const cancelled = orderOf(await post(`/api/orders/${order.id}/cancel`, customer.accessToken, {}))
         assert.equal(cancelled.status, 'CANCELLED')
         assert.equal(cancelled.payment?.status, 'CANCELLED')
-        assert.equal(await stock(), 10)
         const id = ctx.gateway.lastOrderId()
         assert.ok(ctx.gateway.calls.includes(`cancel:${id}`))
         assert.ok(!ctx.gateway.calls.includes(`refund:${id}`))
@@ -254,7 +249,6 @@ describe('Pix', () => {
         ctx.gateway.willFail('cancel', new GatewayError('sem resposta', 0, 'network_error'))
         expectError(await post(`/api/orders/${order.id}/cancel`, customer.accessToken, {}), 503, ErrorCode.PAYMENT_UNAVAILABLE)
         assert.equal((await getOrder(order.id)).status, 'AWAITING_PAYMENT')
-        assert.equal(await stock(), 8)
     })
 })
 
@@ -277,7 +271,7 @@ describe('cartão de crédito online', () => {
         assert.deepEqual(sent?.payer.identification, { type: 'CPF', number: '12345678909' })
     })
 
-    it('recusado: 402 com o motivo, pedido cancelado e estoque de volta', async () => {
+    it('recusado: 402 com o motivo e pedido cancelado', async () => {
         ctx.gateway.willCreate({ status: 'failed', statusDetail: 'card_insufficient_amount' })
         const res = await orderRequest({ paymentMethod: 'CARD_ONLINE', card: CARD })
         const error = expectError(res, 402, ErrorCode.PAYMENT_REJECTED)
@@ -288,7 +282,6 @@ describe('cartão de crédito online', () => {
         assert.equal(order.status, 'CANCELLED')
         assert.equal(order.payment?.status, 'REJECTED')
         assert.equal(order.payment?.message, 'Saldo ou limite insuficiente. Tente outro cartão.')
-        assert.equal(await stock(), 10)
         assert.deepEqual(await adminList(), [])
     })
 
@@ -329,7 +322,6 @@ describe('cartão de crédito online', () => {
             'Só pagamento à vista.'
         )
         assert.equal(ctx.gateway.calls.length, 0)
-        assert.equal(await stock(), 10)
     })
 })
 
@@ -342,10 +334,9 @@ describe('falhas do Mercado Pago ao criar a cobrança', () => {
         assert.equal(ctx.gateway.created[0]?.idempotencyKey, ctx.gateway.created[1]?.idempotencyKey)
     })
 
-    it('erro do Mercado Pago: 503, nada cobrado, pedido cancelado e estoque de volta', async () => {
+    it('erro do Mercado Pago: 503, nada cobrado e pedido cancelado', async () => {
         ctx.gateway.willCreate(new GatewayError('payer inválido', 400, 'invalid_payer'))
         expectError(await orderRequest(), 503, ErrorCode.PAYMENT_UNAVAILABLE)
-        assert.equal(await stock(), 10)
         const res = await ctx.request('GET', '/api/orders/mine', { token: customer.accessToken })
         const [order] = expectSuccess<{ items: OrderBody[] }>(res, 200).items
         assert.equal(order?.status, 'CANCELLED')
@@ -359,7 +350,6 @@ describe('estorno', () => {
         const cancelled = orderOf(await post(`/api/orders/${order.id}/cancel`, adminToken, { reason: 'Sem entregador' }))
         assert.equal(cancelled.status, 'CANCELLED')
         assert.equal(cancelled.payment?.status, 'REFUNDED')
-        assert.equal(await stock(), 10)
         assert.ok(ctx.gateway.calls.includes(`refund:${ctx.gateway.lastOrderId()}`))
     })
 

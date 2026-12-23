@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import type { Product } from '../types'
 import { useAuth } from '../context/useAuth'
-import { useCart } from '../context/useCart'
+import { MAX_ITEM_QUANTITY, useCart } from '../context/useCart'
 import ProductCard from '../components/ProductCard'
 import ProductReviewsSection from '../components/ProductReviewsSection'
 import StarRating from '../components/StarRating'
@@ -103,7 +103,7 @@ function ProductDetails({ product }: { product: Product }) {
         listProducts(
             {
                 storeId: product.storeId,
-                inStock: true,
+                available: true,
                 limit: RELATED_COUNT + 1,
             },
             signal
@@ -126,7 +126,6 @@ function ProductDetails({ product }: { product: Product }) {
     const cartItem = items.find((item) => item.product.id === product.id)
     const inCart = !!cartItem
     const displayQuantity = inCart ? cartItem.quantity : localQuantity
-    const inStock = product.stock > 0
     // loja fechada: dá para ver, não para pedir
     const storeOpen = product.store.isOpen
 
@@ -140,9 +139,7 @@ function ProductDetails({ product }: { product: Product }) {
         }
     }
 
-    // não passa do estoque informado pela API
     const handlePlus = () => {
-        if (displayQuantity >= product.stock) return
         if (inCart) updateQuantity(product.id, cartItem.quantity + 1)
         else setLocalQuantity(localQuantity + 1)
     }
@@ -299,21 +296,12 @@ function ProductDetails({ product }: { product: Product }) {
                                 </p>
                             )}
 
-                            {/* STOCK */}
-                            <div className="mb-6">
-                                {inStock ? (
-                                    <span className="text-app-success text-sm font-medium">
-                                        {product.stock}{' '}
-                                        {product.stock === 1
-                                            ? 'disponível'
-                                            : 'disponíveis'}
-                                    </span>
-                                ) : (
-                                    <span className="text-app-error text-sm font-medium">
-                                        Sem estoque.
-                                    </span>
-                                )}
-                            </div>
+                            {/* AVAILABILITY */}
+                            {!product.isAvailable && (
+                                <p className="text-app-error mb-6 text-sm font-medium">
+                                    Indisponível no momento.
+                                </p>
+                            )}
 
                             {/* QUANTITY + ADD TO CART */}
                             <div className="flex items-center gap-3">
@@ -323,7 +311,7 @@ function ProductDetails({ product }: { product: Product }) {
                                         type="button"
                                         aria-label="Diminuir quantidade"
                                         onClick={handleMinus}
-                                        disabled={!inStock}
+                                        disabled={!product.isAvailable}
                                         className="hover:bg-app-cream p-3 transition-colors disabled:opacity-40"
                                     >
                                         <MinusIcon className="h-4 w-4" />
@@ -341,7 +329,8 @@ function ProductDetails({ product }: { product: Product }) {
                                         aria-label="Aumentar quantidade"
                                         onClick={handlePlus}
                                         disabled={
-                                            displayQuantity >= product.stock
+                                            !product.isAvailable ||
+                                            displayQuantity >= MAX_ITEM_QUANTITY
                                         }
                                         className="hover:bg-app-cream p-3 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                                     >
@@ -356,7 +345,8 @@ function ProductDetails({ product }: { product: Product }) {
                                             addToCart(product, localQuantity)
                                     }}
                                     disabled={
-                                        !inStock || (!inCart && !storeOpen)
+                                        !product.isAvailable ||
+                                        (!inCart && !storeOpen)
                                     }
                                     className={`flex-center flex-1 gap-2 rounded-xl py-3 font-semibold transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
                                         inCart

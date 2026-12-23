@@ -26,8 +26,8 @@ interface ProductFormData {
     originalPrice: string
     image: string
     unit: string
-    stock: string
     isOrganic: boolean
+    isAvailable: boolean
     isActive: boolean
 }
 
@@ -41,8 +41,8 @@ const EMPTY_FORM: ProductFormData = {
     originalPrice: '',
     image: '',
     unit: '',
-    stock: '',
     isOrganic: false,
+    isAvailable: true,
     isActive: true,
 }
 
@@ -58,8 +58,8 @@ const toFormData = (product: Product): ProductFormData => ({
         product.originalPrice === null ? '' : String(product.originalPrice),
     image: product.image,
     unit: product.unit,
-    stock: String(product.stock),
     isOrganic: product.isOrganic,
+    isAvailable: product.isAvailable,
     isActive: product.isActive,
 })
 
@@ -74,8 +74,8 @@ const toInput = (form: ProductFormData): ProductInput => ({
         : null,
     image: form.image.trim(),
     unit: form.unit.trim(),
-    stock: Number(form.stock),
     isOrganic: form.isOrganic,
+    isAvailable: form.isAvailable,
     isActive: form.isActive,
 })
 
@@ -339,31 +339,6 @@ function ProductForm({ product }: { product?: Product }) {
                         message={fieldErrors.unit}
                     />
                 </div>
-                <div>
-                    <label
-                        htmlFor="product-stock"
-                        className={labelClass}
-                    >
-                        Estoque
-                    </label>
-                    <input
-                        id="product-stock"
-                        required
-                        type="number"
-                        min="0"
-                        max="1000000"
-                        step="1"
-                        inputMode="numeric"
-                        value={formData.stock}
-                        onChange={(e) => update('stock', e.target.value)}
-                        className={inputClass}
-                        {...errorProps('stock')}
-                    />
-                    <FieldError
-                        id="stock-error"
-                        message={fieldErrors.stock}
-                    />
-                </div>
                 <div className="md:col-span-2">
                     <PhotoField
                         label="Foto do produto"
@@ -421,6 +396,23 @@ function ProductForm({ product }: { product?: Product }) {
                         className="cursor-pointer text-sm font-medium text-zinc-700"
                     >
                         Produto orgânico
+                    </label>
+                </div>
+                <div className="flex items-center gap-3">
+                    <input
+                        type="checkbox"
+                        id="product-available"
+                        checked={formData.isAvailable}
+                        onChange={(e) =>
+                            update('isAvailable', e.target.checked)
+                        }
+                        className="text-app-green focus:ring-app-green size-5 cursor-pointer rounded border-zinc-300"
+                    />
+                    <label
+                        htmlFor="product-available"
+                        className="cursor-pointer text-sm font-medium text-zinc-700"
+                    >
+                        Disponível para pedidos
                     </label>
                 </div>
                 <div className="flex items-center gap-3">

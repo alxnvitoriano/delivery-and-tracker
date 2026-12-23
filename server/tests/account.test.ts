@@ -58,7 +58,7 @@ beforeEach(async () => {
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/banana.jpg',
         unit: 'kg',
-        stock: 10,
+        isAvailable: true,
         isOrganic: false,
         isActive: true,
         searchText: 'banana prata',

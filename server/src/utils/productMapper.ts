@@ -18,7 +18,7 @@ export const toPublicProduct = ({ product, store }: ProductWithStore): PublicPro
     image: product.image,
     category: store.category,
     unit: product.unit,
-    stock: product.stock,
+    isAvailable: product.isAvailable,
     isOrganic: product.isOrganic,
     isActive: product.isActive,
     rating: product.rating,

@@ -136,7 +136,7 @@ export const Errors = {
 }
 
 // Lançado pelo repositório de pedidos quando um produto mudou entre a cotação
-// e a gravação (preço, estoque ou visibilidade): nada é gravado.
+// e a gravação (preço, disponibilidade ou visibilidade): nada é gravado.
 export class OrderItemChangedError extends Error {
     constructor(readonly productId: string) {
         super(`O produto ${productId} mudou durante a criação do pedido`)

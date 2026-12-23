@@ -73,7 +73,7 @@ const seedProduct = (storeId: string, name: string) =>
         originalPriceCents: null,
         image: 'https://cdn.exemplo.com/produto.jpg',
         unit: 'un',
-        stock: 10,
+        isAvailable: true,
         isOrganic: false,
         isActive: true,
         searchText: name.toLowerCase(),
@@ -176,7 +176,7 @@ describe('a loja de cada produto', () => {
                     price: 22,
                     image: 'https://cdn.exemplo.com/salada.jpg',
                     unit: 'un',
-                    stock: 5,
+                    isAvailable: true,
                 },
             }),
             201
@@ -186,7 +186,7 @@ describe('a loja de cada produto', () => {
         const updated = expectSuccess<{ product: ProductBody }>(
             await ctx.request('PATCH', `/api/products/${created.id}`, {
                 token: lojista.accessToken,
-                body: { stock: 7 },
+                body: { isAvailable: false },
             }),
             200
         ).product

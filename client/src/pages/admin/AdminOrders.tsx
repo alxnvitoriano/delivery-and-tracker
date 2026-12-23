@@ -421,8 +421,8 @@ export default function AdminOrders() {
                     title={`Cancelar pedido ${formatOrderId(dialog.order.id)}`}
                     description={
                         dialog.order.payment?.status === 'APPROVED'
-                            ? 'O cliente vê o motivo no acompanhamento do pedido, os itens voltam ao estoque e o valor pago é estornado.'
-                            : 'O cliente vê o motivo no acompanhamento do pedido, e os itens voltam ao estoque.'
+                            ? 'O cliente vê o motivo no acompanhamento do pedido, e o valor pago é estornado.'
+                            : 'O cliente vê o motivo no acompanhamento do pedido.'
                     }
                     confirmLabel="Cancelar pedido"
                     busyLabel="Cancelando..."

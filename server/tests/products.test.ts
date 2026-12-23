@@ -28,7 +28,7 @@ interface ProductBody {
     image: string
     category: string
     unit: string
-    stock: number
+    isAvailable: boolean
     isOrganic: boolean
     isActive: boolean
     rating: number
@@ -50,7 +50,7 @@ const banana = {
     price: 6.9,
     image: 'https://cdn.exemplo.com/produtos/banana.jpg',
     unit: '1kg',
-    stock: 40,
+    isAvailable: true,
     isOrganic: true,
 }
 
@@ -91,13 +91,13 @@ describe('POST /api/products', () => {
         const product = await createProduct({
             description: undefined,
             unit: undefined,
-            stock: undefined,
+            isAvailable: undefined,
             isOrganic: undefined,
         })
 
         assert.equal(product.description, '')
         assert.equal(product.unit, 'un')
-        assert.equal(product.stock, 0)
+        assert.equal(product.isAvailable, true)
         assert.equal(product.isOrganic, false)
         assert.equal(product.originalPrice, null)
         assert.equal(product.discount, 0)
@@ -130,8 +130,8 @@ describe('POST /api/products', () => {
         ['preço original menor que o de venda', { price: 10, originalPrice: 9.99 }, 'originalPrice'],
         ['categoria no produto (ela é da loja)', { category: 'lanchonetes' }, 'category'],
         ['imagem sem http(s)', { image: 'javascript:alert(1)' }, 'image'],
-        ['estoque negativo', { stock: -1 }, 'stock'],
-        ['estoque fracionado', { stock: 2.5 }, 'stock'],
+        ['disponível como número', { isAvailable: 1 }, 'isAvailable'],
+        ['quantidade em estoque (não existe mais)', { stock: 10 }, 'stock'],
         ['orgânico como texto', { isOrganic: 'sim' }, 'isOrganic'],
         ['nome curto demais', { name: 'A' }, 'name'],
         ['nota definida pelo admin', { rating: 5 }, 'rating'],
@@ -180,32 +180,31 @@ describe('GET /api/products', () => {
         assert.equal(secondPage.total, 2)
     })
 
-    it('filtra por categoria, orgânico, estoque, promoção e faixa de preço', async () => {
+    it('filtra por categoria, orgânico, disponibilidade, promoção e faixa de preço', async () => {
         const acaiteria = addStore('Açaí da Praia', 'acaiterias')
         const restaurante = addStore('Cantina', 'restaurantes')
-        await createProduct({ name: 'Banana', price: 6.9, isOrganic: true, stock: 40 })
-        await createProduct({ name: 'Leite', storeId: acaiteria, price: 5.49, isOrganic: false, stock: 0 })
+        await createProduct({ name: 'Banana', price: 6.9, isOrganic: true })
+        await createProduct({ name: 'Leite', storeId: acaiteria, price: 5.49, isOrganic: false, isAvailable: false })
         await createProduct({
             name: 'Queijo',
             storeId: acaiteria,
             price: 39.9,
             originalPrice: 49.9,
             isOrganic: false,
-            stock: 5,
         })
-        await createProduct({ name: 'Suco', storeId: restaurante, price: 8.5, isOrganic: false, stock: 10 })
+        await createProduct({ name: 'Suco', storeId: restaurante, price: 8.5, isOrganic: false })
 
         const cases: Array<[string, string[]]> = [
             ['?category=lanchonetes', ['Banana']],
             ['?category=acaiterias', ['Leite', 'Queijo']],
             ['?category=restaurantes', ['Suco']],
             ['?organic=true', ['Banana']],
-            ['?inStock=false', ['Leite']],
-            ['?inStock=true', ['Banana', 'Queijo', 'Suco']],
+            ['?available=false', ['Leite']],
+            ['?available=true', ['Banana', 'Queijo', 'Suco']],
             ['?onSale=true', ['Queijo']],
             ['?minPrice=6&maxPrice=10', ['Banana', 'Suco']],
             ['?maxPrice=5.49', ['Leite']],
-            ['?category=acaiterias&inStock=true', ['Queijo']],
+            ['?category=acaiterias&available=true', ['Queijo']],
         ]
         for (const [query, expected] of cases) {
             assert.deepEqual(sortedNames(await listProducts(query)), expected, query)
@@ -366,10 +365,10 @@ describe('PATCH /api/products/:id', () => {
 
     it('altera só os campos enviados', async () => {
         const created = await createProduct()
-        const res = await patch(created.id, { stock: 0, price: 5.5 })
+        const res = await patch(created.id, { isAvailable: false, price: 5.5 })
         const updated = expectSuccess<{ product: ProductBody }>(res, 200).product
 
-        assert.equal(updated.stock, 0)
+        assert.equal(updated.isAvailable, false)
         assert.equal(updated.price, 5.5)
         assert.equal(updated.name, created.name)
         assert.equal(updated.image, created.image)
@@ -421,15 +420,15 @@ describe('PATCH /api/products/:id', () => {
         const product = await createProduct()
         expectError(await patch(product.id, {}), 400, ErrorCode.VALIDATION_ERROR)
         expectError(await patch(product.id, { reviewCount: 99 }), 400, ErrorCode.VALIDATION_ERROR)
-        expectError(await patch('7b0a3f7e-1c2d-4e5f-8a9b-0c1d2e3f4a5b', { stock: 1 }), 404, ErrorCode.NOT_FOUND)
+        expectError(await patch('7b0a3f7e-1c2d-4e5f-8a9b-0c1d2e3f4a5b', { isAvailable: false }), 404, ErrorCode.NOT_FOUND)
     })
 
     it('exige login de ADMIN', async () => {
         const product = await createProduct()
-        expectError(await ctx.request('PATCH', `/api/products/${product.id}`, { body: { stock: 1 } }), 401, ErrorCode.UNAUTHENTICATED)
+        expectError(await ctx.request('PATCH', `/api/products/${product.id}`, { body: { isAvailable: false } }), 401, ErrorCode.UNAUTHENTICATED)
 
         const { accessToken } = await ctx.loginAs(UserRole.CLIENTE)
-        expectError(await patch(product.id, { stock: 1 }, accessToken), 403, ErrorCode.FORBIDDEN)
-        assert.equal((await ctx.repos.products.findById(product.id))?.stock, banana.stock)
+        expectError(await patch(product.id, { isAvailable: false }, accessToken), 403, ErrorCode.FORBIDDEN)
+        assert.equal((await ctx.repos.products.findById(product.id))?.isAvailable, true)
     })
 })

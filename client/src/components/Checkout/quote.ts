@@ -5,7 +5,7 @@ import { ApiError } from '../../services/api'
 export interface QuoteState {
     quote?: Quote
     loading: boolean
-    // o que mudou em cada produto, pelo id ("Produto esgotado.", "Só restam 2 unidades.")
+    // o que mudou em cada produto, pelo id ("Produto indisponível.")
     problems: Record<string, string> | null
     // outro erro da cotação (server fora do ar, carrinho grande demais...)
     error: unknown

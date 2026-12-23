@@ -32,7 +32,7 @@ const product = (id: string, store: ProductStore): Product => ({
     image: '',
     category: 'lanchonetes',
     unit: 'un',
-    stock: 10,
+    isAvailable: true,
     isOrganic: false,
     isActive: true,
     rating: 0,
@@ -59,6 +59,17 @@ describe('CartProvider: uma loja por carrinho', () => {
         expect(ids(result.current.items)).toEqual(['x-burguer', 'x-salada'])
         expect(result.current.cartStore?.id).toBe('s1')
         expect(result.current.pendingStoreSwitch).toBeNull()
+    })
+
+    it('não passa de 99 unidades por produto, o máximo da API', () => {
+        const { result } = renderHook(() => useCart(), { wrapper })
+        const burger = product('x-burguer', BURGUER)
+        act(() => result.current.addToCart(burger, 98))
+        act(() => result.current.addToCart(burger, 5))
+        expect(result.current.items[0].quantity).toBe(99)
+
+        act(() => result.current.updateQuantity('x-burguer', 100))
+        expect(result.current.items[0].quantity).toBe(99)
     })
 
     it('produto de outra loja espera a escolha; manter não muda nada', () => {

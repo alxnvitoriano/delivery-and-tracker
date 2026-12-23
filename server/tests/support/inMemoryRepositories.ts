@@ -422,15 +422,6 @@ export class InMemoryProductRepository implements ProductRepository {
         if (!current) throw new Error(`Produto ${id} não existe`)
         this.products.set(id, { ...current, ...changes })
     }
-
-    // para o repositório de pedidos: baixa (negativo) ou devolve estoque
-    adjustStock(id: string, delta: number): void {
-        const current = this.products.get(id)
-        if (!current) throw new Error(`Produto ${id} não existe`)
-        const product: Product = { ...current, stock: current.stock + delta, updatedAt: new Date() }
-        assertProductChecks(product)
-        this.products.set(id, product)
-    }
 }
 
 export class InMemoryAddressRepository implements AddressRepository {
@@ -557,14 +548,13 @@ export class InMemoryOrderRepository implements OrderRepository {
         this.beforeCreate = undefined
         if (hook) await hook()
 
-        // como na transação: confere todos os itens antes de baixar qualquer estoque
+        // como na transação: confere todos os itens antes de gravar
         for (const item of items) {
             const product = await this.products.findById(item.productId)
-            if (!product || !product.isActive || product.priceCents !== item.priceCents || product.stock < item.quantity) {
+            if (!product?.isActive || !product.isAvailable || product.priceCents !== item.priceCents) {
                 throw new OrderItemChangedError(item.productId)
             }
         }
-        for (const item of items) this.products.adjustStock(item.productId, -item.quantity)
 
         this.lastCreatedAt = Math.max(Date.now(), this.lastCreatedAt + 1)
         const now = new Date(this.lastCreatedAt)
@@ -661,11 +651,6 @@ export class InMemoryOrderRepository implements OrderRepository {
         assertOrderChecks(order)
         this.orders.set(order.id, order)
         if (change.payment) this.applyPayment(order.id, change.payment)
-        if (change.restoreStock) {
-            for (const item of this.items) {
-                if (item.orderId === order.id && item.productId) this.products.adjustStock(item.productId, item.quantity)
-            }
-        }
         this.addEvent(order.id, change.to, change.actorRole, change.note)
         return this.details(order)
     }
@@ -870,7 +855,6 @@ function assertProductChecks(product: Product): void {
     if (product.originalPriceCents !== null && product.originalPriceCents <= product.priceCents) {
         throw new Error('CHECK Product_originalPriceCents_above_price')
     }
-    if (product.stock < 0) throw new Error('CHECK Product_stock_not_negative')
 }
 
 // storeCategory: a categoria do produto é a da loja dele
@@ -885,7 +869,7 @@ function matchesFilter(
     if (filter.isOrganic !== undefined && product.isOrganic !== filter.isOrganic) return false
     if (filter.minPriceCents !== undefined && product.priceCents < filter.minPriceCents) return false
     if (filter.maxPriceCents !== undefined && product.priceCents > filter.maxPriceCents) return false
-    if (filter.inStock !== undefined && product.stock > 0 !== filter.inStock) return false
+    if (filter.isAvailable !== undefined && product.isAvailable !== filter.isAvailable) return false
     if (filter.onSale !== undefined && (product.originalPriceCents !== null) !== filter.onSale) return false
     return filter.searchTerms.every(
         ({ text, categories }) => product.searchText.includes(text) || categories.includes(storeCategory),

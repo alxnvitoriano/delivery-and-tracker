@@ -78,13 +78,13 @@ const Products = () => {
     const maxPrice = searchParams.get('maxPrice') ?? ''
     const price = readPriceFilter(minPrice, maxPrice)
 
-    // a loja mostra só o que tem estoque
+    // a loja mostra só o que está disponível
     const query: ProductQuery = {
         category: category || undefined,
         organic: organic || undefined,
         minPrice: price.minPrice,
         maxPrice: price.maxPrice,
-        inStock: true,
+        available: true,
         sort,
         page,
         limit: PAGE_SIZE,

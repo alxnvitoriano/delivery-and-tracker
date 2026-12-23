@@ -32,7 +32,8 @@ export interface PublicProduct {
     // a da loja
     category: string
     unit: string
-    stock: number
+    // false: em falta; a página do produto abre, mas não dá para pedir
+    isAvailable: boolean
     isOrganic: boolean
     isActive: boolean
     rating: number

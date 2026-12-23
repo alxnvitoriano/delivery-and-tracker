@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { CartItem, Product, ProductStore, Quote } from '../types'
-import { CartContext, type PendingStoreSwitch } from './useCart'
+import {
+    CartContext,
+    MAX_ITEM_QUANTITY,
+    type PendingStoreSwitch,
+} from './useCart'
 
 const CART_KEY = 'app_cart'
 
@@ -36,6 +40,8 @@ const loadCart = (): CartItem[] => {
     }
 }
 
+const atMost = (quantity: number) => Math.min(quantity, MAX_ITEM_QUANTITY)
+
 export function CartProvider({ children }: { children: ReactNode }) {
     const [items, setItems] = useState<CartItem[]>(loadCart)
 
@@ -56,7 +62,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
             if (existing) {
                 return prev.map((item) =>
                     item.product.id === product.id
-                        ? { ...item, quantity: item.quantity + quantity }
+                        ? {
+                              ...item,
+                              quantity: atMost(item.quantity + quantity),
+                          }
                         : item
                 )
             }
@@ -95,7 +104,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         }
         setItems((prev) =>
             prev.map((item) =>
-                item.product.id === productId ? { ...item, quantity } : item
+                item.product.id === productId
+                    ? { ...item, quantity: atMost(quantity) }
+                    : item
             )
         )
     }
@@ -120,7 +131,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
                 if (
                     !fresh ||
                     (product.price === fresh.price &&
-                        product.stock === fresh.stock &&
                         product.name === fresh.name &&
                         product.image === fresh.image &&
                         product.unit === fresh.unit)
@@ -128,10 +138,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
                     return item
                 }
                 changed = true
-                const { price, stock, name, image, unit } = fresh
+                const { price, name, image, unit } = fresh
                 return {
                     ...item,
-                    product: { ...product, price, stock, name, image, unit },
+                    product: { ...product, price, name, image, unit },
                 }
             })
             return changed ? next : prev
