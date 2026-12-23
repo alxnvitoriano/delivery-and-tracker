@@ -84,7 +84,8 @@ export class PrismaProductRepository implements ProductRepository {
 
     async list({ sort, skip, take, ...filter }: ProductListFilter) {
         const where = toWhere(filter)
-        const [items, total] = await this.prisma.$transaction([
+        // sem transação: ela não garantiria o mesmo retrato nas duas consultas e tem limite de espera
+        const [items, total] = await Promise.all([
             this.prisma.product.findMany({ where, orderBy: ORDER_BY[sort], skip, take }),
             this.prisma.product.count({ where }),
         ])

@@ -109,7 +109,7 @@ export class PrismaUserRepository implements UserRepository {
     async list({ role, isActive, storeId, skip, take }: UserListFilter) {
         const where: Prisma.UserWhereInput = { role, isActive }
         if (storeId !== undefined) where.OR = [{ deliveryPartner: { storeId } }, { storeManager: { storeId } }]
-        const [items, total] = await this.prisma.$transaction([
+        const [items, total] = await Promise.all([
             this.prisma.user.findMany({ where, include: withProfile, orderBy: { createdAt: 'desc' }, skip, take }),
             this.prisma.user.count({ where }),
         ])
