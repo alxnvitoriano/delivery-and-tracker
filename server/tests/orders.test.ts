@@ -22,6 +22,7 @@ interface OrderBody {
     paymentMethod: string
     changeFor: number | null
     subtotal: number
+    platformFee: number
     deliveryFee: number
     total: number
     paidAt: string | null
@@ -38,6 +39,7 @@ interface QuoteBody {
     quote: {
         items: { productId: string; price: number; quantity: number; total: number }[]
         subtotal: number
+        platformFee: number
         deliveryFee: number
         total: number
         freeDeliveryAbove: number
@@ -161,7 +163,8 @@ describe('POST /api/orders/quote', () => {
         )
         assert.equal(quote.subtotal, 19.29)
         assert.equal(quote.deliveryFee, 4.99)
-        assert.equal(quote.total, 24.28)
+        assert.equal(quote.platformFee, 0.99)
+        assert.equal(quote.total, 25.27)
         assert.equal(quote.freeDeliveryAbove, 60)
     })
 
@@ -184,7 +187,7 @@ describe('POST /api/orders/quote', () => {
             200
         ).quote
         assert.equal(above60.deliveryFee, 0)
-        assert.equal(above60.total, 66.9)
+        assert.equal(above60.total, 67.89)
     })
 
     it('diz o que mudou em cada item indisponível', async () => {
@@ -252,7 +255,8 @@ describe('POST /api/orders', () => {
         assert.equal(order.paymentMethod, 'CASH')
         assert.equal(order.subtotal, 19.29)
         assert.equal(order.deliveryFee, 4.99)
-        assert.equal(order.total, 24.28)
+        assert.equal(order.platformFee, 0.99)
+        assert.equal(order.total, 25.27)
         assert.equal(order.paidAt, null)
         assert.deepEqual(
             order.items.map((item) => [item.name, item.price, item.quantity, item.total]),
@@ -288,10 +292,11 @@ describe('POST /api/orders', () => {
     })
 
     it('recusa o pedido se o total visto na revisão mudou', async () => {
-        expectError(await orderRequest({ expectedTotal: 18 }), 409, ErrorCode.PRICE_CHANGED)
+        // o total sem a taxa de serviço também não vale
+        expectError(await orderRequest({ expectedTotal: 18.79 }), 409, ErrorCode.PRICE_CHANGED)
 
-        const order = await placeOrder({ expectedTotal: 18.79 })
-        assert.equal(order.total, 18.79)
+        const order = await placeOrder({ expectedTotal: 19.78 })
+        assert.equal(order.total, 19.78)
     })
 
     it('troco só em dinheiro e para um valor acima do total', async () => {
@@ -299,7 +304,7 @@ describe('POST /api/orders', () => {
         assert.match(expectError(card, 400, ErrorCode.VALIDATION_ERROR).details?.changeFor ?? '', /dinheiro/)
 
         const low = await orderRequest({ changeFor: 10 })
-        assert.match(expectError(low, 400, ErrorCode.VALIDATION_ERROR).details?.changeFor ?? '', /R\$ 18,79/)
+        assert.match(expectError(low, 400, ErrorCode.VALIDATION_ERROR).details?.changeFor ?? '', /R\$ 19,78/)
 
         assert.equal((await placeOrder({ changeFor: 50 })).changeFor, 50)
         assert.equal((await placeOrder({ paymentMethod: 'CARD_ON_DELIVERY' })).changeFor, null)

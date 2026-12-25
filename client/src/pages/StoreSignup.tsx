@@ -143,8 +143,9 @@ export default function StoreSignup() {
             title="Tenha sua loja no MucuriFood"
             subtitle={
                 <>
-                    Sem mensalidade: a taxa é de {formatPrice(PLATFORM_FEE)} por
-                    pedido entregue. A loja entra na vitrine depois que a
+                    Sem mensalidade e sem comissão: o cliente paga{' '}
+                    {formatPrice(PLATFORM_FEE)} de taxa de serviço ao MucuriFood
+                    em cada pedido. A loja entra na vitrine depois que a
                     plataforma aprovar. Já tem conta?
                     <Link
                         to="/login"

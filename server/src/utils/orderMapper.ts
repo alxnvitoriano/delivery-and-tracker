@@ -6,11 +6,10 @@ import type { PricedCart, PublicFeeReport, PublicOrder, PublicPayment, PublicQuo
 import { rejectionMessage } from './paymentMessages.js'
 import { toReais } from './pricing.js'
 import type { RevenueGrouping, RevenuePeriod, RevenueSum } from './revenuePeriods.js'
-import { managesStore } from './storeAccess.js'
 
 // O banco guarda centavos; as respostas usam reais. O que aparece depende de
 // quem pede: o código de entrega é só do dono, o e-mail do cliente não vai
-// para o entregador, a taxa da plataforma é só da loja, e as tentativas erradas do código nunca saem daqui.
+// para o entregador, e as tentativas erradas do código nunca saem daqui.
 export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrder => {
     const isOwner = order.userId === viewer.id
     return {
@@ -29,11 +28,8 @@ export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrde
         changeFor: order.changeForCents === null ? null : toReais(order.changeForCents),
         subtotal: toReais(order.subtotalCents),
         deliveryFee: toReais(order.deliveryFeeCents),
+        platformFee: toReais(order.platformFeeCents),
         total: toReais(order.totalCents),
-        platformFee:
-            managesStore(viewer, order.storeId) && order.status !== OrderStatus.CANCELLED
-                ? toReais(order.platformFeeCents)
-                : null,
         paidAt: order.paidAt,
         payment: toPublicPayment(order, isOwner),
         items: order.items.map((item) => ({
@@ -119,6 +115,7 @@ export const toPublicQuote = (cart: PricedCart): PublicQuote => ({
     })),
     subtotal: toReais(cart.subtotalCents),
     deliveryFee: toReais(cart.deliveryFeeCents),
+    platformFee: toReais(cart.platformFeeCents),
     total: toReais(cart.totalCents),
     freeDeliveryAbove: cart.freeDeliveryAboveCents === null ? null : toReais(cart.freeDeliveryAboveCents),
     store: { id: cart.store.id, slug: cart.store.slug, name: cart.store.name },

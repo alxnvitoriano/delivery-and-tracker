@@ -364,6 +364,17 @@ const OrdersTracking = () => {
                                         </span>
                                     )}
                                 </div>
+                                {/* pedidos de antes da taxa têm 0 */}
+                                {order.platformFee > 0 && (
+                                    <div className="flex justify-between">
+                                        <span className="text-app-text-light">
+                                            Taxa de serviço
+                                        </span>
+                                        <span>
+                                            {formatPrice(order.platformFee)}
+                                        </span>
+                                    </div>
+                                )}
                                 <div className="border-app-border text-app-green flex justify-between border-t pt-2 text-base font-semibold">
                                     <span>Total</span>
                                     <span>{formatPrice(order.total)}</span>

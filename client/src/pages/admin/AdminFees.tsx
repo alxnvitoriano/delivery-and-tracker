@@ -17,8 +17,9 @@ import {
 const stepClass =
     'bg-app-cream text-app-text-light hover:bg-app-cream-dark rounded-lg p-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40'
 
-// Taxas da plataforma, só para o ADMIN: quanto cada loja deve em cada mês. É o
-// registro do valor; a cobrança é combinada fora do app.
+// Taxas de serviço, só para o ADMIN: o que os clientes de cada loja pagaram à
+// plataforma em cada mês. É o registro do valor; o acerto com as lojas, que recebem
+// a taxa junto no pagamento na entrega, é combinado fora do app.
 export default function AdminFees() {
     const [month, setMonth] = useState(currentMonth)
     const { data, error, reload } = useRemoteData(
@@ -40,8 +41,8 @@ export default function AdminFees() {
                         Taxas das lojas
                     </h1>
                     <p className="text-app-text-light text-sm">
-                        {formatPrice(PLATFORM_FEE)} por pedido entregue, pago no
-                        app ou na entrega
+                        {formatPrice(PLATFORM_FEE)} pagos pelo cliente em cada
+                        pedido entregue
                     </p>
                 </div>
                 <div className="flex items-center gap-2">

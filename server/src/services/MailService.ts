@@ -35,6 +35,8 @@ export interface OrderMail {
     items: OrderMailItem[]
     subtotalCents: number
     deliveryFeeCents: number
+    // taxa de serviço, incluída no total
+    platformFeeCents: number
     totalCents: number
     paymentMethod: PaymentMethod
     changeForCents: number | null

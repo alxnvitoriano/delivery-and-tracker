@@ -189,7 +189,8 @@ describe('carrinho e entrega por loja', () => {
         assert.equal(below.details?.items, 'O pedido mínimo de Burguer do Zé é R$ 30,00, sem a entrega.')
 
         const two = await quoteOf([{ productId: xBurguer.id, quantity: 2 }])
-        assert.deepEqual([two.subtotal, two.deliveryFee, two.total, two.freeDeliveryAbove], [50, 7, 57, null])
+        // no total entra também a taxa de serviço da plataforma, de R$ 0,99
+        assert.deepEqual([two.subtotal, two.deliveryFee, two.total, two.freeDeliveryAbove], [50, 7, 57.99, null])
         assert.deepEqual(two.store, { id: burguerDoZe.id, slug: 'burguer-do-ze', name: 'Burguer do Zé' })
 
         // sem limite de frete grátis, a entrega é sempre cobrada
@@ -229,7 +230,7 @@ describe('pedidos por loja', () => {
             phone: '',
             pickupAddress: 'Avenida Central, 469, Centro - Mucuri/BA',
         })
-        assert.deepEqual([doZe.deliveryFee, doZe.total], [7, 57])
+        assert.deepEqual([doZe.deliveryFee, doZe.total], [7, 57.99])
         const principal = await placeOrder(banana.id, 1)
         assert.equal(principal.store.id, PRIMARY_STORE_ID)
 

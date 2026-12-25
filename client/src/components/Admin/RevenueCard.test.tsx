@@ -85,14 +85,16 @@ describe('faturamento no painel', () => {
         ).toBeTruthy()
     })
 
-    it('separa a taxa do MucuriFood do que fica com a loja', async () => {
+    it('mostra a taxa de serviço fora do faturamento da loja', async () => {
         render(<RevenueCard storeId="s1" />)
 
-        // 3 pedidos entregues, R$ 125,50 no total
-        const fee = await screen.findByText('Taxa do MucuriFood')
-        expect(fee.nextElementSibling?.textContent).toBe('R$ 2,97')
-        const net = screen.getByText('Fica com a loja')
-        expect(net.nextElementSibling?.textContent).toBe('R$ 122,53')
+        // 3 pedidos entregues: o faturamento é só a parte da loja
+        expect(
+            await screen.findByText(
+                'Fora do faturamento: R$ 2,97 de taxa de serviço, pagos pelos clientes ao MucuriFood.'
+            )
+        ).toBeTruthy()
+        expect(screen.getByText('R$ 125,50')).toBeTruthy()
     })
 
     it('troca para semanal e mensal', async () => {

@@ -810,7 +810,7 @@ export class InMemoryOrderRepository implements OrderRepository {
 }
 
 const addSale = (sum: RevenueSum | undefined, order: Order): RevenueSum => ({
-    totalCents: (sum?.totalCents ?? 0) + order.totalCents,
+    totalCents: (sum?.totalCents ?? 0) + order.totalCents - order.platformFeeCents,
     platformFeeCents: (sum?.platformFeeCents ?? 0) + order.platformFeeCents,
     orders: (sum?.orders ?? 0) + 1,
 })
@@ -820,7 +820,8 @@ function assertOrderChecks(order: Order): void {
     if (order.subtotalCents <= 0) throw new Error('CHECK Order_subtotalCents_positive')
     if (order.platformFeeCents < 0) throw new Error('CHECK Order_platformFeeCents_not_negative')
     if (order.deliveryFeeCents < 0) throw new Error('CHECK Order_deliveryFeeCents_not_negative')
-    if (order.totalCents !== order.subtotalCents + order.deliveryFeeCents) throw new Error('CHECK Order_total_matches')
+    if (order.totalCents !== order.subtotalCents + order.deliveryFeeCents + order.platformFeeCents)
+        throw new Error('CHECK Order_total_matches')
     if (
         order.changeForCents !== null &&
         (order.paymentMethod !== PaymentMethod.CASH || order.changeForCents <= order.totalCents)

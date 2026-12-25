@@ -114,7 +114,8 @@ export class OrderService {
             lines,
             subtotalCents,
             deliveryFeeCents,
-            totalCents: subtotalCents + deliveryFeeCents,
+            platformFeeCents: PLATFORM_FEE_CENTS,
+            totalCents: subtotalCents + deliveryFeeCents + PLATFORM_FEE_CENTS,
             freeDeliveryAboveCents: store.freeDeliveryAboveCents,
         }
     }
@@ -163,8 +164,8 @@ export class OrderService {
                 changeForCents: input.changeForCents,
                 subtotalCents: cart.subtotalCents,
                 deliveryFeeCents: cart.deliveryFeeCents,
+                platformFeeCents: cart.platformFeeCents,
                 totalCents: cart.totalCents,
-                platformFeeCents: PLATFORM_FEE_CENTS,
                 shipping: {
                     label: address.label,
                     address: address.address,

@@ -9,9 +9,9 @@ export const deliveryFeeFor = (subtotalCents: number, pricing: DeliveryPricing):
         ? 0
         : pricing.deliveryFeeCents
 
-// Taxa fixa da plataforma por pedido entregue, pago no app ou na entrega. Sai da
-// parte da loja: o cliente não paga a mais. O site mostra o mesmo valor no
-// cadastro da loja e nos termos (client/src/utils/pricing.ts).
+// Taxa de serviço da plataforma, somada ao total de cada pedido: quem paga é o
+// cliente, e a loja fica com os produtos e a entrega. O site usa o mesmo valor
+// no carrinho, no cadastro da loja e nos termos (client/src/utils/pricing.ts).
 export const PLATFORM_FEE_CENTS = 99
 
 export const toReais = (cents: number): number => cents / 100

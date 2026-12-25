@@ -273,7 +273,7 @@ export class PrismaOrderRepository implements OrderRepository {
         // segunda leva para Brasília
         const rows = await this.prisma.$queryRaw<({ day: string } & RawSum)[]>`
             SELECT to_char(e."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${BUSINESS_TIME_ZONE}::text, 'YYYY-MM-DD') AS "day",
-                   SUM(o."totalCents")::bigint AS "totalCents",
+                   SUM(o."totalCents" - o."platformFeeCents")::bigint AS "totalCents",
                    SUM(o."platformFeeCents")::bigint AS "platformFeeCents",
                    COUNT(*)::bigint AS "orders"
             FROM "Order" o
@@ -289,7 +289,7 @@ export class PrismaOrderRepository implements OrderRepository {
     async feesByStore({ start, end }: DayRange) {
         const rows = await this.prisma.$queryRaw<(StoreFees['store'] & RawSum)[]>`
             SELECT s."id", s."slug", s."name",
-                   SUM(o."totalCents")::bigint AS "totalCents",
+                   SUM(o."totalCents" - o."platformFeeCents")::bigint AS "totalCents",
                    SUM(o."platformFeeCents")::bigint AS "platformFeeCents",
                    COUNT(*)::bigint AS "orders"
             FROM "Order" o

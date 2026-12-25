@@ -395,8 +395,11 @@ export function TermsPage() {
                         depois que o pagamento é aprovado.
                     </li>
                     <li>
-                        O MucuriFood não cobra taxa do cliente. A taxa de
-                        entrega é da loja.
+                        Cada pedido tem uma taxa de serviço fixa de{' '}
+                        {formatPrice(PLATFORM_FEE)}, que é do MucuriFood. Ela
+                        aparece separada, e já somada ao total, antes de você
+                        confirmar o pedido. O valor dos produtos e da entrega é
+                        da loja.
                     </li>
                 </List>
             </Section>
@@ -408,8 +411,9 @@ export function TermsPage() {
                         pedido para um entregador.
                     </li>
                     <li>
-                        Pedido pago online e cancelado tem o valor devolvido
-                        pelo Mercado Pago, na mesma forma de pagamento.
+                        Pedido pago online e cancelado tem o valor total
+                        devolvido, com a taxa de serviço, pelo Mercado Pago, na
+                        mesma forma de pagamento.
                     </li>
                     <li>
                         Problema com o pedido entregue? Fale primeiro com a loja
@@ -438,14 +442,14 @@ export function TermsPage() {
                         entregar os pedidos.
                     </li>
                     <li>
-                        A loja paga ao MucuriFood uma taxa fixa de{' '}
-                        {formatPrice(PLATFORM_FEE)} por pedido entregue, pago no
-                        app ou na entrega. O restante do valor do pedido é da
-                        loja. Pedido cancelado não paga taxa.
+                        Nesta fase, o MucuriFood não cobra comissão das lojas.
+                        Se isso mudar, as lojas serão avisadas antes.
                     </li>
                     <li>
-                        As lojas serão avisadas antes da primeira cobrança e de
-                        qualquer mudança no valor da taxa.
+                        A taxa de serviço de cada pedido entregue é do
+                        MucuriFood. No pagamento na entrega, a loja recebe a
+                        taxa junto com o total e a repassa ao MucuriFood. As
+                        lojas serão avisadas antes do primeiro repasse.
                     </li>
                     <li>
                         A plataforma pode suspender uma loja que descumpra estes

@@ -218,8 +218,8 @@ enum PaymentStatus {
 
 // Pedido. Preços, itens e endereço são copiados na compra: mudar o produto ou
 // apagar o endereço depois não altera o pedido. Valores em centavos.
-// A migration também cria CHECKs: total = subtotal + entrega, troco só em
-// dinheiro e acima do total, e código de entrega com 6 dígitos.
+// As migrations também criam CHECKs: total = subtotal + entrega + taxa, troco só
+// em dinheiro e acima do total, e código de entrega com 6 dígitos.
 model Order {
   id      String @id @default(uuid())
   userId  String
@@ -236,9 +236,8 @@ model Order {
   subtotalCents    Int
   deliveryFeeCents Int
   totalCents       Int
-  // parte da plataforma, descontada do que fica com a loja (o cliente não paga a
-  // mais). Copiada no momento do pedido e devida só quando ele é entregue; 0 nos
-  // pedidos de antes da taxa. A migration cria o CHECK >= 0.
+  // taxa de serviço da plataforma, paga pelo cliente e incluída no total. Copiada
+  // no momento do pedido; 0 nos pedidos de antes da taxa. Nunca negativa (CHECK).
   platformFeeCents Int           @default(0)
   // na entrega: preenchido quando o pedido é entregue; online: quando o pagamento é aprovado
   paidAt           DateTime?

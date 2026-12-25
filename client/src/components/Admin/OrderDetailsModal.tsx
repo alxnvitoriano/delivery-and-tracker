@@ -185,27 +185,25 @@ export default function OrderDetailsModal({
                                     : formatPrice(order.deliveryFee)}
                             </span>
                         </p>
+                        {/* pedidos de antes da taxa têm 0 */}
+                        {order.platformFee > 0 && (
+                            <p className="flex justify-between">
+                                <span>Taxa de serviço (MucuriFood)</span>
+                                <span>{formatPrice(order.platformFee)}</span>
+                            </p>
+                        )}
                         <p className="flex justify-between font-semibold text-zinc-900">
                             <span>Total</span>
                             <span>{formatPrice(order.total)}</span>
                         </p>
                     </div>
-                    {/* pedido cancelado ou de antes da taxa não mostra nada */}
-                    {!!order.platformFee && (
-                        <div className="border-app-border mt-3 space-y-1 border-t border-dashed pt-3 text-zinc-500">
-                            <p className="flex justify-between">
-                                <span>Taxa do MucuriFood</span>
-                                <span>− {formatPrice(order.platformFee)}</span>
-                            </p>
-                            <p className="flex justify-between font-semibold text-zinc-900">
-                                <span>Fica com a loja</span>
-                                <span>
-                                    {formatPrice(
-                                        order.total - order.platformFee
-                                    )}
-                                </span>
-                            </p>
-                        </div>
+                    {order.platformFee > 0 && order.status !== 'CANCELLED' && (
+                        <p className="border-app-border mt-3 flex justify-between border-t border-dashed pt-3 font-semibold text-zinc-900">
+                            <span>Fica com a loja</span>
+                            <span>
+                                {formatPrice(order.total - order.platformFee)}
+                            </span>
+                        </p>
                     )}
                 </Section>
 

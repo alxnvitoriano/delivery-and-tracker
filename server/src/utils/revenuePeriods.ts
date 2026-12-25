@@ -16,8 +16,9 @@ export interface DayRange {
 }
 
 export interface RevenueSum {
+    // parte da loja: produtos e entrega
     totalCents: number
-    // parte da plataforma, já incluída no total
+    // taxa de serviço da plataforma, fora do total
     platformFeeCents: number
     orders: number
 }

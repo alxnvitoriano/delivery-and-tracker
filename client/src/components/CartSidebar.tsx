@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useCartStore } from "../hooks/useCartStore";
 import { ApiError } from "../services/api";
-import { deliveryFeeFor, formatPrice } from "../utils/pricing";
+import { PLATFORM_FEE, deliveryFeeFor, formatPrice } from "../utils/pricing";
 
 const CartSidebar = () => {
   const {
@@ -38,7 +38,7 @@ const CartSidebar = () => {
 
   const storeGone = storeError instanceof ApiError && storeError.status === 404;
   const deliveryFee = store ? deliveryFeeFor(cartTotal, store) : null;
-  const grandTotal = cartTotal + (deliveryFee ?? 0);
+  const grandTotal = cartTotal + (deliveryFee ?? 0) + PLATFORM_FEE;
   const missingForMinimum = store ? store.minOrder - cartTotal : 0;
   // o que impede de seguir para o pagamento, na ordem em que o cliente resolve
   const blocker = storeGone
@@ -194,6 +194,11 @@ const CartSidebar = () => {
                 {formatPrice(store.freeDeliveryAbove)}!
               </p>
             )}
+
+            <div className="flex justify-between text-sm">
+              <span className="text-app-text-light">Taxa de serviço</span>
+              <span className="font-medium">{formatPrice(PLATFORM_FEE)}</span>
+            </div>
 
             <div className="flex justify-between text-base font-semibold border-t border-app-border pt-3">
               <span className="">Total</span>

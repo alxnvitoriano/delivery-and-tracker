@@ -151,17 +151,12 @@ function Figures({ revenue }: { revenue: Revenue }) {
                     value={orders > 0 ? formatPrice(total / orders) : '—'}
                 />
             </dl>
-            {/* como o total se divide */}
-            <dl className="flex flex-wrap gap-x-10 gap-y-4">
-                <Figure
-                    label="Fica com a loja"
-                    value={formatPrice(total - platformFee)}
-                />
-                <Figure
-                    label="Taxa do MucuriFood"
-                    value={formatPrice(platformFee)}
-                />
-            </dl>
+            {platformFee > 0 && (
+                <p className="text-app-text-light text-sm">
+                    Fora do faturamento: {formatPrice(platformFee)} de taxa de
+                    serviço, pagos pelos clientes ao MucuriFood.
+                </p>
+            )}
         </div>
     )
 }
@@ -312,7 +307,7 @@ function RevenueChart({ revenue }: { revenue: Revenue }) {
 }
 
 // Os mesmos números do gráfico, do período mais recente ao mais antigo. No
-// celular a taxa não cabe; o total dela está acima.
+// celular a taxa de serviço não cabe; o total dela está acima.
 function RevenueTable({ revenue }: { revenue: Revenue }) {
     const rows = revenue.periods
         .map((period, index) => ({ ...period, label: labelOf(revenue, index) }))
@@ -326,7 +321,7 @@ function RevenueTable({ revenue }: { revenue: Revenue }) {
                         <th className="px-3 py-3 text-right">Pedidos</th>
                         <th className="px-3 py-3 text-right">Faturamento</th>
                         <th className="px-3 py-3 text-right max-sm:hidden">
-                            Taxa
+                            Taxa de serviço
                         </th>
                     </tr>
                 </thead>

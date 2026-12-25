@@ -20,7 +20,8 @@ const ORDER: OrderMail = {
     items: [{ name: 'Banana Prata', unit: 'kg', quantity: 2, totalCents: 1380 }],
     subtotalCents: 1380,
     deliveryFeeCents: 499,
-    totalCents: 1879,
+    platformFeeCents: 99,
+    totalCents: 1978,
     paymentMethod: PaymentMethod.CASH,
     changeForCents: 5000,
     address: 'Rua das Flores, 120 - Teófilo Otoni/MG',
@@ -83,7 +84,7 @@ describe('BrevoMailService', () => {
         assert.deepEqual(body.to, [{ email: 'ana@teste.com', name: 'Ana Cliente' }])
         assert.equal(body.subject, 'Pedido #4000C3 recebido em Burguer do Zé')
         assert.match(body.htmlContent, /^<!DOCTYPE html>/)
-        assert.match(body.textContent, /Total: R\$\s?18,79/)
+        assert.match(body.textContent, /Taxa de serviço: R\$\s?0,99\nTotal: R\$\s?19,78/)
         assert.deepEqual(body.tags, ['pedido-received'])
     })
 
@@ -171,7 +172,8 @@ describe('OrderNotifier', () => {
         items: [{ name: 'Banana Prata', unit: 'kg', quantity: 2, priceCents: 690 }],
         subtotalCents: 1380,
         deliveryFeeCents: 499,
-        totalCents: 1879,
+        platformFeeCents: 99,
+        totalCents: 1978,
         paymentMethod: PaymentMethod.CASH,
         changeForCents: null,
         shippingAddress: 'Rua das Flores, 120',
@@ -236,7 +238,7 @@ describe('modelos de e-mail', () => {
             order: { ...ORDER, url: 'http://localhost:5173/painel/orders' },
         })
         assert.equal(mail.subject, 'Pedido novo #4000C3 em Burguer do Zé')
-        assert.match(mail.text, /^Olá, Zé!\n\nAna fez um pedido de R\$ 18,79 em Burguer do Zé\. Confirme no painel/)
+        assert.match(mail.text, /^Olá, Zé!\n\nAna fez um pedido de R\$ 19,78 em Burguer do Zé\. Confirme no painel/)
         assert.match(mail.text, /Pagamento: Dinheiro na entrega, troco para R\$ 50,00/)
         assert.match(mail.text, /Abra os pedidos: http:\/\/localhost:5173\/painel\/orders/)
         assert.match(mail.html, /Abrir os pedidos/)
@@ -293,12 +295,12 @@ describe('modelos de e-mail', () => {
             orderMail('cancelled', { cancelledBy: 'store', cancelReason: 'Sem estoque', paymentMethod: PaymentMethod.PIX, refund: 'done' })
         )
         assert.match(refunded.text, /Burguer do Zé cancelou o seu pedido\.\nMotivo: Sem estoque/)
-        assert.match(refunded.text, /Devolvemos R\$\s?18,79 para a conta que pagou o Pix/)
+        assert.match(refunded.text, /Devolvemos R\$\s?19,78 para a conta que pagou o Pix/)
 
         const pending = renderOrderUpdate(
             orderMail('cancelled', { cancelledBy: 'store', paymentMethod: PaymentMethod.CARD_ONLINE, refund: 'pending' })
         )
-        assert.match(pending.text, /Vamos devolver R\$\s?18,79 no mesmo cartão/)
+        assert.match(pending.text, /Vamos devolver R\$\s?19,78 no mesmo cartão/)
     })
 
     it('a redefinição de senha cumprimenta pelo primeiro nome', () => {

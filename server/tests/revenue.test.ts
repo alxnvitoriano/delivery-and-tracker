@@ -124,12 +124,13 @@ describe('faturamento no painel', () => {
         return expectSuccess<{ order: { id: string; total: number } }>(response, 201).order
     }
 
-    // pedido entregue na hora indicada, sem passar pelas etapas; devolve o total pago
+    // pedido entregue na hora indicada, sem passar pelas etapas; devolve a parte da
+    // loja, que é o total pago sem a taxa de R$ 0,99
     const deliver = async (product: Product, at: string, quantity = 1): Promise<number> => {
         const { id, total } = await placeOrder(product, quantity)
         await finish(id, OrderStatus.DELIVERED)
         ctx.repos.orders.setDeliveredAt(id, new Date(at))
-        return total
+        return Math.round(total * 100 - 99) / 100
     }
 
     const finish = async (orderId: string, to: OrderStatus) => {
@@ -150,12 +151,12 @@ describe('faturamento no painel', () => {
 
     const withSales = ({ periods }: RevenueBody) => periods.filter((period) => period.orders > 0)
 
-    it('soma o total pago dos pedidos entregues, no dia da entrega em Brasília', async () => {
+    it('soma a parte da loja nos pedidos entregues, no dia da entrega em Brasília', async () => {
         // 23h30 do dia 10 em Brasília já é dia 11 em UTC
         const late = await deliver(burguer, '2026-12-11T02:30:00Z')
         const morning = await deliver(burguer, '2026-12-10T13:00:00Z', 2)
         const today = await deliver(burguer, '2026-12-12T11:00:00Z')
-        // produto e taxa de entrega
+        // produto e entrega, sem a taxa da plataforma
         assert.equal(late, 28)
 
         const revenue = await getRevenue(lojistaB)
@@ -224,29 +225,26 @@ describe('faturamento no painel', () => {
                 200
             )
         const feeSeenBy = async (session: Session, orderId: string) =>
-            expectSuccess<{ order: { platformFee: number | null } }>(
+            expectSuccess<{ order: { platformFee: number } }>(
                 await ctx.request('GET', `/api/orders/${orderId}`, { token: session.accessToken }),
                 200
             ).order.platformFee
 
-        it('é R$ 0,99 por pedido, sem mudar o que o cliente paga', async () => {
+        it('soma R$ 0,99 ao total que o cliente paga', async () => {
             const { id, total } = await placeOrder(burguer, 2)
-            // 2 x R$ 25 e R$ 3 de entrega
-            assert.equal(total, 53)
+            // 2 x R$ 25, R$ 3 de entrega e a taxa
+            assert.equal(total, 53.99)
             assert.equal((await ctx.repos.orders.findById(id))?.platformFeeCents, 99)
         })
 
-        it('aparece para a loja e para o admin, não para o cliente', async () => {
+        it('aparece no pedido para o cliente, a loja e o admin', async () => {
             const { id } = await placeOrder(burguer)
-            assert.equal(await feeSeenBy(lojistaB, id), 0.99)
-            assert.equal(await feeSeenBy(admin, id), 0.99)
-            assert.equal(await feeSeenBy(ana, id), null)
+            for (const session of [ana, lojistaB, admin]) assert.equal(await feeSeenBy(session, id), 0.99)
         })
 
-        it('pedido cancelado não paga taxa', async () => {
+        it('pedido cancelado não entra no resumo', async () => {
             const { id } = await placeOrder(burguer)
             await finish(id, OrderStatus.CANCELLED)
-            assert.equal(await feeSeenBy(lojistaB, id), null)
             assert.deepEqual(await getFees('2026-12'), { month: '2026-12', total: 0, platformFee: 0, orders: 0, stores: [] })
         })
 

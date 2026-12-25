@@ -329,6 +329,8 @@ function itemsText(order: OrderMail): string[] {
     return [
         ...order.items.map((item) => `${item.quantity}× ${item.name} (${item.unit}): ${money(item.totalCents)}`),
         `Entrega: ${order.deliveryFeeCents === 0 ? 'grátis' : money(order.deliveryFeeCents)}`,
+        // pedidos de antes da taxa não têm essa linha
+        ...(order.platformFeeCents > 0 ? [`Taxa de serviço: ${money(order.platformFeeCents)}`] : []),
         `Total: ${money(order.totalCents)}`,
         '',
     ]
@@ -396,6 +398,7 @@ function itemsTable(order: OrderMail): string {
 ${items}
 ${row('Subtotal', money(order.subtotalCents), `color:${MUTED};border-top:1px solid ${BORDER};`)}
 ${row('Entrega', fee, `color:${MUTED};`)}
+${order.platformFeeCents > 0 ? row('Taxa de serviço', money(order.platformFeeCents), `color:${MUTED};`) : ''}
 ${row('<strong>Total</strong>', `<strong>${money(order.totalCents)}</strong>`)}
 </table>`
 }
