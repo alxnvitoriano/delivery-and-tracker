@@ -41,8 +41,11 @@ function LegalPage({
     intro: ReactNode
     children: ReactNode
 }) {
-    // os links ficam no rodapé: sem isto a página abriria já rolada até o fim
-    useEffect(() => window.scrollTo(0, 0), [])
+    // os links ficam no rodapé: sem isto a página abriria já rolada até o fim. Com
+    // chaves, para não devolver nada: no Chrome novo, scrollTo devolve uma Promise
+    useEffect(() => {
+        window.scrollTo(0, 0)
+    }, [])
 
     return (
         <div className="bg-app-cream min-h-screen pb-20">
