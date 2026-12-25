@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { PLATFORM_FEE, formatPrice } from '../utils/pricing'
 
 // Política de Privacidade (/privacidade) e Termos de Uso (/termos).
 //
@@ -17,7 +18,7 @@ const LEGAL = {
     address: 'Rua Santa Catarina, Mucuri/BA',
     // canal para pedidos sobre dados pessoais (encarregado, na LGPD)
     email: 'alxnvtn@gmail.com',
-    updatedAt: '23 de dezembro de 2026',
+    updatedAt: '25 de dezembro de 2026',
 }
 
 // trecho a preencher: destacado até alguém trocar o texto
@@ -394,8 +395,11 @@ export function TermsPage() {
                         depois que o pagamento é aprovado.
                     </li>
                     <li>
-                        O MucuriFood não cobra taxa do cliente. A taxa de
-                        entrega é da loja.
+                        Cada pedido tem uma taxa de serviço fixa de{' '}
+                        {formatPrice(PLATFORM_FEE)}, que é do MucuriFood. Ela
+                        aparece separada, e já somada ao total, antes de você
+                        confirmar o pedido. O valor dos produtos e da entrega é
+                        da loja.
                     </li>
                 </List>
             </Section>
@@ -407,8 +411,9 @@ export function TermsPage() {
                         pedido para um entregador.
                     </li>
                     <li>
-                        Pedido pago online e cancelado tem o valor devolvido
-                        pelo Mercado Pago, na mesma forma de pagamento.
+                        Pedido pago online e cancelado tem o valor total
+                        devolvido, com a taxa de serviço, pelo Mercado Pago, na
+                        mesma forma de pagamento.
                     </li>
                     <li>
                         Problema com o pedido entregue? Fale primeiro com a loja
@@ -439,6 +444,12 @@ export function TermsPage() {
                     <li>
                         Nesta fase, o MucuriFood não cobra comissão das lojas.
                         Se isso mudar, as lojas serão avisadas antes.
+                    </li>
+                    <li>
+                        A taxa de serviço de cada pedido entregue é do
+                        MucuriFood. No pagamento na entrega, a loja recebe a
+                        taxa junto com o total e a repassa ao MucuriFood. As
+                        lojas serão avisadas antes do primeiro repasse.
                     </li>
                     <li>
                         A plataforma pode suspender uma loja que descumpra estes

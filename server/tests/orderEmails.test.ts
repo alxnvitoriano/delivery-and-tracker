@@ -105,7 +105,8 @@ describe('e-mail de pedido recebido', () => {
         assert.equal(mail.order.number, `#${order.id.slice(-6).toUpperCase()}`)
         assert.equal(mail.order.url, `http://localhost:5173/orders/${order.id}`)
         assert.deepEqual(mail.order.items, [{ name: 'Banana Prata', unit: 'kg', quantity: 2, totalCents: 1380 }])
-        assert.equal(mail.order.totalCents, 1380 + 499)
+        assert.equal(mail.order.platformFeeCents, 99)
+        assert.equal(mail.order.totalCents, 1380 + 499 + 99)
         assert.equal(mail.order.changeForCents, 5000)
         assert.equal(mail.order.address, 'Rua das Flores, 120 - Teófilo Otoni/MG')
         // o código só vai no "saiu para entrega"
@@ -230,7 +231,7 @@ describe('e-mail de pedido novo para a loja', () => {
         assert.equal(mail.order.number, `#${order.id.slice(-6).toUpperCase()}`)
         assert.equal(mail.order.customerName, 'Ana Cliente')
         assert.equal(mail.order.store.name, 'MucuriFood')
-        assert.equal(mail.order.totalCents, 1380 + 499)
+        assert.equal(mail.order.totalCents, 1380 + 499 + 99)
     })
 
     it('loja com lojista: só os lojistas ativos dela recebem, com o link do painel do lojista', async () => {

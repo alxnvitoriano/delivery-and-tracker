@@ -141,6 +141,7 @@ export class OrderNotifier {
             })),
             subtotalCents: order.subtotalCents,
             deliveryFeeCents: order.deliveryFeeCents,
+            platformFeeCents: order.platformFeeCents,
             totalCents: order.totalCents,
             paymentMethod: order.paymentMethod,
             changeForCents: order.changeForCents,

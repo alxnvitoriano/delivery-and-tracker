@@ -245,6 +245,14 @@ const ReviewStep = ({
                                     </span>
                                 )}
                             </div>
+                            <div className="flex justify-between">
+                                <span className="text-app-text-light">
+                                    Taxa de serviço
+                                </span>
+                                <span className="font-medium">
+                                    {formatPrice(quote.platformFee)}
+                                </span>
+                            </div>
                             <div className="border-app-border text-app-green flex justify-between border-t pt-3 text-lg font-semibold">
                                 <span>Total</span>
                                 <span>{formatPrice(quote.total)}</span>

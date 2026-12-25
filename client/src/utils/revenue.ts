@@ -30,6 +30,24 @@ const fullDay = dayFormatter({
 const shortMonth = dayFormatter({ month: 'short' })
 const fullMonth = dayFormatter({ month: 'long', year: 'numeric' })
 
+// mês atual em Brasília (AAAA-MM), qualquer que seja o fuso do aparelho
+export const currentMonth = () =>
+    new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+    }).format(new Date())
+
+// 2026-12 e -1 → 2026-11
+export const shiftMonth = (month: string, by: number) => {
+    const date = new Date(`${month}-01T00:00:00Z`)
+    date.setUTCMonth(date.getUTCMonth() + by)
+    return date.toISOString().slice(0, 7)
+}
+
+// dezembro de 2026
+export const monthLabel = (month: string) => fullMonth(`${month}-01`)
+
 type Range = Pick<RevenuePeriod, 'start' | 'end'>
 
 // embaixo da coluna: 23/12 (a semana mostra a segunda-feira) ou dez

@@ -32,8 +32,10 @@ export const createOrderRouter = ({ controller, authenticate, locationLimiter }:
     router.get('/deliveries', partner, controller.listDeliveries)
     router.put('/deliveries/location', partner, locationLimiter, controller.updateLocation)
     router.get('/', store, controller.list)
-    // gráfico do painel; antes de /:id, para "revenue" não ser lido como um id
+    // gráfico do painel e taxas da plataforma; antes de /:id, para "revenue" e
+    // "fees" não serem lidos como um id
     router.get('/revenue', store, controller.revenue)
+    router.get('/fees', admin, controller.fees)
 
     // um pedido: dono, a loja do pedido ou o entregador dele
     router.get('/:id', controller.getById)

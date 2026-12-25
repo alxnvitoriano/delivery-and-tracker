@@ -16,6 +16,8 @@ export interface PricedCart {
     lines: PricedLine[]
     subtotalCents: number
     deliveryFeeCents: number
+    // taxa de serviço da plataforma, incluída no total
+    platformFeeCents: number
     totalCents: number
     // null: a loja não dá frete grátis
     freeDeliveryAboveCents: number | null
@@ -52,6 +54,8 @@ export interface PublicQuote {
     }[]
     subtotal: number
     deliveryFee: number
+    // taxa de serviço da plataforma, incluída no total
+    platformFee: number
     total: number
     // frete grátis quando o subtotal passa deste valor; null: a loja não dá frete grátis
     freeDeliveryAbove: number | null
@@ -113,6 +117,8 @@ export interface PublicOrder {
     changeFor: number | null
     subtotal: number
     deliveryFee: number
+    // taxa de serviço da plataforma, incluída no total; 0 nos pedidos de antes dela
+    platformFee: number
     total: number
     paidAt: Date | null
     payment: PublicPayment | null
@@ -141,9 +147,22 @@ export interface PublicOrder {
 // Faturamento no painel: pedidos entregues, do período mais antigo ao atual
 export interface PublicRevenue {
     groupBy: RevenueGrouping
-    // soma de todos os períodos, em reais
+    // soma de todos os períodos, em reais: a parte da loja (produtos e entrega)
     total: number
+    // taxa de serviço da plataforma, fora do total
+    platformFee: number
     orders: number
     // start e end: AAAA-MM-DD, os dois inclusive
-    periods: { start: string; end: string; total: number; orders: number }[]
+    periods: { start: string; end: string; total: number; platformFee: number; orders: number }[]
+}
+
+// Taxas da plataforma num mês, somadas por loja (só para o ADMIN)
+export interface PublicFeeReport {
+    // AAAA-MM
+    month: string
+    // somas de todas as lojas, em reais; total é a parte delas, sem a taxa
+    total: number
+    platformFee: number
+    orders: number
+    stores: (PublicOrderStore & { total: number; platformFee: number; orders: number })[]
 }

@@ -137,7 +137,8 @@ describe('CartSidebar', () => {
             'Entrega grátis para pedidos acima de R$ 60,00!'
         )
         expect(row('Entrega')).toBe('EntregaR$ 4,99')
-        expect(row('Total')).toBe('TotalR$ 34,98')
+        expect(row('Taxa de serviço')).toBe('Taxa de serviçoR$ 0,99')
+        expect(row('Total')).toBe('TotalR$ 35,97')
         expect(screen.getByRole('link', { name: 'Burguer do Zé' })).toBeTruthy()
         expect(getShowcaseStore).toHaveBeenCalledWith(
             'burguer-do-ze',
@@ -150,7 +151,7 @@ describe('CartSidebar', () => {
         expect(screen.getByText('1 item')).toBeTruthy()
         await screen.findByText('Grátis')
         expect(row('Entrega')).toBe('EntregaGrátis')
-        expect(row('Total')).toBe('TotalR$ 62,00')
+        expect(row('Total')).toBe('TotalR$ 62,99')
         expect(screen.queryByText(/Entrega grátis para pedidos/)).toBeNull()
     })
 
@@ -202,7 +203,7 @@ describe('CartSidebar: regras da loja', () => {
         )
         renderCart([{ product: product({ price: 100 }), quantity: 1 }])
         await screen.findByText('R$ 3,50')
-        expect(row('Total')).toBe('TotalR$ 103,50')
+        expect(row('Total')).toBe('TotalR$ 104,49')
         expect(screen.queryByText(/Entrega grátis para pedidos/)).toBeNull()
         expect(checkoutButton().disabled).toBe(false)
     })

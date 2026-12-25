@@ -1,5 +1,5 @@
 import type { CartItem, ShowcaseStore } from '../../types'
-import { deliveryFeeFor, formatPrice } from '../../utils/pricing'
+import { PLATFORM_FEE, deliveryFeeFor, formatPrice } from '../../utils/pricing'
 import QuoteAlert from './QuoteAlert'
 import type { QuoteState } from './quote'
 
@@ -25,7 +25,8 @@ const OrderSummary = ({
     const subtotal = quote?.subtotal ?? cartTotal
     const deliveryFee =
         quote?.deliveryFee ?? (store ? deliveryFeeFor(cartTotal, store) : null)
-    const total = quote?.total ?? subtotal + (deliveryFee ?? 0)
+    const platformFee = quote?.platformFee ?? PLATFORM_FEE
+    const total = quote?.total ?? subtotal + (deliveryFee ?? 0) + platformFee
     const freeAbove = quote ? quote.freeDeliveryAbove : store?.freeDeliveryAbove
     const storeName = quote?.store.name ?? store?.name
 
@@ -107,6 +108,12 @@ const OrderSummary = ({
                         {formatPrice(freeAbove)}.
                     </p>
                 )}
+                <div className="flex justify-between">
+                    <span className="text-app-text-light">Taxa de serviço</span>
+                    <span className="font-medium">
+                        {formatPrice(platformFee)}
+                    </span>
+                </div>
                 <div className="border-app-border text-app-green flex justify-between border-t pt-3 text-base font-semibold">
                     <span>Total</span>
                     <span>{formatPrice(total)}</span>

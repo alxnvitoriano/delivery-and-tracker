@@ -14,7 +14,7 @@ import {
     type CardPaymentInput,
 } from '../services/orders'
 import { getPaymentConfig } from '../services/payments'
-import { deliveryFeeFor, parsePrice } from '../utils/pricing'
+import { PLATFORM_FEE, deliveryFeeFor, parsePrice } from '../utils/pricing'
 import { useCartStore } from '../hooks/useCartStore'
 import CheckoutStepper from '../components/Checkout/CheckoutStepper'
 import AddressStep from '../components/Checkout/AddressStep'
@@ -98,7 +98,9 @@ const Checkout = () => {
     // enquanto a cotação não chega, vale a estimativa do carrinho
     const orderTotal =
         quoteRequest.data?.total ??
-        cartTotal + (store ? deliveryFeeFor(cartTotal, store) : 0)
+        cartTotal +
+            (store ? deliveryFeeFor(cartTotal, store) : 0) +
+            PLATFORM_FEE
 
     const goToStep = (next: CheckoutStep) => {
         setStep(next)

@@ -12,6 +12,7 @@ import TermsCheckbox, {
 import { homePathFor, useAuth } from '../context/useAuth'
 import { errorMessage } from '../services/api'
 import { fieldErrorsFrom, inputClass } from '../utils/form'
+import { PLATFORM_FEE, formatPrice } from '../utils/pricing'
 
 const FIELDS = [
     'storeName',
@@ -142,8 +143,10 @@ export default function StoreSignup() {
             title="Tenha sua loja no MucuriFood"
             subtitle={
                 <>
-                    Sem mensalidade e sem comissão. A loja entra na vitrine
-                    depois que a plataforma aprovar. Já tem conta?
+                    Sem mensalidade e sem comissão: o cliente paga{' '}
+                    {formatPrice(PLATFORM_FEE)} de taxa de serviço ao MucuriFood
+                    em cada pedido. A loja entra na vitrine depois que a
+                    plataforma aprovar. Já tem conta?
                     <Link
                         to="/login"
                         className="ml-1 font-semibold text-orange-500 hover:text-orange-600"

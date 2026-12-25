@@ -247,6 +247,8 @@ export interface Quote {
     items: QuoteItem[]
     subtotal: number
     deliveryFee: number
+    // taxa de serviço da plataforma, incluída no total
+    platformFee: number
     total: number
     // entrega grátis quando o subtotal passa deste valor; null: a loja não dá
     freeDeliveryAbove: number | null
@@ -324,8 +326,10 @@ export interface RevenuePeriod {
     // primeiro e último dia (AAAA-MM-DD, horário de Brasília), os dois inclusive
     start: string
     end: string
-    // pedidos entregues no período: total pago, com a taxa de entrega
+    // pedidos entregues no período: a parte da loja (produtos e entrega)
     total: number
+    // taxa de serviço da plataforma, fora do total
+    platformFee: number
     orders: number
 }
 
@@ -333,9 +337,28 @@ export interface Revenue {
     groupBy: RevenueGrouping
     // soma de todos os períodos
     total: number
+    platformFee: number
     orders: number
     // do mais antigo ao atual
     periods: RevenuePeriod[]
+}
+
+// Taxas da plataforma nos pedidos entregues num mês, por loja (só o ADMIN)
+export interface FeeReport {
+    // AAAA-MM
+    month: string
+    // somas de todas as lojas; total é a parte delas, sem a taxa
+    total: number
+    platformFee: number
+    orders: number
+    stores: {
+        id: string
+        slug: string
+        name: string
+        total: number
+        platformFee: number
+        orders: number
+    }[]
 }
 
 // --- Avaliações dos produtos ---
@@ -439,6 +462,8 @@ export interface Order {
     changeFor: number | null
     subtotal: number
     deliveryFee: number
+    // taxa de serviço da plataforma, incluída no total; 0 nos pedidos de antes dela
+    platformFee: number
     total: number
     // na entrega: preenchido quando o pedido é entregue; online: quando o pagamento é aprovado
     paidAt: string | null
