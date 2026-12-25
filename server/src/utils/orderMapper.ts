@@ -1,15 +1,16 @@
 import { FINAL_STATUSES, OrderStatus, PaymentStatus } from '../enums/OrderStatus.js'
 import { UserRole } from '../enums/UserRole.js'
-import type { OrderDetails } from '../repositories/OrderRepository.js'
+import type { OrderDetails, StoreFees } from '../repositories/OrderRepository.js'
 import type { AuthUser } from '../types/auth.js'
-import type { PricedCart, PublicOrder, PublicPayment, PublicQuote, PublicRevenue } from '../types/order.js'
+import type { PricedCart, PublicFeeReport, PublicOrder, PublicPayment, PublicQuote, PublicRevenue } from '../types/order.js'
 import { rejectionMessage } from './paymentMessages.js'
 import { toReais } from './pricing.js'
-import type { RevenueGrouping, RevenuePeriod } from './revenuePeriods.js'
+import type { RevenueGrouping, RevenuePeriod, RevenueSum } from './revenuePeriods.js'
+import { managesStore } from './storeAccess.js'
 
 // O banco guarda centavos; as respostas usam reais. O que aparece depende de
 // quem pede: o código de entrega é só do dono, o e-mail do cliente não vai
-// para o entregador, e as tentativas erradas do código nunca saem daqui.
+// para o entregador, a taxa da plataforma é só da loja, e as tentativas erradas do código nunca saem daqui.
 export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrder => {
     const isOwner = order.userId === viewer.id
     return {
@@ -29,6 +30,10 @@ export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrde
         subtotal: toReais(order.subtotalCents),
         deliveryFee: toReais(order.deliveryFeeCents),
         total: toReais(order.totalCents),
+        platformFee:
+            managesStore(viewer, order.storeId) && order.status !== OrderStatus.CANCELLED
+                ? toReais(order.platformFeeCents)
+                : null,
         paidAt: order.paidAt,
         payment: toPublicPayment(order, isOwner),
         items: order.items.map((item) => ({
@@ -119,9 +124,21 @@ export const toPublicQuote = (cart: PricedCart): PublicQuote => ({
     store: { id: cart.store.id, slug: cart.store.slug, name: cart.store.name },
 })
 
+// soma em centavos e só então passa para reais, para não acumular arredondamento
+const toPublicSum = (sums: RevenueSum[]) => ({
+    total: toReais(sums.reduce((sum, { totalCents }) => sum + totalCents, 0)),
+    platformFee: toReais(sums.reduce((sum, { platformFeeCents }) => sum + platformFeeCents, 0)),
+    orders: sums.reduce((sum, { orders }) => sum + orders, 0),
+})
+
 export const toPublicRevenue = (groupBy: RevenueGrouping, periods: RevenuePeriod[]): PublicRevenue => ({
     groupBy,
-    total: toReais(periods.reduce((sum, period) => sum + period.totalCents, 0)),
-    orders: periods.reduce((sum, period) => sum + period.orders, 0),
-    periods: periods.map(({ start, end, totalCents, orders }) => ({ start, end, total: toReais(totalCents), orders })),
+    ...toPublicSum(periods),
+    periods: periods.map((period) => ({ start: period.start, end: period.end, ...toPublicSum([period]) })),
+})
+
+export const toPublicFeeReport = (month: string, stores: StoreFees[]): PublicFeeReport => ({
+    month,
+    ...toPublicSum(stores),
+    stores: stores.map((fees) => ({ ...fees.store, ...toPublicSum([fees]) })),
 })

@@ -13,6 +13,9 @@ export const deliveryFeeFor = (subtotal: number, rules: DeliveryRules) =>
         ? 0
         : rules.deliveryFee
 
+// taxa da plataforma por pedido entregue, paga pela loja (a mesma do server)
+export const PLATFORM_FEE = 0.99
+
 // formato brasileiro: R$ 1.234,56
 const amount = new Intl.NumberFormat('pt-BR', {
     minimumFractionDigits: 2,

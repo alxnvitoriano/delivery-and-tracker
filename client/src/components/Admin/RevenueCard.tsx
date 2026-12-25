@@ -117,35 +117,52 @@ export default function RevenueCard({ storeId }: { storeId: string }) {
     )
 }
 
-function Figures({ revenue }: { revenue: Revenue }) {
-    const { groupBy, total, orders } = revenue
+function Figure({ label, value }: { label: string; value: string | number }) {
     return (
-        <dl className="mb-8 flex flex-wrap items-end gap-x-10 gap-y-4">
-            <div>
-                <dt className="text-app-text-light text-sm">
-                    {GROUPINGS.find(({ value }) => value === groupBy)?.range}
-                </dt>
-                <dd className="text-3xl font-semibold text-zinc-900">
-                    {formatPrice(total)}
-                </dd>
-            </div>
-            <div>
-                <dt className="text-app-text-light text-sm">
-                    Pedidos entregues
-                </dt>
-                <dd className="text-xl font-semibold text-zinc-900">
-                    {orders}
-                </dd>
-            </div>
-            <div>
-                <dt className="text-app-text-light text-sm">
-                    Média por pedido
-                </dt>
-                <dd className="text-xl font-semibold text-zinc-900">
-                    {orders > 0 ? formatPrice(total / orders) : '—'}
-                </dd>
-            </div>
-        </dl>
+        <div>
+            <dt className="text-app-text-light text-sm">{label}</dt>
+            <dd className="text-xl font-semibold text-zinc-900">{value}</dd>
+        </div>
+    )
+}
+
+function Figures({ revenue }: { revenue: Revenue }) {
+    const { groupBy, total, platformFee, orders } = revenue
+    return (
+        <div className="mb-8 space-y-4">
+            <dl className="flex flex-wrap items-end gap-x-10 gap-y-4">
+                <div>
+                    <dt className="text-app-text-light text-sm">
+                        {
+                            GROUPINGS.find(({ value }) => value === groupBy)
+                                ?.range
+                        }
+                    </dt>
+                    <dd className="text-3xl font-semibold text-zinc-900">
+                        {formatPrice(total)}
+                    </dd>
+                </div>
+                <Figure
+                    label="Pedidos entregues"
+                    value={orders}
+                />
+                <Figure
+                    label="Média por pedido"
+                    value={orders > 0 ? formatPrice(total / orders) : '—'}
+                />
+            </dl>
+            {/* como o total se divide */}
+            <dl className="flex flex-wrap gap-x-10 gap-y-4">
+                <Figure
+                    label="Fica com a loja"
+                    value={formatPrice(total - platformFee)}
+                />
+                <Figure
+                    label="Taxa do MucuriFood"
+                    value={formatPrice(platformFee)}
+                />
+            </dl>
+        </div>
     )
 }
 
@@ -294,7 +311,8 @@ function RevenueChart({ revenue }: { revenue: Revenue }) {
     )
 }
 
-// Os mesmos números do gráfico, do período mais recente ao mais antigo
+// Os mesmos números do gráfico, do período mais recente ao mais antigo. No
+// celular a taxa não cabe; o total dela está acima.
 function RevenueTable({ revenue }: { revenue: Revenue }) {
     const rows = revenue.periods
         .map((period, index) => ({ ...period, label: labelOf(revenue, index) }))
@@ -307,6 +325,9 @@ function RevenueTable({ revenue }: { revenue: Revenue }) {
                         <th className="px-3 py-3">Período</th>
                         <th className="px-3 py-3 text-right">Pedidos</th>
                         <th className="px-3 py-3 text-right">Faturamento</th>
+                        <th className="px-3 py-3 text-right max-sm:hidden">
+                            Taxa
+                        </th>
                     </tr>
                 </thead>
                 <tbody className="divide-app-border divide-y">
@@ -320,6 +341,9 @@ function RevenueTable({ revenue }: { revenue: Revenue }) {
                             </td>
                             <td className="px-3 py-3 text-right font-medium whitespace-nowrap text-zinc-900 tabular-nums">
                                 {formatPrice(row.total)}
+                            </td>
+                            <td className="px-3 py-3 text-right whitespace-nowrap text-zinc-500 tabular-nums max-sm:hidden">
+                                {formatPrice(row.platformFee)}
                             </td>
                         </tr>
                     ))}

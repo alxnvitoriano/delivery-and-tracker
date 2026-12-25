@@ -236,6 +236,10 @@ model Order {
   subtotalCents    Int
   deliveryFeeCents Int
   totalCents       Int
+  // parte da plataforma, descontada do que fica com a loja (o cliente não paga a
+  // mais). Copiada no momento do pedido e devida só quando ele é entregue; 0 nos
+  // pedidos de antes da taxa. A migration cria o CHECK >= 0.
+  platformFeeCents Int           @default(0)
   // na entrega: preenchido quando o pedido é entregue; online: quando o pagamento é aprovado
   paidAt           DateTime?
   // só nos pedidos pagos online

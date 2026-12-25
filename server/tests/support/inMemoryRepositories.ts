@@ -45,6 +45,7 @@ import type {
     PaymentCheckFilter,
     PaymentUpdate,
     RevenueFilter,
+    StoreFees,
     StatusChange,
 } from '../../src/repositories/OrderRepository.js'
 import type {
@@ -79,7 +80,7 @@ import type {
     UserRepository,
 } from '../../src/repositories/UserRepository.js'
 import type { UserWithProfile } from '../../src/types/auth.js'
-import { businessDay, type DailyRevenue } from '../../src/utils/revenuePeriods.js'
+import { businessDay, type DailyRevenue, type DayRange, type RevenueSum } from '../../src/utils/revenuePeriods.js'
 
 // Implementações em memória das mesmas interfaces usadas com o Prisma.
 // Seguem a semântica do banco (e-mail único, updates condicionais) para que
@@ -746,10 +747,24 @@ export class InMemoryOrderRepository implements OrderRepository {
             if (storeId !== undefined && order.storeId !== storeId) continue
             const day = businessDay(event.createdAt)
             if (day < fromDay) continue
-            const sum = days.get(day) ?? { day, totalCents: 0, orders: 0 }
-            days.set(day, { day, totalCents: sum.totalCents + order.totalCents, orders: sum.orders + 1 })
+            days.set(day, { day, ...addSale(days.get(day), order) })
         }
         return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1))
+    }
+
+    async feesByStore({ start, end }: DayRange) {
+        const byStore = new Map<string, StoreFees>()
+        for (const event of this.events) {
+            const order = this.orders.get(event.orderId)
+            if (event.status !== OrderStatus.DELIVERED || order?.status !== OrderStatus.DELIVERED) continue
+            const day = businessDay(event.createdAt)
+            if (day < start || day > end) continue
+            const { id, slug, name } = this.stores.snapshot(order.storeId)!
+            byStore.set(id, { store: { id, slug, name }, ...addSale(byStore.get(id), order) })
+        }
+        return [...byStore.values()].sort(
+            (a, b) => b.platformFeeCents - a.platformFeeCents || (a.store.name < b.store.name ? -1 : 1)
+        )
     }
 
     private addEvent(orderId: string, status: OrderStatus, actorRole: UserRole | null, note: string): void {
@@ -794,9 +809,16 @@ export class InMemoryOrderRepository implements OrderRepository {
     }
 }
 
-// mesmos CHECKs da migration 20261214160000_addresses_orders
+const addSale = (sum: RevenueSum | undefined, order: Order): RevenueSum => ({
+    totalCents: (sum?.totalCents ?? 0) + order.totalCents,
+    platformFeeCents: (sum?.platformFeeCents ?? 0) + order.platformFeeCents,
+    orders: (sum?.orders ?? 0) + 1,
+})
+
+// mesmos CHECKs das migrations 20261214160000_addresses_orders e 20261225120000_platform_fee
 function assertOrderChecks(order: Order): void {
     if (order.subtotalCents <= 0) throw new Error('CHECK Order_subtotalCents_positive')
+    if (order.platformFeeCents < 0) throw new Error('CHECK Order_platformFeeCents_not_negative')
     if (order.deliveryFeeCents < 0) throw new Error('CHECK Order_deliveryFeeCents_not_negative')
     if (order.totalCents !== order.subtotalCents + order.deliveryFeeCents) throw new Error('CHECK Order_total_matches')
     if (

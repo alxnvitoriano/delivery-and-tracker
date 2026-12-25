@@ -190,6 +190,23 @@ export default function OrderDetailsModal({
                             <span>{formatPrice(order.total)}</span>
                         </p>
                     </div>
+                    {/* pedido cancelado ou de antes da taxa não mostra nada */}
+                    {!!order.platformFee && (
+                        <div className="border-app-border mt-3 space-y-1 border-t border-dashed pt-3 text-zinc-500">
+                            <p className="flex justify-between">
+                                <span>Taxa do MucuriFood</span>
+                                <span>− {formatPrice(order.platformFee)}</span>
+                            </p>
+                            <p className="flex justify-between font-semibold text-zinc-900">
+                                <span>Fica com a loja</span>
+                                <span>
+                                    {formatPrice(
+                                        order.total - order.platformFee
+                                    )}
+                                </span>
+                            </p>
+                        </div>
+                    )}
                 </Section>
 
                 <Section title="Etapas">

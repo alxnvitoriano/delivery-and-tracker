@@ -16,7 +16,14 @@ const period = (
     end: string,
     total: number,
     orders: number
-): RevenuePeriod => ({ start, end, total, orders })
+): RevenuePeriod => ({
+    start,
+    end,
+    total,
+    // R$ 0,99 por pedido
+    platformFee: Math.round(orders * 99) / 100,
+    orders,
+})
 
 const PERIODS: Record<RevenueGrouping, RevenuePeriod[]> = {
     day: [
@@ -40,6 +47,7 @@ const revenueOf = (
 ): Revenue => ({
     groupBy,
     total: periods.reduce((sum, { total }) => sum + total, 0),
+    platformFee: periods.reduce((sum, { platformFee }) => sum + platformFee, 0),
     orders: periods.reduce((sum, { orders }) => sum + orders, 0),
     periods,
 })
@@ -75,6 +83,16 @@ describe('faturamento no painel', () => {
                 'quarta-feira, 23 de dezembro (até agora): R$ 45,50, 1 pedido entregue'
             )
         ).toBeTruthy()
+    })
+
+    it('separa a taxa do MucuriFood do que fica com a loja', async () => {
+        render(<RevenueCard storeId="s1" />)
+
+        // 3 pedidos entregues, R$ 125,50 no total
+        const fee = await screen.findByText('Taxa do MucuriFood')
+        expect(fee.nextElementSibling?.textContent).toBe('R$ 2,97')
+        const net = screen.getByText('Fica com a loja')
+        expect(net.nextElementSibling?.textContent).toBe('R$ 122,53')
     })
 
     it('troca para semanal e mensal', async () => {
@@ -119,9 +137,9 @@ describe('faturamento no painel', () => {
         fireEvent.click(button('Ver em tabela'))
         const rows = screen.getAllByRole('row').slice(1)
         expect(rows.map((row) => row.textContent)).toEqual([
-            'quarta-feira, 23 de dezembro (até agora)1R$ 45,50',
-            'terça-feira, 22 de dezembro0R$ 0,00',
-            'segunda-feira, 21 de dezembro2R$ 80,00',
+            'quarta-feira, 23 de dezembro (até agora)1R$ 45,50R$ 0,99',
+            'terça-feira, 22 de dezembro0R$ 0,00R$ 0,00',
+            'segunda-feira, 21 de dezembro2R$ 80,00R$ 1,98',
         ])
         fireEvent.click(button('Ver em gráfico'))
         expect(screen.queryByRole('table')).toBeNull()

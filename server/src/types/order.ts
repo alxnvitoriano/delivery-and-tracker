@@ -114,6 +114,9 @@ export interface PublicOrder {
     subtotal: number
     deliveryFee: number
     total: number
+    // parte da plataforma, incluída no total: só para a loja e o ADMIN; null para
+    // as outras pessoas e no pedido cancelado, que não paga taxa
+    platformFee: number | null
     paidAt: Date | null
     payment: PublicPayment | null
     items: PublicOrderItem[]
@@ -143,7 +146,20 @@ export interface PublicRevenue {
     groupBy: RevenueGrouping
     // soma de todos os períodos, em reais
     total: number
+    // parte da plataforma, incluída no total
+    platformFee: number
     orders: number
     // start e end: AAAA-MM-DD, os dois inclusive
-    periods: { start: string; end: string; total: number; orders: number }[]
+    periods: { start: string; end: string; total: number; platformFee: number; orders: number }[]
+}
+
+// Taxas da plataforma num mês, somadas por loja (só para o ADMIN)
+export interface PublicFeeReport {
+    // AAAA-MM
+    month: string
+    // somas de todas as lojas, em reais
+    total: number
+    platformFee: number
+    orders: number
+    stores: (PublicOrderStore & { total: number; platformFee: number; orders: number })[]
 }

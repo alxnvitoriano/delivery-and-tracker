@@ -326,6 +326,8 @@ export interface RevenuePeriod {
     end: string
     // pedidos entregues no período: total pago, com a taxa de entrega
     total: number
+    // parte da plataforma, incluída no total
+    platformFee: number
     orders: number
 }
 
@@ -333,9 +335,28 @@ export interface Revenue {
     groupBy: RevenueGrouping
     // soma de todos os períodos
     total: number
+    platformFee: number
     orders: number
     // do mais antigo ao atual
     periods: RevenuePeriod[]
+}
+
+// Taxas da plataforma nos pedidos entregues num mês, por loja (só o ADMIN)
+export interface FeeReport {
+    // AAAA-MM
+    month: string
+    // somas de todas as lojas
+    total: number
+    platformFee: number
+    orders: number
+    stores: {
+        id: string
+        slug: string
+        name: string
+        total: number
+        platformFee: number
+        orders: number
+    }[]
 }
 
 // --- Avaliações dos produtos ---
@@ -440,6 +461,9 @@ export interface Order {
     subtotal: number
     deliveryFee: number
     total: number
+    // parte da plataforma, incluída no total; só vem para a loja e para o ADMIN,
+    // e não vem no pedido cancelado
+    platformFee: number | null
     // na entrega: preenchido quando o pedido é entregue; online: quando o pagamento é aprovado
     paidAt: string | null
     // cobrança online; null nos pagamentos na entrega

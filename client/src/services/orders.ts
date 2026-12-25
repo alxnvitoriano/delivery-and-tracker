@@ -1,4 +1,5 @@
 import type {
+    FeeReport,
     GeoPoint,
     Order,
     OrderStatus,
@@ -107,6 +108,10 @@ export const getRevenue = (
     query: { storeId: string; groupBy: RevenueGrouping },
     signal?: AbortSignal
 ) => request<Revenue>('/orders/revenue', { query, signal })
+
+// ADMIN: o que cada loja deve de taxa num mês (AAAA-MM)
+export const getFeeReport = (month: string, signal?: AbortSignal) =>
+    request<FeeReport>('/orders/fees', { query: { month }, signal })
 
 export const confirmOrder = (id: string) =>
     unwrap(request(orderPath(id, 'confirm'), { method: 'POST' }))

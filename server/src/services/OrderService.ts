@@ -12,7 +12,13 @@ import { StoreStatus } from '../enums/StoreStatus.js'
 import { UserRole } from '../enums/UserRole.js'
 import { Errors, OrderItemChangedError, type ErrorDetails } from '../errors/AppError.js'
 import type { AddressRepository } from '../repositories/AddressRepository.js'
-import type { OrderDetails, OrderListFilter, OrderRepository, StatusChange } from '../repositories/OrderRepository.js'
+import type {
+    OrderDetails,
+    OrderListFilter,
+    OrderRepository,
+    StatusChange,
+    StoreFees,
+} from '../repositories/OrderRepository.js'
 import type { ProductRepository } from '../repositories/ProductRepository.js'
 import type { StoreRepository } from '../repositories/StoreRepository.js'
 import type { UserRepository } from '../repositories/UserRepository.js'
@@ -20,8 +26,8 @@ import type { AuthUser } from '../types/auth.js'
 import type { OrderPage, OrderRoute, PricedCart, PricedLine } from '../types/order.js'
 import type { Clock } from '../utils/clock.js'
 import { deliveryCodeMatches, generateDeliveryCode } from '../utils/deliveryCode.js'
-import { deliveryFeeFor, formatReais } from '../utils/pricing.js'
-import { businessDay, revenuePeriods, sumByPeriod, type RevenuePeriod } from '../utils/revenuePeriods.js'
+import { PLATFORM_FEE_CENTS, deliveryFeeFor, formatReais } from '../utils/pricing.js'
+import { businessDay, monthRange, revenuePeriods, sumByPeriod, type RevenuePeriod } from '../utils/revenuePeriods.js'
 import { managesStore, panelStoreScope } from '../utils/storeAccess.js'
 import type { GeoService } from './GeoService.js'
 import type { OrderNotifier } from './OrderNotifier.js'
@@ -158,6 +164,7 @@ export class OrderService {
                 subtotalCents: cart.subtotalCents,
                 deliveryFeeCents: cart.deliveryFeeCents,
                 totalCents: cart.totalCents,
+                platformFeeCents: PLATFORM_FEE_CENTS,
                 shipping: {
                     label: address.label,
                     address: address.address,
@@ -249,6 +256,12 @@ export class OrderService {
         const periods = revenuePeriods(businessDay(this.deps.clock()), groupBy)
         const days = await this.deps.orders.dailyRevenue({ storeId: scoped, fromDay: periods[0].start })
         return sumByPeriod(days, periods)
+    }
+
+    // ADMIN: a taxa da plataforma nos pedidos entregues num mês (AAAA-MM), por loja.
+    // É só o registro do que cada loja deve; nada é cobrado por aqui.
+    fees(month: string): Promise<StoreFees[]> {
+        return this.deps.orders.feesByStore(monthRange(month))
     }
 
     // ADMIN: tenta de novo o estorno automático que falhou (o dinheiro online

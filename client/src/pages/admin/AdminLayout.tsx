@@ -6,6 +6,7 @@ import {
     LogOutIcon,
     PackageSearchIcon,
     PlusIcon,
+    ReceiptTextIcon,
     ShieldIcon,
     ShoppingBagIcon,
     StarIcon,
@@ -93,6 +94,11 @@ function PanelShell() {
                       icon: BuildingIcon,
                       badge: pendingStores,
                       badgeLabel: `${pendingStores} aguardando aprovação`,
+                  },
+                  {
+                      to: '/admin/fees',
+                      label: 'Taxas',
+                      icon: ReceiptTextIcon,
                   },
               ]
             : []),

@@ -2,7 +2,7 @@ import { OFFLINE_PAYMENT_METHODS, OrderStatus, PaymentStatus, type PaymentMethod
 import { UserRole } from '../enums/UserRole.js'
 import { OrderItemChangedError } from '../errors/AppError.js'
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js'
-import { BUSINESS_TIME_ZONE, type DailyRevenue } from '../utils/revenuePeriods.js'
+import { BUSINESS_TIME_ZONE, type DailyRevenue, type DayRange, type RevenueSum } from '../utils/revenuePeriods.js'
 
 // O pedido com tudo que as respostas mostram: itens na ordem do carrinho,
 // linha do tempo, loja, cliente e entregador
@@ -83,6 +83,8 @@ export interface NewOrderData {
     subtotalCents: number
     deliveryFeeCents: number
     totalCents: number
+    // parte da plataforma
+    platformFeeCents: number
     shipping: ShippingSnapshot
     deliveryCode: string
     // na ordem do carrinho
@@ -106,6 +108,11 @@ export interface OrderListFilter {
 export interface RevenueFilter {
     storeId?: string
     fromDay: string
+}
+
+// o que uma loja vendeu, e quanto disso é da plataforma
+export interface StoreFees extends RevenueSum {
+    store: { id: string; slug: string; name: string }
 }
 
 export interface PaymentCheckFilter {
@@ -150,6 +157,9 @@ export interface OrderRepository {
     // somados por dia da entrega; dia sem entrega não vem. Sem storeId, todas
     // as lojas.
     dailyRevenue(filter: RevenueFilter): Promise<DailyRevenue[]>
+    // Pedidos entregues entre dois dias (inclusive, horário de Brasília), somados
+    // por loja, da maior taxa para a menor. Loja sem entrega não vem.
+    feesByStore(range: DayRange): Promise<StoreFees[]>
     // o cliente já recebeu este produto em algum pedido
     hasReceived(userId: string, productId: string): Promise<boolean>
     // Muda a etapa e registra na linha do tempo. Devolve null, sem mudar nada,
@@ -261,9 +271,10 @@ export class PrismaOrderRepository implements OrderRepository {
     async dailyRevenue({ storeId, fromDay }: RevenueFilter) {
         // o banco guarda as horas em UTC, sem fuso: a primeira conversão diz isso, a
         // segunda leva para Brasília
-        const rows = await this.prisma.$queryRaw<{ day: string; totalCents: bigint; orders: bigint }[]>`
+        const rows = await this.prisma.$queryRaw<({ day: string } & RawSum)[]>`
             SELECT to_char(e."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${BUSINESS_TIME_ZONE}::text, 'YYYY-MM-DD') AS "day",
                    SUM(o."totalCents")::bigint AS "totalCents",
+                   SUM(o."platformFeeCents")::bigint AS "platformFeeCents",
                    COUNT(*)::bigint AS "orders"
             FROM "Order" o
             JOIN "OrderStatusEvent" e ON e."orderId" = o."id" AND e."status" = 'DELIVERED'
@@ -272,7 +283,24 @@ export class PrismaOrderRepository implements OrderRepository {
               AND e."createdAt" >= ${fromDay}::timestamp AT TIME ZONE ${BUSINESS_TIME_ZONE}::text AT TIME ZONE 'UTC'
             GROUP BY 1
             ORDER BY 1`
-        return rows.map(({ day, totalCents, orders }) => ({ day, totalCents: Number(totalCents), orders: Number(orders) }))
+        return rows.map(({ day, ...sum }) => ({ day, ...toRevenueSum(sum) }))
+    }
+
+    async feesByStore({ start, end }: DayRange) {
+        const rows = await this.prisma.$queryRaw<(StoreFees['store'] & RawSum)[]>`
+            SELECT s."id", s."slug", s."name",
+                   SUM(o."totalCents")::bigint AS "totalCents",
+                   SUM(o."platformFeeCents")::bigint AS "platformFeeCents",
+                   COUNT(*)::bigint AS "orders"
+            FROM "Order" o
+            JOIN "OrderStatusEvent" e ON e."orderId" = o."id" AND e."status" = 'DELIVERED'
+            JOIN "Store" s ON s."id" = o."storeId"
+            WHERE o."status" = 'DELIVERED'
+              AND e."createdAt" >= ${start}::timestamp AT TIME ZONE ${BUSINESS_TIME_ZONE}::text AT TIME ZONE 'UTC'
+              AND e."createdAt" < (${end}::timestamp + INTERVAL '1 day') AT TIME ZONE ${BUSINESS_TIME_ZONE}::text AT TIME ZONE 'UTC'
+            GROUP BY s."id"
+            ORDER BY "platformFeeCents" DESC, s."name"`
+        return rows.map(({ id, slug, name, ...sum }) => ({ store: { id, slug, name }, ...toRevenueSum(sum) }))
     }
 
     async updatePartnerLocation(partnerUserId: string, { lat, lng, at }: PartnerLocation) {
@@ -324,6 +352,15 @@ export class PrismaOrderRepository implements OrderRepository {
         })
     }
 }
+
+// somas do Postgres chegam como bigint
+type RawSum = Record<keyof RevenueSum, bigint>
+
+const toRevenueSum = ({ totalCents, platformFeeCents, orders }: RawSum): RevenueSum => ({
+    totalCents: Number(totalCents),
+    platformFeeCents: Number(platformFeeCents),
+    orders: Number(orders),
+})
 
 function toWhere({
     storeId,

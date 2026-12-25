@@ -44,6 +44,7 @@ const AdminOrders = lazy(() => import("./pages/admin/AdminOrders"));
 const AdminReviews = lazy(() => import("./pages/admin/AdminReviews"));
 const AdminStore = lazy(() => import("./pages/admin/AdminStore"));
 const AdminStores = lazy(() => import("./pages/admin/AdminStores"));
+const AdminFees = lazy(() => import("./pages/admin/AdminFees"));
 const AdminDeliveryPartners = lazy(
   () => import("./pages/admin/AdminDeliveryPartners"),
 );
@@ -115,6 +116,7 @@ const App = () => {
             <Route path="/admin" element={<AdminLayout />}>
               {storePanelRoutes}
               <Route path="stores" element={<AdminStores />} />
+              <Route path="fees" element={<AdminFees />} />
             </Route>
           </Route>
           <Route element={<ProtectedRoute roles={["LOJISTA"]} />}>

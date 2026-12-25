@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { PLATFORM_FEE, formatPrice } from '../utils/pricing'
 
 // Política de Privacidade (/privacidade) e Termos de Uso (/termos).
 //
@@ -17,7 +18,7 @@ const LEGAL = {
     address: 'Rua Santa Catarina, Mucuri/BA',
     // canal para pedidos sobre dados pessoais (encarregado, na LGPD)
     email: 'alxnvtn@gmail.com',
-    updatedAt: '23 de dezembro de 2026',
+    updatedAt: '25 de dezembro de 2026',
 }
 
 // trecho a preencher: destacado até alguém trocar o texto
@@ -437,8 +438,14 @@ export function TermsPage() {
                         entregar os pedidos.
                     </li>
                     <li>
-                        Nesta fase, o MucuriFood não cobra comissão das lojas.
-                        Se isso mudar, as lojas serão avisadas antes.
+                        A loja paga ao MucuriFood uma taxa fixa de{' '}
+                        {formatPrice(PLATFORM_FEE)} por pedido entregue, pago no
+                        app ou na entrega. O restante do valor do pedido é da
+                        loja. Pedido cancelado não paga taxa.
+                    </li>
+                    <li>
+                        As lojas serão avisadas antes da primeira cobrança e de
+                        qualquer mudança no valor da taxa.
                     </li>
                     <li>
                         A plataforma pode suspender uma loja que descumpra estes

@@ -15,16 +15,18 @@ export interface DayRange {
     end: string
 }
 
-export interface DailyRevenue {
-    day: string
+export interface RevenueSum {
     totalCents: number
+    // parte da plataforma, já incluída no total
+    platformFeeCents: number
     orders: number
 }
 
-export interface RevenuePeriod extends DayRange {
-    totalCents: number
-    orders: number
+export interface DailyRevenue extends RevenueSum {
+    day: string
 }
+
+export type RevenuePeriod = DayRange & RevenueSum
 
 // en-CA escreve a data como AAAA-MM-DD
 const businessDate = new Intl.DateTimeFormat('en-CA', {
@@ -59,6 +61,12 @@ export const revenuePeriods = (today: string, grouping: RevenueGrouping): DayRan
     return Array.from({ length: count }, (_, index) => range(count - 1 - index))
 }
 
+// do primeiro ao último dia de um mês (AAAA-MM)
+export const monthRange = (month: string): DayRange => {
+    const [year, number] = month.split('-').map(Number)
+    return { start: `${month}-01`, end: toDay(year, number, 0) }
+}
+
 // Soma os dias em cada período; período sem venda fica com zero
 export const sumByPeriod = (days: readonly DailyRevenue[], periods: readonly DayRange[]): RevenuePeriod[] =>
     periods.map(({ start, end }) => {
@@ -68,6 +76,7 @@ export const sumByPeriod = (days: readonly DailyRevenue[], periods: readonly Day
             start,
             end,
             totalCents: inside.reduce((sum, { totalCents }) => sum + totalCents, 0),
+            platformFeeCents: inside.reduce((sum, { platformFeeCents }) => sum + platformFeeCents, 0),
             orders: inside.reduce((sum, { orders }) => sum + orders, 0),
         }
     })

@@ -21,6 +21,7 @@ const INSTALLMENTS_RANGE = { min: 1, max: 12 }
 const PAYER_EMAIL_RULE: StringRule = { max: 254, pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, patternMessage: 'E-mail inválido.' }
 const DOCUMENT_RULE: StringRule = { max: 14, pattern: /^(\d{11}|\d{14})$/, patternMessage: 'CPF com 11 dígitos ou CNPJ com 14.' }
 const DOCUMENT_TYPES = ['CPF', 'CNPJ'] as const
+const MONTH_RULE: StringRule = { max: 7, pattern: /^20\d{2}-(0[1-9]|1[0-2])$/, patternMessage: 'Use o mês no formato AAAA-MM.' }
 const PAGE_RANGE = { min: 1, max: 10_000 }
 const LIMIT_RANGE = { min: 1, max: 50 }
 
@@ -132,6 +133,14 @@ export const validateRevenueQuery = (query: unknown): RevenueQuery => {
         storeId: reader.optionalString('storeId', ID_RULE),
         groupBy: reader.optionalOneOf('groupBy', REVENUE_GROUPINGS) ?? 'day',
     }
+    reader.finish()
+    return input
+}
+
+// GET /api/orders/fees ?month=AAAA-MM
+export const validateFeesQuery = (query: unknown): { month: string } => {
+    const reader = new InputReader(query, ['month'])
+    const input = { month: reader.requiredString('month', MONTH_RULE) }
     reader.finish()
     return input
 }
