@@ -21,7 +21,7 @@ const HomeStores = () => {
     if (data?.length === 0) return null
 
     return (
-        <section className="pt-16">
+        <section className="pt-6 pb-16">
             <div className="mb-8 flex items-center justify-between">
                 <div>
                     <h2 className="text-2xl font-semibold">Lojas</h2>
