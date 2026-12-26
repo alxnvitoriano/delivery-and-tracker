@@ -5,7 +5,6 @@ import {
     ArrowRightIcon,
     EyeOffIcon,
     HomeIcon,
-    LeafIcon,
     MinusIcon,
     PackageXIcon,
     PlusIcon,
@@ -261,12 +260,6 @@ function ProductDetails({ product }: { product: Product }) {
                             />
 
                             <div className="absolute top-5 left-5 flex flex-wrap gap-1.5">
-                                {product.isOrganic && (
-                                    <span className="bg-app-green flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-white">
-                                        <LeafIcon className="h-3 w-3" />
-                                        Orgânico
-                                    </span>
-                                )}
                                 {product.discount > 0 && (
                                     <span className="bg-app-orange rounded-full px-2.5 py-1 text-xs font-semibold text-white">
                                         {product.discount}% OFF

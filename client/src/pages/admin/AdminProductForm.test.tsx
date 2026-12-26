@@ -59,7 +59,6 @@ const PRODUCT = {
     category: 'lanchonetes',
     unit: 'un',
     isAvailable: true,
-    isOrganic: false,
     isActive: true,
     optionGroups: [GROUP],
 } as Partial<Product> as Product
@@ -223,7 +222,10 @@ describe('foto do produto', () => {
         save()
         expect(await screen.findByText('lista de produtos')).toBeTruthy()
         expect(uploadImage).toHaveBeenCalledWith(SMALL_PHOTO, 's9')
-        expect(vi.mocked(updateProduct).mock.calls[0][1].image).toBe(UPLOADED)
+        const sent = vi.mocked(updateProduct).mock.calls[0][1]
+        expect(sent.image).toBe(UPLOADED)
+        // campo que saiu do painel: sem mandar, a API mantém o que está salvo
+        expect(sent).not.toHaveProperty('isOrganic')
     })
 
     it('não deixa salvar enquanto a foto está sendo reduzida', async () => {

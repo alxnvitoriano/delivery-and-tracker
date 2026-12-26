@@ -17,7 +17,6 @@ export interface ProductQuery {
     // em reais, no formato "10" ou "10.50"
     minPrice?: string
     maxPrice?: string
-    organic?: boolean
     // só os disponíveis (true) ou só os em falta (false)
     available?: boolean
     onSale?: boolean
@@ -39,7 +38,6 @@ export interface ProductInput {
     image: string
     unit: string
     isAvailable: boolean
-    isOrganic: boolean
     isActive: boolean
     // grupos de adicionais do produto; sem mandar, ficam como estão
     optionGroupIds?: string[]

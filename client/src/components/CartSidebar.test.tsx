@@ -51,7 +51,6 @@ const product = (overrides: Partial<Product>): Product => ({
     category: 'lanchonetes',
     unit: 'kg',
     isAvailable: true,
-    isOrganic: false,
     isActive: true,
     optionGroups: [],
     rating: 4.5,

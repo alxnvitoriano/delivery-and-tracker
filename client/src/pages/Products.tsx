@@ -71,7 +71,6 @@ const Products = () => {
 
     const categoryParam = searchParams.get('category') ?? ''
     const category = isCategorySlug(categoryParam) ? categoryParam : ''
-    const organic = searchParams.get('organic') === 'true'
     const sort = parseSort(searchParams.get('sort'))
     const page = parsePage(searchParams.get('page'))
     const minPrice = searchParams.get('minPrice') ?? ''
@@ -81,7 +80,6 @@ const Products = () => {
     // a loja mostra só o que está disponível
     const query: ProductQuery = {
         category: category || undefined,
-        organic: organic || undefined,
         minPrice: price.minPrice,
         maxPrice: price.maxPrice,
         available: true,
@@ -116,13 +114,12 @@ const Products = () => {
     const clearFilters = () => setSearchParams({})
 
     const title = category ? getCategoryName(category) : 'Todos os produtos'
-    const hasFilters = Boolean(category || organic || minPrice || maxPrice)
+    const hasFilters = Boolean(category || minPrice || maxPrice)
 
     const filterPanel = (
         <FilterPanel
             categories={categoriesData}
             category={category}
-            organic={organic}
             minPrice={minPrice}
             maxPrice={maxPrice}
             priceError={price.error}

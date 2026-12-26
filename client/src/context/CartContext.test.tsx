@@ -33,7 +33,6 @@ const product = (id: string, store: ProductStore): Product => ({
     category: 'lanchonetes',
     unit: 'un',
     isAvailable: true,
-    isOrganic: false,
     isActive: true,
     optionGroups: [],
     rating: 0,
