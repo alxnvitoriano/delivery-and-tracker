@@ -70,7 +70,7 @@ export const footerData = {
 
   sections: [
     {
-      title: "Quick Links",
+      title: "Links rápidos",
       links: [
         { label: "Lojas", to: "/lojas" },
         { label: "Todos produtos", to: "/products" },
@@ -81,7 +81,7 @@ export const footerData = {
       ],
     },
     {
-      title: "Customer Service",
+      title: "Atendimento",
       links: [
         { label: "Minha conta", to: "/account" },
         { label: "Histórico de pedidos", to: "/orders" },
