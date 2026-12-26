@@ -12,12 +12,11 @@ import {
 } from "lucide-react";
 import { SiFacebook, SiX, SiInstagram } from "@icons-pack/react-simple-icons";
 import type { Category } from "../types";
-import hero_bg from "./hero_bg.webp";
+import hero_food from "./hero_food.svg";
 import delivery_truck from "./delivery_truck.svg";
 
 export const assets = {
   delivery_truck,
-  hero_bg,
 };
 
 // Tipos de loja da vitrine. Mesmos slugs do server (STORE_CATEGORIES); a API
@@ -30,8 +29,8 @@ export const categoriesData: Category[] = [
 
 export const heroSectionData = {
   description:
-    "Fresh, organic groceries Entregue from local farms to your doorstep. Quality you can taste, convenience you deserve.",
-  hero_image: hero_bg,
+    "Lanche, prato feito ou açaí: escolha a loja, peça em poucos minutos e acompanhe a entrega no mapa.",
+  hero_image: hero_food,
   hero_features: [
     {
       icon: TruckIcon,
