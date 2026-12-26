@@ -351,7 +351,6 @@ export interface Product {
     unit: string
     // a loja liga e desliga; em falta, sai das listas e não entra em pedido
     isAvailable: boolean
-    isOrganic: boolean
     // false: oculto na loja, só o ADMIN vê
     isActive: boolean
     // adicionais, os grupos obrigatórios primeiro; vazio quando não há

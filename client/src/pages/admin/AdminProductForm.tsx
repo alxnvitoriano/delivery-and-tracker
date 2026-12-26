@@ -28,7 +28,6 @@ interface ProductFormData {
     originalPrice: string
     image: string
     unit: string
-    isOrganic: boolean
     isAvailable: boolean
     isActive: boolean
 }
@@ -45,7 +44,6 @@ const EMPTY_FORM: ProductFormData = {
     originalPrice: '',
     image: '',
     unit: '',
-    isOrganic: false,
     isAvailable: true,
     isActive: true,
 }
@@ -62,7 +60,6 @@ const toFormData = (product: Product): ProductFormData => ({
         product.originalPrice === null ? '' : String(product.originalPrice),
     image: product.image,
     unit: product.unit,
-    isOrganic: product.isOrganic,
     isAvailable: product.isAvailable,
     isActive: product.isActive,
 })
@@ -78,7 +75,6 @@ const toInput = (form: ProductFormData): ProductInput => ({
         : null,
     image: form.image.trim(),
     unit: form.unit.trim(),
-    isOrganic: form.isOrganic,
     isAvailable: form.isAvailable,
     isActive: form.isActive,
 })
@@ -408,21 +404,6 @@ function ProductForm({ product }: { product?: Product }) {
                         }))
                     }}
                 />
-                <div className="flex items-center gap-3">
-                    <input
-                        type="checkbox"
-                        id="product-organic"
-                        checked={formData.isOrganic}
-                        onChange={(e) => update('isOrganic', e.target.checked)}
-                        className="text-app-green focus:ring-app-green size-5 cursor-pointer rounded border-zinc-300"
-                    />
-                    <label
-                        htmlFor="product-organic"
-                        className="cursor-pointer text-sm font-medium text-zinc-700"
-                    >
-                        Produto orgânico
-                    </label>
-                </div>
                 <div className="flex items-center gap-3">
                     <input
                         type="checkbox"

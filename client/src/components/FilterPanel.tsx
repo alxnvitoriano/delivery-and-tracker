@@ -3,7 +3,6 @@ import type { Category } from '../types'
 interface FilterPanelProps {
     categories: Pick<Category, 'slug' | 'name'>[]
     category: string
-    organic: boolean
     minPrice: string
     maxPrice: string
     // faixa de preço que não pôde ir para a API
@@ -16,7 +15,6 @@ interface FilterPanelProps {
 const FilterPanel = ({
     categories,
     category,
-    organic,
     minPrice,
     maxPrice,
     priceError,
@@ -95,18 +93,6 @@ const FilterPanel = ({
                     </p>
                 )}
             </div>
-            {/* ORGANIC */}
-            <label className="text-app-green flex cursor-pointer items-center gap-3 text-sm font-medium">
-                <input
-                    type="checkbox"
-                    checked={organic}
-                    onChange={(e) =>
-                        updateFilter('organic', e.target.checked ? 'true' : '')
-                    }
-                    className="text-app-green focus:ring-app-green size-4 cursor-pointer rounded border-zinc-300"
-                />
-                Só orgânicos
-            </label>
 
             {hasFilters && (
                 <button
