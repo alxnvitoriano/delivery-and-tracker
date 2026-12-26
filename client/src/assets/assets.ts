@@ -1,6 +1,6 @@
 import {
   TruckIcon,
-  LeafIcon,
+  StoreIcon,
   ClockIcon,
   ShieldCheckIcon,
   MapPinIcon,
@@ -37,7 +37,11 @@ export const heroSectionData = {
       title: "Entrega grátis",
       desc: "Em lojas participantes",
     },
-    { icon: LeafIcon, title: "100% Artesanais", desc: "Produtos certificados" },
+    {
+      icon: StoreIcon,
+      title: "Lojas da cidade",
+      desc: "Restaurantes, lanches e açaí",
+    },
     { icon: ClockIcon, title: "Todo dia", desc: "Entrega rápida" },
     {
       icon: ShieldCheckIcon,
