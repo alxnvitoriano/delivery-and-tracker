@@ -6,6 +6,7 @@ import { AddressController } from './controllers/AddressController.js'
 import { AuthController } from './controllers/AuthController.js'
 import { GeoController } from './controllers/GeoController.js'
 import { ImageController } from './controllers/ImageController.js'
+import { OptionGroupController } from './controllers/OptionGroupController.js'
 import { OrderController } from './controllers/OrderController.js'
 import { PaymentController } from './controllers/PaymentController.js'
 import { ProductController } from './controllers/ProductController.js'
@@ -28,6 +29,7 @@ import { createAddressRouter } from './routes/address.routes.js'
 import { createAuthRouter } from './routes/auth.routes.js'
 import { createGeoRouter } from './routes/geo.routes.js'
 import { createImageRouter } from './routes/image.routes.js'
+import { createOptionGroupRouter } from './routes/optionGroup.routes.js'
 import { createOrderRouter } from './routes/order.routes.js'
 import { createPaymentRouter } from './routes/payment.routes.js'
 import { createProductRouter } from './routes/product.routes.js'
@@ -43,6 +45,7 @@ import { ImageService } from './services/ImageService.js'
 import { BlobImageStorage, type ImageStorage } from './services/ImageStorage.js'
 import type { MailService } from './services/MailService.js'
 import { MercadoPagoGateway } from './services/MercadoPagoGateway.js'
+import { OptionGroupService } from './services/OptionGroupService.js'
 import { OrderService } from './services/OrderService.js'
 import { PaymentService } from './services/PaymentService.js'
 import { ProductService } from './services/ProductService.js'
@@ -158,13 +161,17 @@ export function createApp({
         })
     )
     app.use('/api/users', createUserRouter({ controller: new UserController(userService), authenticate }))
-    const productService = new ProductService(repositories.products, repositories.store)
+    const productService = new ProductService(repositories.products, repositories.store, repositories.optionGroups)
     const reviewController = new ReviewController(
         new ReviewService({ reviews: repositories.reviews, orders: repositories.orders, products: productService, clock })
     )
     app.use(
         '/api/products',
         createProductRouter({ controller: new ProductController(productService), reviews: reviewController, authenticate })
+    )
+    app.use(
+        '/api/option-groups',
+        createOptionGroupRouter({ controller: new OptionGroupController(new OptionGroupService(repositories)), authenticate })
     )
     app.use('/api/reviews', createReviewRouter({ controller: reviewController, authenticate }))
     app.use(

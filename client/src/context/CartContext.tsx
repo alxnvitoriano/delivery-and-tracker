@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import type { CartItem, Product, ProductStore, Quote } from '../types'
+import type {
+    CartItem,
+    ChosenOption,
+    Product,
+    ProductStore,
+    Quote,
+} from '../types'
+import { cartItemKey, cartLineKey, itemPrice } from '../utils/productOptions'
 import {
     CartContext,
     MAX_ITEM_QUANTITY,
@@ -25,6 +32,29 @@ const isCartItem = (value: unknown): value is CartItem => {
     )
 }
 
+const isOption = (value: unknown): value is ChosenOption => {
+    if (typeof value !== 'object' || value === null) return false
+    const { id, groupName, name, price } = value as Partial<ChosenOption>
+    return (
+        typeof id === 'string' &&
+        typeof groupName === 'string' &&
+        typeof name === 'string' &&
+        typeof price === 'number'
+    )
+}
+
+// O carrinho salvo antes dos adicionais continua valendo, sem nenhum
+const withOptions = (item: CartItem): CartItem => ({
+    ...item,
+    product: {
+        ...item.product,
+        optionGroups: Array.isArray(item.product.optionGroups)
+            ? item.product.optionGroups
+            : [],
+    },
+    options: Array.isArray(item.options) ? item.options.filter(isOption) : [],
+})
+
 const loadCart = (): CartItem[] => {
     try {
         const saved: unknown = JSON.parse(
@@ -32,13 +62,24 @@ const loadCart = (): CartItem[] => {
         )
         if (!Array.isArray(saved)) return []
         // o carrinho é de uma loja só: fica a loja do primeiro item
-        const items = saved.filter(isCartItem)
+        const items = saved.filter(isCartItem).map(withOptions)
         const storeId = items[0]?.product.store.id
         return items.filter((item) => item.product.store.id === storeId)
     } catch {
         return []
     }
 }
+
+// as mesmas opções, sem mudança de nome nem de preço na loja
+const sameOptions = (a: ChosenOption[], b: ChosenOption[]) =>
+    a.length === b.length &&
+    a.every(
+        (option, i) =>
+            option.id === b[i].id &&
+            option.name === b[i].name &&
+            option.groupName === b[i].groupName &&
+            option.price === b[i].price
+    )
 
 const atMost = (quantity: number) => Math.min(quantity, MAX_ITEM_QUANTITY)
 
@@ -56,12 +97,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
         localStorage.setItem(CART_KEY, JSON.stringify(items))
     }, [items])
 
-    const putInCart = (product: Product, quantity: number) => {
+    // com adicionais diferentes, o mesmo produto é outro item
+    const putInCart = (
+        product: Product,
+        quantity: number,
+        options: ChosenOption[]
+    ) => {
+        const key = cartLineKey(product.id, options)
         setItems((prev) => {
-            const existing = prev.find((item) => item.product.id === product.id)
+            const existing = prev.find((item) => cartItemKey(item) === key)
             if (existing) {
                 return prev.map((item) =>
-                    item.product.id === product.id
+                    cartItemKey(item) === key
                         ? {
                               ...item,
                               quantity: atMost(item.quantity + quantity),
@@ -69,42 +116,51 @@ export function CartProvider({ children }: { children: ReactNode }) {
                         : item
                 )
             }
-            return [...prev, { product, quantity }]
+            return [...prev, { product, quantity, options }]
         })
         setIsCartOpen(true)
     }
 
     // O carrinho é de uma loja só (o pedido sai de uma loja, com a entrega
     // dela). Produto de outra loja pede antes para esvaziar o carrinho.
-    const addToCart = (product: Product, quantity = 1) => {
+    const addToCart = (
+        product: Product,
+        quantity = 1,
+        options: ChosenOption[] = []
+    ) => {
         if (cartStore && cartStore.id !== product.store.id) {
-            setPendingStoreSwitch({ from: cartStore, product, quantity })
+            setPendingStoreSwitch({
+                from: cartStore,
+                product,
+                quantity,
+                options,
+            })
             return
         }
-        putInCart(product, quantity)
+        putInCart(product, quantity, options)
     }
 
     const confirmStoreSwitch = () => {
         if (!pendingStoreSwitch) return
-        const { product, quantity } = pendingStoreSwitch
+        const { product, quantity, options } = pendingStoreSwitch
         setPendingStoreSwitch(null)
-        setItems([{ product, quantity }])
+        setItems([{ product, quantity, options }])
         setIsCartOpen(true)
     }
 
     const cancelStoreSwitch = useCallback(() => setPendingStoreSwitch(null), [])
 
-    const removeFromCart = (productId: string) => {
-        setItems((prev) => prev.filter((item) => item.product.id !== productId))
+    const removeFromCart = (key: string) => {
+        setItems((prev) => prev.filter((item) => cartItemKey(item) !== key))
     }
-    const updateQuantity = (productId: string, quantity: number) => {
+    const updateQuantity = (key: string, quantity: number) => {
         if (quantity <= 0) {
-            removeFromCart(productId)
+            removeFromCart(key)
             return
         }
         setItems((prev) =>
             prev.map((item) =>
-                item.product.id === productId
+                cartItemKey(item) === key
                     ? { ...item, quantity: atMost(quantity) }
                     : item
             )
@@ -121,26 +177,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
     // traz os valores atuais do catálogo; sem mudança, o estado fica igual.
     const syncWithQuote = useCallback((quote: Quote) => {
         const latest = new Map(
-            quote.items.map((line) => [line.productId, line])
+            quote.items.map((line) => [
+                cartLineKey(line.productId, line.options),
+                line,
+            ])
         )
         setItems((prev) => {
             let changed = false
             const next = prev.map((item) => {
-                const fresh = latest.get(item.product.id)
+                const fresh = latest.get(cartItemKey(item))
                 const { product } = item
                 if (
                     !fresh ||
-                    (product.price === fresh.price &&
+                    (product.price === fresh.basePrice &&
                         product.name === fresh.name &&
                         product.image === fresh.image &&
-                        product.unit === fresh.unit)
+                        product.unit === fresh.unit &&
+                        sameOptions(item.options, fresh.options))
                 ) {
                     return item
                 }
                 changed = true
-                const { price, name, image, unit } = fresh
+                const { basePrice: price, name, image, unit, options } = fresh
                 return {
                     ...item,
+                    options,
                     product: { ...product, price, name, image, unit },
                 }
             })
@@ -150,7 +211,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     const cartCount = items.reduce((sum, item) => sum + item.quantity, 0)
     const cartTotal = items.reduce(
-        (sum, item) => sum + item.product.price * item.quantity,
+        (sum, item) => sum + itemPrice(item) * item.quantity,
         0
     )
 

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import type { Product, ProductStore } from '../types'
 import { CartContext, type CartContextType } from '../context/useCart'
@@ -23,6 +23,7 @@ const product = (
     isAvailable: true,
     isOrganic: false,
     isActive: true,
+    optionGroups: [],
     rating: 0,
     reviewCount: 0,
     createdAt: '',
@@ -36,7 +37,18 @@ const renderCard = (store: ProductStore, changes?: Partial<Product>) => {
     render(
         <MemoryRouter>
             <CartContext.Provider value={cart}>
-                <ProductCard product={product(store, changes)} />
+                <Routes>
+                    <Route
+                        path="/"
+                        element={
+                            <ProductCard product={product(store, changes)} />
+                        }
+                    />
+                    <Route
+                        path="/products/:id"
+                        element={<p>página do produto</p>}
+                    />
+                </Routes>
             </CartContext.Provider>
         </MemoryRouter>
     )
@@ -76,14 +88,56 @@ describe('ProductCard', () => {
         expect(addToCart).toHaveBeenCalledTimes(1)
     })
 
+    it('com adicionais: o preço é o menor possível e o botão abre o produto', () => {
+        const addToCart = renderCard(
+            { ...STORE, isOpen: true },
+            {
+                originalPrice: 30,
+                optionGroups: [
+                    {
+                        id: 'g1',
+                        name: 'Tamanho',
+                        minChoices: 1,
+                        maxChoices: 1,
+                        options: [
+                            {
+                                id: 'o1',
+                                name: 'Grande',
+                                price: 8,
+                                isAvailable: true,
+                            },
+                            {
+                                id: 'o2',
+                                name: 'Médio',
+                                price: 3,
+                                isAvailable: true,
+                            },
+                        ],
+                    },
+                ],
+            }
+        )
+        expect(screen.getByText('a partir de')).toBeTruthy()
+        expect(screen.getByText('R$ 25,00')).toBeTruthy()
+        expect(screen.getByText('R$ 33,00').className).toContain('line-through')
+
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Escolher os adicionais de X-Burguer',
+            })
+        )
+        expect(addToCart).not.toHaveBeenCalled()
+        expect(screen.getByText('página do produto')).toBeTruthy()
+    })
+
     it('loja fechada: o produto aparece, mas o botão fica desligado', () => {
         const addToCart = renderCard({ ...STORE, isOpen: false })
         const button = screen.getByRole('button', {
             name: 'Burguer do Zé está fechada agora',
         }) as HTMLButtonElement
         expect(button.disabled).toBe(true)
+        expect(screen.getByText('Burguer do Zé · fechada')).toBeTruthy()
         fireEvent.click(button)
         expect(addToCart).not.toHaveBeenCalled()
-        expect(screen.getByText('Burguer do Zé · fechada')).toBeTruthy()
     })
 })

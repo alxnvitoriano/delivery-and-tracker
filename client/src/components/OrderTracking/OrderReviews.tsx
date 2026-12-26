@@ -23,10 +23,14 @@ export default function OrderReviews({ order }: { order: Order }) {
     )
     const [rating, setRating] = useState<RatedProduct | null>(null)
 
-    // o produto que deixou de existir não pode mais ser avaliado
-    const products = order.items.flatMap(({ productId, name, image }) =>
-        productId === null ? [] : [{ id: productId, name, image }]
-    )
+    // o produto que deixou de existir não pode mais ser avaliado; o que veio
+    // duas vezes, com adicionais diferentes, é avaliado uma vez só
+    const products: RatedProduct[] = []
+    for (const { productId, name, image } of order.items) {
+        if (productId === null) continue
+        if (products.some((product) => product.id === productId)) continue
+        products.push({ id: productId, name, image })
+    }
     if (products.length === 0) return null
 
     const reviewOf = (productId: string) =>

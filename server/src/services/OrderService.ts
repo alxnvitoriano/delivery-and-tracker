@@ -27,6 +27,7 @@ import type { OrderPage, OrderRoute, PricedCart, PricedLine } from '../types/ord
 import type { Clock } from '../utils/clock.js'
 import { deliveryCodeMatches, generateDeliveryCode } from '../utils/deliveryCode.js'
 import { PLATFORM_FEE_CENTS, deliveryFeeFor, formatReais } from '../utils/pricing.js'
+import { cartLineKey, chosenOptions, optionsProblem } from '../utils/productOptions.js'
 import { businessDay, monthRange, revenuePeriods, sumByPeriod, type RevenuePeriod } from '../utils/revenuePeriods.js'
 import { managesStore, panelStoreScope } from '../utils/storeAccess.js'
 import type { GeoService } from './GeoService.js'
@@ -78,10 +79,10 @@ export class OrderService {
 
     // Preços atuais do carrinho, sem gravar nada, com as regras de entrega da
     // loja. O carrinho é de uma loja só. Item que saiu da loja (ou de loja fora
-    // da vitrine) ou que a loja marcou como indisponível vira 409, com o motivo
-    // por produto; loja fechada também é 409.
+    // da vitrine), que a loja marcou como indisponível ou com adicionais que não
+    // valem mais vira 409, com o motivo por item; loja fechada também é 409.
     async quote(items: CartItemInput[]): Promise<PricedCart> {
-        const products = await this.deps.products.findManyByIds(items.map((item) => item.productId))
+        const products = await this.deps.products.findManyByIds([...new Set(items.map((item) => item.productId))])
         const byId = new Map(products.map((product) => [product.id, product]))
 
         const storeIds = new Set(products.map((product) => product.storeId))
@@ -94,15 +95,22 @@ export class OrderService {
 
         const problems: ErrorDetails = {}
         const lines: PricedLine[] = []
-        for (const { productId, quantity } of items) {
+        for (const { productId, quantity, optionIds } of items) {
             const product = byId.get(productId)
-            if (product?.isActive && product.isAvailable && storeActive) lines.push({ product, quantity })
-            else problems[productId] = 'Produto indisponível.'
+            const sellable = product?.isActive && product.isAvailable && storeActive
+            const problem = sellable ? optionsProblem(product.optionGroups, optionIds) : 'Produto indisponível.'
+            if (!product || problem !== null) {
+                problems[cartLineKey(productId, optionIds)] = problem ?? 'Produto indisponível.'
+                continue
+            }
+            const options = chosenOptions(product.optionGroups, optionIds)
+            const unitPriceCents = options.reduce((sum, option) => sum + option.priceCents, product.priceCents)
+            lines.push({ product, quantity, options, unitPriceCents })
         }
         if (Object.keys(problems).length > 0 || !store) throw Errors.itemsUnavailable(problems)
         if (!store.isOpen) throw Errors.storeClosed(store.name)
 
-        const subtotalCents = lines.reduce((sum, { product, quantity }) => sum + product.priceCents * quantity, 0)
+        const subtotalCents = lines.reduce((sum, { unitPriceCents, quantity }) => sum + unitPriceCents * quantity, 0)
         if (subtotalCents < store.minOrderCents) {
             throw Errors.validation({
                 items: `O pedido mínimo de ${store.name} é R$ ${formatReais(store.minOrderCents)}, sem a entrega.`,
@@ -176,13 +184,14 @@ export class OrderService {
                     lng: address.lng,
                 },
                 deliveryCode: generateDeliveryCode(),
-                items: cart.lines.map(({ product, quantity }) => ({
+                items: cart.lines.map(({ product, quantity, options, unitPriceCents }) => ({
                     productId: product.id,
                     name: product.name,
                     image: product.image,
                     unit: product.unit,
-                    priceCents: product.priceCents,
+                    priceCents: unitPriceCents,
                     quantity,
+                    options,
                 })),
             })
         } catch (error) {

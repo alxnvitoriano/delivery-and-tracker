@@ -1,5 +1,7 @@
 import type { CartItem, ShowcaseStore } from '../../types'
 import { PLATFORM_FEE, deliveryFeeFor, formatPrice } from '../../utils/pricing'
+import { cartItemKey, itemPrice } from '../../utils/productOptions'
+import ItemOptions from '../ItemOptions'
 import QuoteAlert from './QuoteAlert'
 import type { QuoteState } from './quote'
 
@@ -45,10 +47,11 @@ const OrderSummary = ({
 
             <ul className="max-h-72 space-y-3 overflow-y-auto pr-1">
                 {items.map((item) => {
-                    const problem = problems?.[item.product.id]
+                    const key = cartItemKey(item)
+                    const problem = problems?.[key]
                     return (
                         <li
-                            key={item.product.id}
+                            key={key}
                             className="flex items-center gap-3"
                         >
                             <img
@@ -60,9 +63,10 @@ const OrderSummary = ({
                                 <p className="text-app-green truncate text-sm font-medium">
                                     {item.product.name}
                                 </p>
+                                <ItemOptions options={item.options} />
                                 <p className="text-app-text-light text-xs">
                                     {item.quantity} x{' '}
-                                    {formatPrice(item.product.price)}
+                                    {formatPrice(itemPrice(item))}
                                 </p>
                                 {problem && (
                                     <p className="text-app-error text-xs font-medium">
@@ -71,9 +75,7 @@ const OrderSummary = ({
                                 )}
                             </div>
                             <span className="text-sm font-semibold">
-                                {formatPrice(
-                                    item.product.price * item.quantity
-                                )}
+                                {formatPrice(itemPrice(item) * item.quantity)}
                             </span>
                         </li>
                     )

@@ -10,6 +10,7 @@ import { usePanelStore } from '../../context/usePanelStore'
 import { useRemoteData } from '../../hooks/useRemoteData'
 import { ApiError, errorMessage } from '../../services/api'
 import { uploadImage } from '../../services/images'
+import { listOptionGroups } from '../../services/optionGroups'
 import {
     createProduct,
     getProduct,
@@ -17,6 +18,7 @@ import {
     type ProductInput,
 } from '../../services/products'
 import type { PickedPhoto } from '../../utils/photo'
+import { choiceRule } from '../../utils/productOptions'
 
 // campos numéricos ficam como texto enquanto o usuário digita
 interface ProductFormData {
@@ -32,7 +34,9 @@ interface ProductFormData {
 }
 
 // erros da API por campo (details), com os mesmos nomes do corpo enviado
-type FieldErrors = Partial<Record<keyof ProductFormData, string>>
+type FieldErrors = Partial<
+    Record<keyof ProductFormData | 'optionGroupIds', string>
+>
 
 const EMPTY_FORM: ProductFormData = {
     name: '',
@@ -175,6 +179,8 @@ function ProductForm({ product }: { product?: Product }) {
     // foto escolhida no aparelho: só vai para a API ao salvar
     const [photo, setPhoto] = useState<PickedPhoto | null>(null)
     const [preparingPhoto, setPreparingPhoto] = useState(false)
+    // null enquanto a loja não mexe: aí o produto fica com os que já tem
+    const [optionGroupIds, setOptionGroupIds] = useState<string[] | null>(null)
 
     const update = <K extends keyof ProductFormData>(
         field: K,
@@ -192,7 +198,10 @@ function ProductForm({ product }: { product?: Product }) {
 
     const handleSubmit = async (e: React.SubmitEvent) => {
         e.preventDefault()
-        const input = toInput(formData)
+        const input: ProductInput = {
+            ...toInput(formData),
+            ...(optionGroupIds ? { optionGroupIds } : {}),
+        }
         if (
             input.originalPrice !== null &&
             input.originalPrice <= input.price
@@ -383,6 +392,22 @@ function ProductForm({ product }: { product?: Product }) {
                         message={fieldErrors.description}
                     />
                 </div>
+                <OptionGroupsField
+                    storeId={product?.storeId ?? storeId}
+                    selected={
+                        optionGroupIds ??
+                        product?.optionGroups.map((group) => group.id) ??
+                        []
+                    }
+                    error={fieldErrors.optionGroupIds}
+                    onChange={(ids) => {
+                        setOptionGroupIds(ids)
+                        setFieldErrors((prev) => ({
+                            ...prev,
+                            optionGroupIds: undefined,
+                        }))
+                    }}
+                />
                 <div className="flex items-center gap-3">
                     <input
                         type="checkbox"
@@ -448,5 +473,101 @@ function ProductForm({ product }: { product?: Product }) {
                 </button>
             </div>
         </form>
+    )
+}
+
+interface OptionGroupsFieldProps {
+    storeId: string
+    selected: string[]
+    error?: string
+    onChange: (ids: string[]) => void
+}
+
+// Quais grupos de adicionais da loja o cliente escolhe neste produto. Se a lista
+// não carregar, o resto do formulário continua funcionando.
+function OptionGroupsField({
+    storeId,
+    selected,
+    error: fieldError,
+    onChange,
+}: OptionGroupsFieldProps) {
+    const { base } = usePanelStore()
+    const {
+        data: groups,
+        error,
+        reload,
+    } = useRemoteData(`option-groups:${storeId}`, (signal) =>
+        listOptionGroups(storeId, signal)
+    )
+
+    const toggle = (id: string) =>
+        onChange(
+            selected.includes(id)
+                ? selected.filter((other) => other !== id)
+                : [...selected, id]
+        )
+
+    return (
+        <fieldset className="md:col-span-2">
+            <legend className={labelClass}>
+                Adicionais{' '}
+                <span className="font-normal text-zinc-400">
+                    — o que o cliente escolhe neste produto
+                </span>
+            </legend>
+            {error !== undefined ? (
+                <p className="text-sm text-zinc-500">
+                    Não foi possível carregar os adicionais.{' '}
+                    <button
+                        type="button"
+                        onClick={reload}
+                        className="text-app-green font-medium underline"
+                    >
+                        Tentar novamente
+                    </button>
+                </p>
+            ) : !groups ? (
+                <p className="text-sm text-zinc-500">Carregando...</p>
+            ) : groups.length === 0 ? (
+                <p className="text-sm text-zinc-500">
+                    A loja ainda não tem grupos de adicionais. Eles são criados
+                    em{' '}
+                    <Link
+                        to={`${base}/options`}
+                        className="text-app-green font-medium underline"
+                    >
+                        Adicionais
+                    </Link>
+                    .
+                </p>
+            ) : (
+                <ul className="border-app-border divide-app-border divide-y rounded-xl border px-4">
+                    {groups.map((group) => (
+                        <li key={group.id}>
+                            <label className="flex cursor-pointer items-center gap-3 py-3 text-sm">
+                                <input
+                                    type="checkbox"
+                                    checked={selected.includes(group.id)}
+                                    onChange={() => toggle(group.id)}
+                                    className="text-app-green focus:ring-app-green size-5 shrink-0 cursor-pointer rounded border-zinc-300"
+                                />
+                                <span className="min-w-0 break-words">
+                                    <span className="font-medium text-zinc-700">
+                                        {group.name}
+                                    </span>{' '}
+                                    <span className="text-xs text-zinc-500">
+                                        {choiceRule(group)}
+                                    </span>
+                                </span>
+                            </label>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <FieldError
+                id="optionGroupIds-error"
+                message={fieldError}
+            />
+        </fieldset>
     )
 }

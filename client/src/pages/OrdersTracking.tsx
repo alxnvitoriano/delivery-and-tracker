@@ -12,6 +12,7 @@ import {
     XCircleIcon,
 } from 'lucide-react'
 import type { Order } from '../types'
+import ItemOptions from '../components/ItemOptions'
 import LoadError from '../components/LoadError'
 import Loading from '../components/Loading'
 import OrderStatusBadge from '../components/OrderStatusBadge'
@@ -331,6 +332,10 @@ const OrdersTracking = () => {
                                             <p className="text-app-green truncate text-sm font-medium">
                                                 {item.name}
                                             </p>
+                                            <ItemOptions
+                                                options={item.options}
+                                                showPrices
+                                            />
                                             <p className="text-app-text-light text-xs">
                                                 {item.quantity} x{' '}
                                                 {formatPrice(item.price)}

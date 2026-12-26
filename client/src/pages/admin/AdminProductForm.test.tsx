@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Product } from '../../types'
+import type { PanelOptionGroup, Product } from '../../types'
 import { PanelStoreContext } from '../../context/usePanelStore'
 import { ApiError } from '../../services/api'
 import { getImageStatus, uploadImage } from '../../services/images'
+import { listOptionGroups } from '../../services/optionGroups'
 import {
     createProduct,
     getProduct,
@@ -18,6 +19,7 @@ vi.mock('../../services/products', () => ({
     getProduct: vi.fn(),
     updateProduct: vi.fn(),
 }))
+vi.mock('../../services/optionGroups', () => ({ listOptionGroups: vi.fn() }))
 vi.mock('../../services/images', () => ({
     getImageStatus: vi.fn(),
     uploadImage: vi.fn(),
@@ -32,6 +34,20 @@ const UPLOADED = 'https://loja.public.blob.vercel-storage.com/stores/s2/a.jpg'
 const SAVED = 'https://cdn.exemplo.com/antiga.jpg'
 const SMALL_PHOTO = new Blob(['menor'], { type: 'image/jpeg' })
 
+const GROUP: PanelOptionGroup = {
+    id: 'g1',
+    storeId: 's9',
+    name: 'Molhos',
+    minChoices: 0,
+    maxChoices: 2,
+    options: [
+        { id: 'o1', name: 'Barbecue', price: 0, isAvailable: true },
+        { id: 'o2', name: 'Alho', price: 1, isAvailable: true },
+    ],
+    productIds: ['p1'],
+}
+const EXTRAS = { ...GROUP, id: 'g2', name: 'Extras', productIds: [] }
+
 const PRODUCT = {
     id: 'p1',
     storeId: 's9',
@@ -45,7 +61,8 @@ const PRODUCT = {
     isAvailable: true,
     isOrganic: false,
     isActive: true,
-} as Product
+    optionGroups: [GROUP],
+} as Partial<Product> as Product
 
 const renderForm = (path = '/painel/products/new') =>
     render(
@@ -114,6 +131,7 @@ describe('foto do produto', () => {
         vi.mocked(createProduct).mockResolvedValue(PRODUCT)
         vi.mocked(updateProduct).mockResolvedValue(PRODUCT)
         vi.mocked(getProduct).mockResolvedValue(PRODUCT)
+        vi.mocked(listOptionGroups).mockResolvedValue([])
         URL.createObjectURL = vi.fn(() => 'blob:previa')
         URL.revokeObjectURL = vi.fn()
     })
@@ -263,5 +281,45 @@ describe('foto do produto', () => {
         expect(
             screen.queryByRole('button', { name: 'Usar um link' })
         ).toBeNull()
+    })
+})
+
+describe('adicionais do produto', () => {
+    const checkbox = (name: RegExp) =>
+        screen.findByRole<HTMLInputElement>('checkbox', { name })
+
+    beforeEach(() => {
+        vi.mocked(getImageStatus).mockResolvedValue({ enabled: false })
+        vi.mocked(updateProduct).mockResolvedValue(PRODUCT)
+        vi.mocked(getProduct).mockResolvedValue(PRODUCT)
+        vi.mocked(listOptionGroups).mockResolvedValue([GROUP, EXTRAS])
+    })
+
+    it('mostra os grupos da loja do produto e salva os marcados', async () => {
+        renderForm('/painel/products/p1/edit')
+        expect((await checkbox(/Molhos/)).checked).toBe(true)
+        expect((await checkbox(/Extras/)).checked).toBe(false)
+        expect(vi.mocked(listOptionGroups).mock.calls[0][0]).toBe('s9')
+
+        fireEvent.click(await checkbox(/Extras/))
+        fireEvent.click(await checkbox(/Molhos/))
+        save()
+        expect(await screen.findByText('lista de produtos')).toBeTruthy()
+        expect(
+            vi.mocked(updateProduct).mock.calls[0][1].optionGroupIds
+        ).toEqual(['g2'])
+    })
+
+    it('sem mexer, ou se a lista falhar, o produto fica com os que tem', async () => {
+        vi.mocked(listOptionGroups).mockRejectedValue(new Error('rede'))
+        renderForm('/painel/products/p1/edit')
+        expect(
+            await screen.findByText(/Não foi possível carregar os adicionais/)
+        ).toBeTruthy()
+        save()
+        expect(await screen.findByText('lista de produtos')).toBeTruthy()
+        expect(vi.mocked(updateProduct).mock.calls[0][1]).not.toHaveProperty(
+            'optionGroupIds'
+        )
     })
 })

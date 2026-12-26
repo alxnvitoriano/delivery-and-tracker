@@ -1,7 +1,13 @@
 import { createContext, useContext } from "react";
-import type { CartItem, Product, ProductStore, Quote } from "../types";
+import type {
+  CartItem,
+  ChosenOption,
+  Product,
+  ProductStore,
+  Quote,
+} from "../types";
 
-// máximo de unidades de um produto por pedido (o mesmo da API)
+// máximo de unidades de um item por pedido (o mesmo da API)
 export const MAX_ITEM_QUANTITY = 99;
 
 // produto de outra loja: o cliente escolhe se esvazia o carrinho para ele
@@ -9,6 +15,7 @@ export interface PendingStoreSwitch {
   from: ProductStore;
   product: Product;
   quantity: number;
+  options: ChosenOption[];
 }
 
 // Fica fora do CartContext.tsx para que aquele arquivo exporte só o
@@ -18,13 +25,18 @@ export interface CartContextType {
   // a loja dos itens; null com o carrinho vazio
   cartStore: ProductStore | null;
   // de outra loja, não entra: abre a pergunta de trocar de loja
-  addToCart: (product: Product, quantity?: number) => void;
+  addToCart: (
+    product: Product,
+    quantity?: number,
+    options?: ChosenOption[],
+  ) => void;
   pendingStoreSwitch: PendingStoreSwitch | null;
   // esvazia o carrinho e põe o produto que estava esperando
   confirmStoreSwitch: () => void;
   cancelStoreSwitch: () => void;
-  removeFromCart: (productId: string) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
+  // key: a de cartItemKey (produto + adicionais)
+  removeFromCart: (key: string) => void;
+  updateQuantity: (key: string, quantity: number) => void;
   clearCart: () => void;
   // traz para o carrinho salvo os preços atuais de uma cotação
   syncWithQuote: (quote: Quote) => void;

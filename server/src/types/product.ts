@@ -1,8 +1,9 @@
-import type { Product, Store } from '../generated/prisma/client.js'
+import type { Store } from '../generated/prisma/client.js'
+import type { ProductDetails } from '../repositories/ProductRepository.js'
 
 // o produto com a loja dele: a vitrine mostra de qual loja é e se ela está aberta
 export interface ProductWithStore {
-    product: Product
+    product: ProductDetails
     store: Store
 }
 
@@ -13,6 +14,31 @@ export interface ProductStoreSummary {
     name: string
     // fechada: dá para ver o produto, mas não para pedir
     isOpen: boolean
+}
+
+export interface PublicOption {
+    id: string
+    name: string
+    // somado ao preço do produto; 0 quando não muda
+    price: number
+    // false: em falta; aparece, mas não dá para escolher
+    isAvailable: boolean
+}
+
+// Grupo de adicionais: o cliente escolhe de minChoices a maxChoices opções
+export interface PublicOptionGroup {
+    id: string
+    name: string
+    // 0: o grupo é opcional
+    minChoices: number
+    maxChoices: number
+    options: PublicOption[]
+}
+
+// no painel, o grupo diz também em quais produtos vale
+export interface PanelOptionGroup extends PublicOptionGroup {
+    storeId: string
+    productIds: string[]
 }
 
 // Formato das respostas: valores em reais, como o front exibe
@@ -38,6 +64,8 @@ export interface PublicProduct {
     isActive: boolean
     rating: number
     reviewCount: number
+    // os obrigatórios primeiro; vazio quando o produto não tem adicionais
+    optionGroups: PublicOptionGroup[]
     createdAt: Date
     updatedAt: Date
 }

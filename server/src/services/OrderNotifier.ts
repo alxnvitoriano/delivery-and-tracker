@@ -4,6 +4,7 @@ import type { OrderDetails } from '../repositories/OrderRepository.js'
 import type { UserRepository } from '../repositories/UserRepository.js'
 import type { UserWithProfile } from '../types/auth.js'
 import { formatReais } from '../utils/pricing.js'
+import { describeOptions } from '../utils/productOptions.js'
 import type { MailRecipient, MailService, OrderMail, OrderMailKind, OrderUpdateMail } from './MailService.js'
 import type { PushMessage } from './PushSender.js'
 
@@ -136,6 +137,7 @@ export class OrderNotifier {
             items: order.items.map((item) => ({
                 name: item.name,
                 unit: item.unit,
+                options: describeOptions(item.options),
                 quantity: item.quantity,
                 totalCents: item.priceCents * item.quantity,
             })),

@@ -238,6 +238,10 @@ export interface QuoteItem {
     name: string
     image: string
     unit: string
+    // preço do produto, sem os adicionais
+    basePrice: number
+    options: ChosenOption[]
+    // preço de uma unidade, já com os adicionais
     price: number
     quantity: number
     total: number
@@ -289,6 +293,45 @@ export interface Category {
     icon: LucideIcon
 }
 
+// --- Adicionais dos produtos (tamanho, complementos...) ---
+
+export interface Option {
+    id: string
+    name: string
+    // somado ao preço do produto; 0 quando não muda o valor
+    price: number
+    // em falta: aparece, mas não dá para escolher
+    isAvailable: boolean
+}
+
+export interface OptionGroup {
+    id: string
+    name: string
+    // 0: o grupo é opcional
+    minChoices: number
+    maxChoices: number
+    // na ordem da loja
+    options: Option[]
+}
+
+// no painel: o grupo é da loja e vale para os produtos marcados
+export interface PanelOptionGroup extends OptionGroup {
+    storeId: string
+    productIds: string[]
+}
+
+// um adicional escolhido, como fica no item do pedido
+export interface ItemOption {
+    groupName: string
+    name: string
+    price: number
+}
+
+// no carrinho e na cotação: com o id, para pedir
+export interface ChosenOption extends ItemOption {
+    id: string
+}
+
 // Mesmo formato que a API devolve (PublicProduct do server). Preços em reais.
 export interface Product {
     id: string
@@ -311,6 +354,8 @@ export interface Product {
     isOrganic: boolean
     // false: oculto na loja, só o ADMIN vê
     isActive: boolean
+    // adicionais, os grupos obrigatórios primeiro; vazio quando não há
+    optionGroups: OptionGroup[]
     // média das avaliações dos clientes; 0 enquanto não há nenhuma
     rating: number
     reviewCount: number
@@ -417,8 +462,11 @@ export interface PanelReview extends Review {
     hidden: boolean
 }
 
+// O mesmo produto pode aparecer mais de uma vez, com adicionais diferentes
 export interface CartItem {
     product: Product
+    // na ordem do produto; vazio quando não escolheu nenhum
+    options: ChosenOption[]
     quantity: number
 }
 
@@ -429,6 +477,9 @@ export interface OrderItem {
     name: string
     image: string
     unit: string
+    // adicionais escolhidos, copiados na hora da compra
+    options: ItemOption[]
+    // preço de uma unidade, já com os adicionais
     price: number
     quantity: number
     total: number
