@@ -13,6 +13,9 @@ const PRICE_RANGE: MoneyRange = { minCents: 1, maxCents: 10_000_000 }
 // filtro de preço da loja: aceita 0 como mínimo
 const PRICE_FILTER_RANGE: MoneyRange = { minCents: 0, maxCents: 10_000_000 }
 
+// grupos de adicionais em um produto
+const MAX_OPTION_GROUPS = 20
+
 export const ORIGINAL_PRICE_MESSAGE = 'O preço original deve ser maior que o preço de venda.'
 
 export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'rating', 'name'] as const
@@ -29,6 +32,7 @@ const PRODUCT_FIELDS = [
     'isAvailable',
     'isOrganic',
     'isActive',
+    'optionGroupIds',
 ] as const
 
 export interface ListProductsQuery {
@@ -62,8 +66,11 @@ export interface CreateProductInput {
     isAvailable: boolean
     isOrganic: boolean
     isActive: boolean
+    // grupos de adicionais da loja que valem para o produto
+    optionGroupIds?: string[]
 }
 
+// optionGroupIds troca todos os grupos; ausente mantém os atuais.
 // originalPriceCents: null tira o produto da promoção; ausente mantém o atual.
 // O produto não muda de loja.
 export type UpdateProductInput = Partial<Omit<CreateProductInput, 'storeId'>>
@@ -132,6 +139,7 @@ export const validateCreateProduct = (body: unknown): CreateProductInput => {
         isAvailable: reader.optionalBoolean('isAvailable') ?? true,
         isOrganic: reader.optionalBoolean('isOrganic') ?? false,
         isActive: reader.optionalBoolean('isActive') ?? true,
+        optionGroupIds: reader.optionalStringList('optionGroupIds', MAX_OPTION_GROUPS, ID_RULE),
     }
     if (input.originalPriceCents !== null && input.originalPriceCents <= input.priceCents) {
         reader.invalid('originalPrice', ORIGINAL_PRICE_MESSAGE)
@@ -155,6 +163,7 @@ export const validateUpdateProduct = (body: unknown): UpdateProductInput => {
         isAvailable: reader.optionalBoolean('isAvailable'),
         isOrganic: reader.optionalBoolean('isOrganic'),
         isActive: reader.optionalBoolean('isActive'),
+        optionGroupIds: reader.optionalStringList('optionGroupIds', MAX_OPTION_GROUPS, ID_RULE),
     }
     reader.finish()
     return input

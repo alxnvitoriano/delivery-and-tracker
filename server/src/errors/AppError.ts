@@ -82,7 +82,7 @@ export const Errors = {
     resetTokenUsed: () =>
         new AppError(400, ErrorCode.RESET_TOKEN_USED, 'Este link de redefinição de senha já foi utilizado.'),
     notFound: (message: string) => new AppError(404, ErrorCode.NOT_FOUND, message),
-    // details: id do produto -> o que mudou ("Produto esgotado.")
+    // details: item do carrinho (cartLineKey) -> o que mudou ("Produto indisponível.")
     itemsUnavailable: (details: ErrorDetails) =>
         new AppError(409, ErrorCode.ITEMS_UNAVAILABLE, 'Alguns itens do carrinho mudaram. Revise o pedido.', details),
     storeClosed: (storeName: string) =>

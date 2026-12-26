@@ -104,7 +104,9 @@ describe('e-mail de pedido recebido', () => {
         assert.deepEqual(mail.to, { name: 'Ana Cliente', email: customer.record.email })
         assert.equal(mail.order.number, `#${order.id.slice(-6).toUpperCase()}`)
         assert.equal(mail.order.url, `http://localhost:5173/orders/${order.id}`)
-        assert.deepEqual(mail.order.items, [{ name: 'Banana Prata', unit: 'kg', quantity: 2, totalCents: 1380 }])
+        assert.deepEqual(mail.order.items, [
+            { name: 'Banana Prata', unit: 'kg', options: [], quantity: 2, totalCents: 1380 },
+        ])
         assert.equal(mail.order.platformFeeCents, 99)
         assert.equal(mail.order.totalCents, 1380 + 499 + 99)
         assert.equal(mail.order.changeForCents, 5000)

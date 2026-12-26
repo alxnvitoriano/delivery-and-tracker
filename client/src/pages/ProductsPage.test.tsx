@@ -33,6 +33,7 @@ const PRODUCT: Product = {
     isAvailable: true,
     isOrganic: false,
     isActive: true,
+    optionGroups: [],
     rating: 4.5,
     reviewCount: 2,
     createdAt: '',
@@ -95,7 +96,7 @@ beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn()
 })
 
-const renderPage = () =>
+const renderPage = (addToCart = vi.fn()) =>
     render(
         <MemoryRouter initialEntries={['/products/p1']}>
             <AuthContext.Provider
@@ -107,7 +108,9 @@ const renderPage = () =>
                 }
             >
                 <CartContext.Provider
-                    value={{ items: [] } as unknown as CartContextType}
+                    value={
+                        { items: [], addToCart } as unknown as CartContextType
+                    }
                 >
                     <Routes>
                         <Route
@@ -144,6 +147,132 @@ describe('disponibilidade na página do produto', () => {
         expect(await screen.findByText('Indisponível no momento.')).toBeTruthy()
         expect((await button('Adicionar ao carrinho')).disabled).toBe(true)
         expect((await button('Aumentar quantidade')).disabled).toBe(true)
+    })
+})
+
+describe('adicionais na página do produto', () => {
+    const ACAI: Product = {
+        ...PRODUCT,
+        name: 'Açaí',
+        price: 15,
+        optionGroups: [
+            {
+                id: 'g1',
+                name: 'Tamanho',
+                minChoices: 1,
+                maxChoices: 1,
+                options: [
+                    { id: 'p', name: '300 ml', price: 0, isAvailable: true },
+                    { id: 'g', name: '500 ml', price: 5, isAvailable: true },
+                ],
+            },
+            {
+                id: 'g2',
+                name: 'Complementos',
+                minChoices: 0,
+                maxChoices: 2,
+                options: [
+                    { id: 'gr', name: 'Granola', price: 2, isAvailable: true },
+                    { id: 'ba', name: 'Banana', price: 0, isAvailable: true },
+                    { id: 'le', name: 'Leite', price: 2.5, isAvailable: true },
+                    { id: 'me', name: 'Mel', price: 1, isAvailable: false },
+                ],
+            },
+        ],
+    }
+    const option = (name: RegExp) =>
+        screen.getByLabelText<HTMLInputElement>(name)
+    const add = () =>
+        fireEvent.click(screen.getByRole('button', { name: /^Adicionar R\$/ }))
+
+    beforeEach(() => {
+        vi.mocked(getProduct).mockResolvedValue(ACAI)
+    })
+
+    it('soma as escolhas no botão e põe no carrinho com elas', async () => {
+        const addToCart = vi.fn()
+        renderPage(addToCart)
+        // o preço depende do tamanho
+        expect(await screen.findByText('a partir de')).toBeTruthy()
+
+        fireEvent.click(option(/500 ml/))
+        fireEvent.click(option(/Granola/))
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Aumentar quantidade' })
+        )
+        // (15 + 5 + 2) x 2
+        expect(
+            screen.getByRole('button', { name: 'Adicionar R$ 44,00' })
+        ).toBeTruthy()
+        add()
+        expect(addToCart).toHaveBeenCalledWith(ACAI, 2, [
+            { id: 'g', groupName: 'Tamanho', name: '500 ml', price: 5 },
+            { id: 'gr', groupName: 'Complementos', name: 'Granola', price: 2 },
+        ])
+    })
+
+    it('sem o obrigatório não entra: avisa e leva até o grupo', async () => {
+        const addToCart = vi.fn()
+        renderPage(addToCart)
+        await screen.findByText('a partir de')
+        fireEvent.click(option(/Granola/))
+        add()
+
+        expect(addToCart).not.toHaveBeenCalled()
+        expect(screen.getByRole('alert').textContent).toBe(
+            'Tamanho: escolha 1.'
+        )
+        expect(document.activeElement).toBe(
+            screen.getByRole('group', { name: /^Tamanho/ })
+        )
+
+        // escolher tira o aviso
+        fireEvent.click(option(/300 ml/))
+        expect(screen.queryByRole('alert')).toBeNull()
+        add()
+        expect(addToCart).toHaveBeenCalledTimes(1)
+    })
+
+    it('escolha única troca; no máximo, as outras travam; em falta não marca', async () => {
+        renderPage()
+        await screen.findByText('a partir de')
+        fireEvent.click(option(/300 ml/))
+        fireEvent.click(option(/500 ml/))
+        expect(option(/300 ml/).checked).toBe(false)
+        expect(option(/500 ml/).checked).toBe(true)
+
+        expect(option(/Mel/).disabled).toBe(true)
+        fireEvent.click(option(/Granola/))
+        expect(option(/Leite/).disabled).toBe(false)
+        fireEvent.click(option(/Banana/))
+        expect(option(/Leite/).disabled).toBe(true)
+        // desmarcar libera
+        fireEvent.click(option(/Banana/))
+        expect(option(/Leite/).disabled).toBe(false)
+    })
+
+    it('com o obrigatório todo em falta, não dá para pedir', async () => {
+        const [size, extras] = ACAI.optionGroups
+        vi.mocked(getProduct).mockResolvedValue({
+            ...ACAI,
+            optionGroups: [
+                {
+                    ...size,
+                    options: size.options.map((item) => ({
+                        ...item,
+                        isAvailable: false,
+                    })),
+                },
+                extras,
+            ],
+        })
+        renderPage()
+        expect(await screen.findByText('Indisponível no momento.')).toBeTruthy()
+        expect(
+            screen.getByRole<HTMLButtonElement>('button', {
+                name: /^Adicionar R\$/,
+            }).disabled
+        ).toBe(true)
     })
 })
 

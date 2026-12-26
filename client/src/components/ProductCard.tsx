@@ -3,6 +3,7 @@ import type { Product } from '../types'
 import { Plus, StarIcon } from 'lucide-react'
 import { useCart } from '../context/useCart'
 import { formatPrice } from '../utils/pricing'
+import { displayPrice } from '../utils/productOptions'
 import { formatRating } from '../utils/rating'
 
 interface Props {
@@ -14,11 +15,15 @@ const ProductCard = ({ product }: Props) => {
     const navigate = useNavigate()
     // loja fechada: o produto aparece, mas não entra no carrinho
     const storeOpen = product.store.isOpen
+    // com adicionais, o cliente escolhe na página do produto
+    const hasOptions = product.optionGroups.length > 0
+    const { price, originalPrice, startsAt } = displayPrice(product)
+    const openProduct = () => navigate(`/products/${product.id}`)
 
     return (
         <div
             className="group animate-fade-in flex cursor-pointer flex-col overflow-hidden rounded-2xl bg-white shadow transition-all duration-300 hover:shadow-md"
-            onClick={() => navigate(`/products/${product.id}`)}
+            onClick={openProduct}
         >
             {/* IMG */}
             <div className="relative aspect-square overflow-hidden">
@@ -67,14 +72,19 @@ const ProductCard = ({ product }: Props) => {
                 <div className="mt-auto flex items-end justify-between gap-1">
                     <div className="min-w-0">
                         {/* em linha própria: ao lado do preço não cabe em cartão estreito */}
-                        {product.originalPrice !== null && (
+                        {originalPrice !== null && (
                             <span className="text-app-text-light block text-xs line-through">
-                                {formatPrice(product.originalPrice)}
+                                {formatPrice(originalPrice)}
+                            </span>
+                        )}
+                        {startsAt && (
+                            <span className="text-app-text-light block text-xs">
+                                a partir de
                             </span>
                         )}
                         <div className="flex flex-wrap items-center gap-x-1">
                             <span className="text-base font-medium whitespace-nowrap">
-                                {formatPrice(product.price)}
+                                {formatPrice(price)}
                             </span>
                             <span className="text-app-text-light text-xs">
                                 /{product.unit}
@@ -84,15 +94,18 @@ const ProductCard = ({ product }: Props) => {
                     <button
                         type="button"
                         aria-label={
-                            storeOpen
-                                ? `Adicionar ${product.name} ao carrinho`
-                                : `${product.store.name} está fechada agora`
+                            !storeOpen
+                                ? `${product.store.name} está fechada agora`
+                                : hasOptions
+                                  ? `Escolher os adicionais de ${product.name}`
+                                  : `Adicionar ${product.name} ao carrinho`
                         }
                         title={storeOpen ? undefined : 'Loja fechada agora'}
                         disabled={!storeOpen}
                         onClick={(e) => {
                             e.stopPropagation()
-                            addToCart(product)
+                            if (hasOptions) openProduct()
+                            else addToCart(product)
                         }}
                         className="bg-app-orange flex-center hover:bg-app-orange-dark size-7 shrink-0 rounded-full text-white transition-colors active:scale-95 disabled:cursor-not-allowed disabled:bg-zinc-300 disabled:active:scale-100"
                     >

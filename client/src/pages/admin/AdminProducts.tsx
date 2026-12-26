@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { EditIcon, EyeIcon, EyeOffIcon, PlusIcon } from 'lucide-react'
 import type { Product } from '../../types'
+import AvailabilitySwitch from '../../components/Admin/AvailabilitySwitch'
 import Loading from '../../components/Loading'
 import LoadError from '../../components/LoadError'
 import Pagination from '../../components/Pagination'
@@ -38,7 +39,10 @@ function ProductSummary({ product }: { product: Product }) {
                 <p className="truncate font-semibold text-zinc-900">
                     {product.name}
                 </p>
-                <p className="text-xs text-zinc-500">{product.unit}</p>
+                <p className="text-xs text-zinc-500">
+                    {product.unit}
+                    {product.optionGroups.length > 0 && ' · com adicionais'}
+                </p>
             </div>
         </div>
     )
@@ -54,44 +58,6 @@ function ProductPrice({ product }: { product: Product }) {
                 </p>
             )}
         </div>
-    )
-}
-
-interface AvailabilitySwitchProps {
-    product: Product
-    busy: boolean
-    onToggle: () => void
-}
-
-// Faltou o produto? A loja desliga aqui e liga de novo quando ele voltar.
-function AvailabilitySwitch({
-    product,
-    busy,
-    onToggle,
-}: AvailabilitySwitchProps) {
-    const { isAvailable } = product
-    return (
-        <button
-            type="button"
-            role="switch"
-            aria-checked={isAvailable}
-            aria-label={`${product.name} disponível`}
-            onClick={onToggle}
-            disabled={busy}
-            className="flex items-center gap-2 text-xs font-semibold disabled:opacity-60"
-        >
-            <span
-                aria-hidden
-                className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${isAvailable ? 'bg-green-600' : 'bg-zinc-400'}`}
-            >
-                <span
-                    className={`size-5 rounded-full bg-white shadow transition-transform ${isAvailable ? 'translate-x-5' : ''}`}
-                />
-            </span>
-            <span className={isAvailable ? 'text-green-700' : 'text-red-700'}>
-                {isAvailable ? 'Disponível' : 'Indisponível'}
-            </span>
-        </button>
     )
 }
 
@@ -242,7 +208,8 @@ export default function AdminProducts() {
 
     const availabilityOf = (product: Product) => (
         <AvailabilitySwitch
-            product={product}
+            name={product.name}
+            isAvailable={product.isAvailable}
             busy={busyId === product.id}
             onToggle={() => handleToggleAvailability(product)}
         />

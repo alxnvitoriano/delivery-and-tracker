@@ -327,7 +327,10 @@ function refundText(order: OrderMail): string | null {
 
 function itemsText(order: OrderMail): string[] {
     return [
-        ...order.items.map((item) => `${item.quantity}× ${item.name} (${item.unit}): ${money(item.totalCents)}`),
+        ...order.items.flatMap((item) => [
+            `${item.quantity}× ${item.name} (${item.unit}): ${money(item.totalCents)}`,
+            ...item.options.map((line) => `   ${line}`),
+        ]),
         `Entrega: ${order.deliveryFeeCents === 0 ? 'grátis' : money(order.deliveryFeeCents)}`,
         // pedidos de antes da taxa não têm essa linha
         ...(order.platformFeeCents > 0 ? [`Taxa de serviço: ${money(order.platformFeeCents)}`] : []),
@@ -388,7 +391,9 @@ function itemsTable(order: OrderMail): string {
     const items = order.items
         .map((item) =>
             row(
-                `${item.quantity}× ${escapeHtml(item.name)} <span style="color:${MUTED};">(${escapeHtml(item.unit)})</span>`,
+                `${item.quantity}× ${escapeHtml(item.name)} <span style="color:${MUTED};">(${escapeHtml(item.unit)})</span>${item.options
+                    .map((line) => `<br><span style="font-size:12px;color:${MUTED};">${escapeHtml(line)}</span>`)
+                    .join('')}`,
                 money(item.totalCents)
             )
         )

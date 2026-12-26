@@ -17,6 +17,8 @@ import { request } from './api'
 
 export interface CartLine {
     productId: string
+    // adicionais escolhidos; ausente quando não há
+    optionIds?: string[]
     quantity: number
 }
 
@@ -67,7 +69,7 @@ const unwrap = async (response: Promise<{ order: Order }>) =>
 // ---- cliente ----
 
 // preços atuais do catálogo; itens que mudaram dão 409 ITEMS_UNAVAILABLE,
-// com a explicação de cada produto em details[productId]
+// com a explicação de cada item em details (a chave é a de cartLineKey)
 export const quoteOrder = async (items: CartLine[], signal?: AbortSignal) => {
     const data = await request<{ quote: Quote }>('/orders/quote', {
         method: 'POST',

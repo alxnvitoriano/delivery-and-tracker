@@ -15,6 +15,7 @@ import {
 } from '../services/orders'
 import { getPaymentConfig } from '../services/payments'
 import { PLATFORM_FEE, deliveryFeeFor, parsePrice } from '../utils/pricing'
+import { cartItemKey } from '../utils/productOptions'
 import { useCartStore } from '../hooks/useCartStore'
 import CheckoutStepper from '../components/Checkout/CheckoutStepper'
 import AddressStep from '../components/Checkout/AddressStep'
@@ -71,15 +72,19 @@ const Checkout = () => {
         addresses?.[0] ??
         null
 
-    // A cotação depende só de quais produtos e quantas unidades. Ela atualiza
-    // os preços do carrinho, o que não muda a chave nem pede outra cotação.
-    const lines = items.map((item) => ({
-        productId: item.product.id,
-        quantity: item.quantity,
+    // A cotação depende só de quais produtos, com quais adicionais, e quantas
+    // unidades. Ela atualiza os preços do carrinho, o que não muda a chave nem
+    // pede outra cotação.
+    const lines = items.map(({ product, options, quantity }) => ({
+        productId: product.id,
+        quantity,
+        ...(options.length
+            ? { optionIds: options.map((option) => option.id) }
+            : {}),
     }))
-    const cartKey = lines
-        .map((line) => `${line.productId}:${line.quantity}`)
-        .join(',')
+    const cartKey = items
+        .map((item) => `${cartItemKey(item)}x${item.quantity}`)
+        .join('|')
     const quoteRequest = useRemoteData(
         hasItems ? `quote|${cartKey}` : null,
         async (signal) => {

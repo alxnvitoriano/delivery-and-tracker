@@ -1,13 +1,26 @@
 import type { OrderStatus, PaymentMethod, PaymentStatus } from '../enums/OrderStatus.js'
 import type { UserRole } from '../enums/UserRole.js'
-import type { Product, Store } from '../generated/prisma/client.js'
+import type { Store } from '../generated/prisma/client.js'
 import type { OrderDetails } from '../repositories/OrderRepository.js'
+import type { ProductDetails } from '../repositories/ProductRepository.js'
 import type { RevenueGrouping } from '../utils/revenuePeriods.js'
+
+// Adicional escolhido, com o preço atual (centavos)
+export interface ChosenOption {
+    id: string
+    groupName: string
+    name: string
+    priceCents: number
+}
 
 // Carrinho com os preços atuais do catálogo (centavos), antes de virar pedido
 export interface PricedLine {
-    product: Product
+    product: ProductDetails
     quantity: number
+    // na ordem em que aparecem no produto
+    options: ChosenOption[]
+    // uma unidade: o produto mais as opções
+    unitPriceCents: number
 }
 
 // todos os itens são da mesma loja, que define a taxa de entrega
@@ -42,12 +55,23 @@ export interface OrderPage {
 
 // ---- formatos das respostas: valores em reais, como o front exibe ----
 
+export interface PublicItemOption {
+    groupName: string
+    name: string
+    // 0 quando a opção não muda o preço
+    price: number
+}
+
 export interface PublicQuote {
     items: {
         productId: string
         name: string
         image: string
         unit: string
+        // o produto, sem as opções
+        basePrice: number
+        options: (PublicItemOption & { id: string })[]
+        // uma unidade, já com as opções
         price: number
         quantity: number
         total: number
@@ -83,7 +107,10 @@ export interface PublicOrderItem {
     name: string
     image: string
     unit: string
+    // uma unidade, já com as opções
     price: number
+    // adicionais escolhidos; vazio nos itens sem adicionais
+    options: PublicItemOption[]
     quantity: number
     total: number
 }

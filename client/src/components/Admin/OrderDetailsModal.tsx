@@ -16,6 +16,7 @@ import {
     isOnlinePayment,
 } from '../../utils/orders'
 import { formatPrice } from '../../utils/pricing'
+import ItemOptions from '../ItemOptions'
 import Modal from '../Modal'
 import OrderStatusBadge from '../OrderStatusBadge'
 
@@ -160,12 +161,17 @@ export default function OrderDetailsModal({
                                 key={i}
                                 className="flex justify-between gap-3"
                             >
-                                <span className="text-zinc-700">
+                                <div className="min-w-0 text-zinc-700">
                                     {item.quantity}x {item.name}{' '}
                                     <span className="text-zinc-400">
                                         ({item.unit})
                                     </span>
-                                </span>
+                                    <ItemOptions
+                                        options={item.options}
+                                        showPrices
+                                        className="pl-4 text-xs text-zinc-500"
+                                    />
+                                </div>
                                 <span className="shrink-0 font-medium">
                                     {formatPrice(item.total)}
                                 </span>

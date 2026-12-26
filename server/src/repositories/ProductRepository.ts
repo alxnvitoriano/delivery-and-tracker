@@ -1,6 +1,18 @@
 import { StoreStatus } from '../enums/StoreStatus.js'
-import type { Prisma, PrismaClient, Product } from '../generated/prisma/client.js'
+import type { Prisma, PrismaClient } from '../generated/prisma/client.js'
 import type { ProductSort } from '../validators/product.validator.js'
+
+// O produto com os grupos de adicionais dele: os obrigatórios primeiro, depois
+// na ordem em que a loja criou
+export const PRODUCT_DETAILS = {
+    optionGroups: {
+        orderBy: [{ minChoices: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        include: { options: { orderBy: { position: 'asc' } } },
+    },
+} satisfies Prisma.ProductInclude
+
+export type ProductDetails = Prisma.ProductGetPayload<{ include: typeof PRODUCT_DETAILS }>
+export type ProductOptionGroup = ProductDetails['optionGroups'][number]
 
 export interface CreateProductData {
     storeId: string
@@ -14,8 +26,11 @@ export interface CreateProductData {
     isOrganic: boolean
     isActive: boolean
     searchText: string
+    // grupos de adicionais do produto, da mesma loja; ausente: nenhum
+    optionGroupIds?: string[]
 }
 
+// optionGroupIds, quando vem, troca todos os grupos do produto
 export type ProductUpdate = Partial<Omit<CreateProductData, 'storeId'>>
 
 // Uma palavra da busca, já normalizada. O produto casa com ela se a palavra
@@ -44,12 +59,12 @@ export interface ProductListFilter {
 }
 
 export interface ProductRepository {
-    create(data: CreateProductData): Promise<Product>
-    findById(id: string): Promise<Product | null>
+    create(data: CreateProductData): Promise<ProductDetails>
+    findById(id: string): Promise<ProductDetails | null>
     // os que existirem, em qualquer ordem (cotação do carrinho)
-    findManyByIds(ids: string[]): Promise<Product[]>
-    list(filter: ProductListFilter): Promise<{ items: Product[]; total: number }>
-    update(id: string, data: ProductUpdate): Promise<Product>
+    findManyByIds(ids: string[]): Promise<ProductDetails[]>
+    list(filter: ProductListFilter): Promise<{ items: ProductDetails[]; total: number }>
+    update(id: string, data: ProductUpdate): Promise<ProductDetails>
     count(): Promise<number>
 }
 
@@ -70,30 +85,37 @@ const ORDER_BY: Record<ProductSort, Prisma.ProductOrderByWithRelationInput[]> = 
 export class PrismaProductRepository implements ProductRepository {
     constructor(private readonly prisma: PrismaClient) {}
 
-    create(data: CreateProductData) {
-        return this.prisma.product.create({ data })
+    create({ optionGroupIds = [], ...data }: CreateProductData) {
+        return this.prisma.product.create({
+            data: { ...data, optionGroups: { connect: optionGroupIds.map((id) => ({ id })) } },
+            include: PRODUCT_DETAILS,
+        })
     }
 
     findById(id: string) {
-        return this.prisma.product.findUnique({ where: { id } })
+        return this.prisma.product.findUnique({ where: { id }, include: PRODUCT_DETAILS })
     }
 
     findManyByIds(ids: string[]) {
-        return this.prisma.product.findMany({ where: { id: { in: ids } } })
+        return this.prisma.product.findMany({ where: { id: { in: ids } }, include: PRODUCT_DETAILS })
     }
 
     async list({ sort, skip, take, ...filter }: ProductListFilter) {
         const where = toWhere(filter)
         // sem transação: ela não garantiria o mesmo retrato nas duas consultas e tem limite de espera
         const [items, total] = await Promise.all([
-            this.prisma.product.findMany({ where, orderBy: ORDER_BY[sort], skip, take }),
+            this.prisma.product.findMany({ where, include: PRODUCT_DETAILS, orderBy: ORDER_BY[sort], skip, take }),
             this.prisma.product.count({ where }),
         ])
         return { items, total }
     }
 
-    update(id: string, data: ProductUpdate) {
-        return this.prisma.product.update({ where: { id }, data })
+    update(id: string, { optionGroupIds, ...data }: ProductUpdate) {
+        return this.prisma.product.update({
+            where: { id },
+            data: { ...data, optionGroups: optionGroupIds && { set: optionGroupIds.map((groupId) => ({ id: groupId })) } },
+            include: PRODUCT_DETAILS,
+        })
     }
 
     count() {

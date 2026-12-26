@@ -17,6 +17,7 @@ const item = (productId: string | null, name: string): OrderItem => ({
     name,
     image: '',
     unit: 'un',
+    options: [],
     price: 20,
     quantity: 1,
     total: 20,
@@ -128,6 +129,18 @@ describe('avaliar os produtos do pedido', () => {
                 name: '1 de 5: Muito ruim',
             }).checked
         ).toBe(true)
+    })
+
+    it('o produto pedido duas vezes, com adicionais diferentes, é avaliado uma vez', async () => {
+        const order = orderWith([
+            {
+                ...item('p1', 'Açaí'),
+                options: [{ groupName: 'Tamanho', name: '500 ml', price: 5 }],
+            },
+            item('p1', 'Açaí'),
+        ])
+        render(<OrderReviews order={order} />)
+        await waitFor(() => expect(button('Avaliar Açaí').disabled).toBe(false))
     })
 
     it('avisa quando a plataforma ocultou a avaliação', async () => {

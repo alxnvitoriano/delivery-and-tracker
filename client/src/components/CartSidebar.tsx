@@ -13,6 +13,8 @@ import {
 import { useCartStore } from "../hooks/useCartStore";
 import { ApiError } from "../services/api";
 import { PLATFORM_FEE, deliveryFeeFor, formatPrice } from "../utils/pricing";
+import { cartItemKey, itemPrice } from "../utils/productOptions";
+import ItemOptions from "./ItemOptions";
 
 const CartSidebar = () => {
   const {
@@ -105,7 +107,7 @@ const CartSidebar = () => {
           ) : (
             items.map((item) => (
               <div
-                key={item.product.id}
+                key={cartItemKey(item)}
                 className="flex gap-3 bg-app-cream/60 rounded-xl p-3"
               >
                 <img
@@ -114,18 +116,26 @@ const CartSidebar = () => {
                   className="size-16 rounded-lg object-cover shrink-0"
                 />
                 <div className="flex-1 min-w-0">
+                  {/* leva ao produto: é lá que se trocam os adicionais */}
                   <h4 className="text-sm font-semibold truncate">
-                    {item.product.name}
+                    <Link
+                      to={`/products/${item.product.id}`}
+                      onClick={() => setIsCartOpen(false)}
+                      className="hover:underline"
+                    >
+                      {item.product.name}
+                    </Link>
                   </h4>
+                  <ItemOptions options={item.options} showPrices />
                   <p className="text-xs text-app-text-light">
-                    {formatPrice(item.product.price)} / {item.product.unit}
+                    {formatPrice(itemPrice(item))} / {item.product.unit}
                   </p>
                   <div className="flex items-center justify-between mt-2">
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() =>
-                          updateQuantity(item.product.id, item.quantity - 1)
+                          updateQuantity(cartItemKey(item), item.quantity - 1)
                         }
                         aria-label={`Tirar uma unidade de ${item.product.name}`}
                         className="size-7 rounded-lg bg-white border border-app-border flex-center"
@@ -140,7 +150,7 @@ const CartSidebar = () => {
                       <button
                         type="button"
                         onClick={() =>
-                          updateQuantity(item.product.id, item.quantity + 1)
+                          updateQuantity(cartItemKey(item), item.quantity + 1)
                         }
                         aria-label={`Pôr mais uma unidade de ${item.product.name}`}
                         className="size-7 rounded-lg bg-white border border-app-border flex-center"
@@ -150,11 +160,11 @@ const CartSidebar = () => {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold whitespace-nowrap">
-                        {formatPrice(item.product.price * item.quantity)}
+                        {formatPrice(itemPrice(item) * item.quantity)}
                       </span>
                       <button
                         type="button"
-                        onClick={() => removeFromCart(item.product.id)}
+                        onClick={() => removeFromCart(cartItemKey(item))}
                         aria-label={`Remover ${item.product.name} do carrinho`}
                         className="p-1 text-app-text-light hover:text-app-erro transition-colors"
                       >

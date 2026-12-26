@@ -38,6 +38,11 @@ export const toPublicOrder = (order: OrderDetails, viewer: AuthUser): PublicOrde
             image: item.image,
             unit: item.unit,
             price: toReais(item.priceCents),
+            options: item.options.map((option) => ({
+                groupName: option.groupName,
+                name: option.name,
+                price: toReais(option.priceCents),
+            })),
             quantity: item.quantity,
             total: toReais(item.priceCents * item.quantity),
         })),
@@ -104,14 +109,16 @@ function toPublicPayment({ payment }: OrderDetails, isOwner: boolean): PublicPay
 }
 
 export const toPublicQuote = (cart: PricedCart): PublicQuote => ({
-    items: cart.lines.map(({ product, quantity }) => ({
+    items: cart.lines.map(({ product, quantity, options, unitPriceCents }) => ({
         productId: product.id,
         name: product.name,
         image: product.image,
         unit: product.unit,
-        price: toReais(product.priceCents),
+        basePrice: toReais(product.priceCents),
+        options: options.map(({ priceCents, ...option }) => ({ ...option, price: toReais(priceCents) })),
+        price: toReais(unitPriceCents),
         quantity,
-        total: toReais(product.priceCents * quantity),
+        total: toReais(unitPriceCents * quantity),
     })),
     subtotal: toReais(cart.subtotalCents),
     deliveryFee: toReais(cart.deliveryFeeCents),

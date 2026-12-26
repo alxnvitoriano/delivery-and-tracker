@@ -41,6 +41,8 @@ export interface ProductInput {
     isAvailable: boolean
     isOrganic: boolean
     isActive: boolean
+    // grupos de adicionais do produto; sem mandar, ficam como estão
+    optionGroupIds?: string[]
 }
 
 export const listProducts = (query: ProductQuery, signal?: AbortSignal) =>
@@ -49,6 +51,29 @@ export const listProducts = (query: ProductQuery, signal?: AbortSignal) =>
         optionalAuth: true,
         signal,
     })
+
+// Todos os produtos de uma loja, também os ocultos, para as listas de marcar do
+// painel. A API devolve por páginas: junta até o fim.
+export const listStoreProducts = async (
+    storeId: string,
+    signal?: AbortSignal
+) => {
+    const products: Product[] = []
+    for (let page = 1; ; page++) {
+        const { items, total } = await listProducts(
+            {
+                storeId,
+                includeHidden: true,
+                sort: 'name',
+                page,
+                limit: MAX_PAGE_LIMIT,
+            },
+            signal
+        )
+        products.push(...items)
+        if (items.length === 0 || products.length >= total) return products
+    }
+}
 
 export const getProduct = async (id: string, signal?: AbortSignal) => {
     const data = await request<{ product: Product }>(

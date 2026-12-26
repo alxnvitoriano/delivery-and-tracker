@@ -1,8 +1,8 @@
 import { StoreStatus } from '../enums/StoreStatus.js'
 import { UserRole } from '../enums/UserRole.js'
 import { Errors } from '../errors/AppError.js'
-import type { Product } from '../generated/prisma/client.js'
-import type { ProductRepository, ProductUpdate } from '../repositories/ProductRepository.js'
+import type { OptionGroupRepository } from '../repositories/OptionGroupRepository.js'
+import type { ProductDetails, ProductRepository, ProductUpdate } from '../repositories/ProductRepository.js'
 import type { StoreRepository } from '../repositories/StoreRepository.js'
 import type { AuthUser } from '../types/auth.js'
 import type { ProductPage, ProductWithStore } from '../types/product.js'
@@ -23,7 +23,8 @@ const NOT_FOUND_MESSAGE = 'Produto não encontrado.'
 export class ProductService {
     constructor(
         private readonly products: ProductRepository,
-        private readonly stores: StoreRepository
+        private readonly stores: StoreRepository,
+        private readonly optionGroups: OptionGroupRepository
     ) {}
 
     async list({ page, limit, searchTerms, ...filter }: ListProductsQuery, viewer?: AuthUser): Promise<ProductPage> {
@@ -63,6 +64,7 @@ export class ProductService {
         const scoped = panelStoreScope(viewer, storeId)
         const store = scoped ? await this.stores.findById(scoped) : await this.stores.findPrimary()
         if (!store) throw Errors.validation({ storeId: 'Loja não encontrada.' })
+        await this.assertOptionGroups(input.optionGroupIds, store.id)
         const product = await this.products.create({
             ...input,
             storeId: store.id,
@@ -84,6 +86,8 @@ export class ProductService {
             throw Errors.validation({ originalPrice: ORIGINAL_PRICE_MESSAGE })
         }
 
+        await this.assertOptionGroups(input.optionGroupIds, current.storeId)
+
         const data: ProductUpdate = { ...input }
         if (input.name !== undefined || input.description !== undefined) {
             data.searchText = buildSearchText(input.name ?? current.name, input.description ?? current.description)
@@ -93,8 +97,17 @@ export class ProductService {
         return product
     }
 
+    // o produto só usa grupos de adicionais da loja dele
+    private async assertOptionGroups(ids: string[] = [], storeId: string): Promise<void> {
+        if (ids.length === 0) return
+        const own = new Set((await this.optionGroups.listByStore(storeId)).map((group) => group.id))
+        if (ids.some((id) => !own.has(id))) {
+            throw Errors.validation({ optionGroupIds: 'Grupo de adicionais não encontrado.' })
+        }
+    }
+
     // junta a loja de cada produto (uma consulta para a página toda)
-    private async withStores(products: Product[]): Promise<ProductWithStore[]> {
+    private async withStores(products: ProductDetails[]): Promise<ProductWithStore[]> {
         const ids = [...new Set(products.map((product) => product.storeId))]
         const stores = new Map((await this.stores.findManyByIds(ids)).map((store) => [store.id, store]))
         return products.flatMap((product) => {

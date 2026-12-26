@@ -6,6 +6,7 @@ import { AuthContext, type AuthContextType } from '../context/useAuth'
 import { CartContext, type CartContextType } from '../context/useCart'
 import { ApiError } from '../services/api'
 import { getShowcaseStore } from '../services/stores'
+import { itemPrice } from '../utils/productOptions'
 import CartSidebar from './CartSidebar'
 
 // a loja do carrinho vem da vitrine: taxa, entrega grátis, mínimo, aberta
@@ -52,6 +53,7 @@ const product = (overrides: Partial<Product>): Product => ({
     isAvailable: true,
     isOrganic: false,
     isActive: true,
+    optionGroups: [],
     rating: 4.5,
     reviewCount: 3,
     createdAt: '',
@@ -59,13 +61,17 @@ const product = (overrides: Partial<Product>): Product => ({
     ...overrides,
 })
 
+// sem adicionais, a menos que o teste diga
+type TestItem = Omit<CartItem, 'options'> & Partial<Pick<CartItem, 'options'>>
+
 const renderCart = (
-    items: CartItem[],
+    testItems: TestItem[],
     {
         isCartOpen = true,
         user = null,
     }: { isCartOpen?: boolean; user?: User | null } = {}
 ) => {
+    const items = testItems.map((item) => ({ options: [], ...item }))
     const cart: CartContextType = {
         items,
         cartStore: items[0]?.product.store ?? null,
@@ -79,7 +85,7 @@ const renderCart = (
         syncWithQuote: vi.fn(),
         cartCount: items.reduce((sum, item) => sum + item.quantity, 0),
         cartTotal: items.reduce(
-            (sum, item) => sum + item.product.price * item.quantity,
+            (sum, item) => sum + itemPrice(item) * item.quantity,
             0
         ),
         isCartOpen,
@@ -144,6 +150,37 @@ describe('CartSidebar', () => {
             'burguer-do-ze',
             expect.anything()
         )
+    })
+
+    it('com adicionais: mostra as escolhas, o preço com elas e mexe só naquele item', async () => {
+        const acai = product({ name: 'Açaí', price: 15, unit: 'un' })
+        const { cart } = renderCart([
+            {
+                product: acai,
+                quantity: 2,
+                options: [
+                    { id: 'g', groupName: 'Tamanho', name: '500 ml', price: 5 },
+                    { id: 'b', groupName: 'Extras', name: 'Banana', price: 0 },
+                    { id: 'a', groupName: 'Extras', name: 'Aveia', price: 2 },
+                ],
+            },
+            { product: acai, quantity: 1 },
+        ])
+        expect(screen.getByText('Tamanho: 500 ml (+ R$ 5,00)')).toBeTruthy()
+        expect(
+            screen.getByText('Extras: Banana, Aveia (+ R$ 2,00)')
+        ).toBeTruthy()
+        expect(screen.getByText('R$ 22,00 / un')).toBeTruthy()
+        expect(row('Subtotal')).toBe('SubtotalR$ 59,00')
+
+        const [first, second] = screen.getAllByRole('button', {
+            name: 'Remover Açaí do carrinho',
+        })
+        fireEvent.click(first)
+        expect(cart.removeFromCart).toHaveBeenLastCalledWith('p1:a,b,g')
+        fireEvent.click(second)
+        expect(cart.removeFromCart).toHaveBeenLastCalledWith('p1')
+        await screen.findByText(/Entrega grátis para pedidos/)
     })
 
     it('acima do valor da loja, a entrega é grátis', async () => {

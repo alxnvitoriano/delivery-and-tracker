@@ -20,6 +20,8 @@ export type OrderMailKind = 'received' | 'out_for_delivery' | 'cancelled' | 'new
 export interface OrderMailItem {
     name: string
     unit: string
+    // adicionais, um texto por grupo: "Complementos: Granola, Banana"
+    options: string[]
     quantity: number
     totalCents: number
 }

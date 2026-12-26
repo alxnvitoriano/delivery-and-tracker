@@ -16,6 +16,7 @@ import type { Product } from '../types'
 import { useAuth } from '../context/useAuth'
 import { MAX_ITEM_QUANTITY, useCart } from '../context/useCart'
 import ProductCard from '../components/ProductCard'
+import ProductOptionsPicker from '../components/ProductOptionsPicker'
 import ProductReviewsSection from '../components/ProductReviewsSection'
 import StarRating from '../components/StarRating'
 import Loading from '../components/Loading'
@@ -26,6 +27,15 @@ import { getProduct, listProducts } from '../services/products'
 import { listProductReviews } from '../services/reviews'
 import { getCategoryName } from '../utils/categories'
 import { formatPrice } from '../utils/pricing'
+import {
+    canChooseOptions,
+    cartItemKey,
+    chosenOptions,
+    displayPrice,
+    missingChoice,
+    optionGroupElementId,
+    unitPrice,
+} from '../utils/productOptions'
 import { formatRating, formatReviewCount } from '../utils/rating'
 
 const RELATED_COUNT = 5
@@ -82,7 +92,7 @@ const ProductsPage = () => {
         )
     }
 
-    // a key zera a quantidade escolhida ao trocar de produto
+    // a key zera a quantidade e os adicionais escolhidos ao trocar de produto
     return (
         <ProductDetails
             key={product.id}
@@ -96,6 +106,16 @@ function ProductDetails({ product }: { product: Product }) {
     const { items, addToCart, updateQuantity, removeFromCart } = useCart()
     // quantidade escolhida antes de ir ao carrinho
     const [localQuantity, setLocalQuantity] = useState(1)
+
+    // adicionais escolhidos, e o grupo em que ainda falta escolher
+    const { optionGroups } = product
+    const hasOptions = optionGroups.length > 0
+    const [optionIds, setOptionIds] = useState<string[]>([])
+    const [choiceProblem, setChoiceProblem] =
+        useState<ReturnType<typeof missingChoice>>(null)
+    const options = chosenOptions(optionGroups, optionIds)
+    const shownPrice = displayPrice(product)
+    const canOrder = product.isAvailable && canChooseOptions(optionGroups)
 
     // mais produtos da mesma loja (o carrinho é de uma loja só); se falharem,
     // a seção só não aparece
@@ -123,7 +143,11 @@ function ProductDetails({ product }: { product: Product }) {
     const shownReviews = reviews.data ?? reviews.lastData
     const storeRating = shownReviews?.store
 
-    const cartItem = items.find((item) => item.product.id === product.id)
+    // com adicionais, cada escolha é um item novo: a quantidade daqui é a que
+    // vai entrar, e a do que já está no carrinho muda no próprio carrinho
+    const cartItem = hasOptions
+        ? undefined
+        : items.find((item) => cartItemKey(item) === product.id)
     const inCart = !!cartItem
     const displayQuantity = inCart ? cartItem.quantity : localQuantity
     // loja fechada: dá para ver, não para pedir
@@ -143,6 +167,32 @@ function ProductDetails({ product }: { product: Product }) {
         if (inCart) updateQuantity(product.id, cartItem.quantity + 1)
         else setLocalQuantity(localQuantity + 1)
     }
+
+    const handleAdd = () => {
+        if (inCart) return
+        const missing = missingChoice(optionGroups, optionIds)
+        setChoiceProblem(missing)
+        if (missing) {
+            // o foco leva a tela até o grupo
+            document
+                .getElementById(optionGroupElementId(missing.groupId))
+                ?.focus()
+            return
+        }
+        addToCart(product, localQuantity, options)
+    }
+
+    // em tela estreita, o preço desce inteiro para a segunda linha
+    const addLabel = hasOptions ? (
+        <span className="flex flex-wrap justify-center gap-x-2">
+            <span>Adicionar</span>{' '}
+            <span className="whitespace-nowrap">
+                {formatPrice(unitPrice(product.price, options) * localQuantity)}
+            </span>
+        </span>
+    ) : (
+        'Adicionar ao carrinho'
+    )
 
     const categoryName = getCategoryName(product.category)
     const categoryLink = `/products?category=${encodeURIComponent(product.category)}`
@@ -276,13 +326,18 @@ function ProductDetails({ product }: { product: Product }) {
                                 </div>
                             )}
                             {/* PRICE */}
-                            <div className="mb-5 flex items-baseline gap-3">
+                            <div className="mb-5 flex flex-wrap items-baseline gap-x-3">
+                                {shownPrice.startsAt && (
+                                    <span className="text-app-text-light w-full text-sm">
+                                        a partir de
+                                    </span>
+                                )}
                                 <span className="text-app-green text-3xl font-semibold md:text-4xl">
-                                    {formatPrice(product.price)}
+                                    {formatPrice(shownPrice.price)}
                                 </span>
-                                {product.originalPrice !== null && (
+                                {shownPrice.originalPrice !== null && (
                                     <span className="text-app-text-light text-lg line-through">
-                                        {formatPrice(product.originalPrice)}
+                                        {formatPrice(shownPrice.originalPrice)}
                                     </span>
                                 )}
                                 <span className="text-app-text-light text-sm">
@@ -297,10 +352,24 @@ function ProductDetails({ product }: { product: Product }) {
                             )}
 
                             {/* AVAILABILITY */}
-                            {!product.isAvailable && (
+                            {!canOrder && (
                                 <p className="text-app-error mb-6 text-sm font-medium">
                                     Indisponível no momento.
                                 </p>
+                            )}
+
+                            {/* OPTIONS */}
+                            {hasOptions && (
+                                <ProductOptionsPicker
+                                    groups={optionGroups}
+                                    selected={optionIds}
+                                    onChange={(ids) => {
+                                        setOptionIds(ids)
+                                        setChoiceProblem(null)
+                                    }}
+                                    problem={choiceProblem}
+                                    disabled={!canOrder}
+                                />
                             )}
 
                             {/* QUANTITY + ADD TO CART */}
@@ -311,7 +380,7 @@ function ProductDetails({ product }: { product: Product }) {
                                         type="button"
                                         aria-label="Diminuir quantidade"
                                         onClick={handleMinus}
-                                        disabled={!product.isAvailable}
+                                        disabled={!canOrder}
                                         className="hover:bg-app-cream p-3 transition-colors disabled:opacity-40"
                                     >
                                         <MinusIcon className="h-4 w-4" />
@@ -329,7 +398,7 @@ function ProductDetails({ product }: { product: Product }) {
                                         aria-label="Aumentar quantidade"
                                         onClick={handlePlus}
                                         disabled={
-                                            !product.isAvailable ||
+                                            !canOrder ||
                                             displayQuantity >= MAX_ITEM_QUANTITY
                                         }
                                         className="hover:bg-app-cream p-3 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
@@ -340,25 +409,23 @@ function ProductDetails({ product }: { product: Product }) {
                                 {/* ADD TO CART */}
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        if (!inCart)
-                                            addToCart(product, localQuantity)
-                                    }}
+                                    onClick={handleAdd}
                                     disabled={
-                                        !product.isAvailable ||
-                                        (!inCart && !storeOpen)
+                                        !canOrder || (!inCart && !storeOpen)
                                     }
-                                    className={`flex-center flex-1 gap-2 rounded-xl py-3 font-semibold transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+                                    className={`flex-center flex-1 gap-2 rounded-xl px-3 py-3 font-semibold transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${
                                         inCart
                                             ? 'bg-app-cream text-app-green border-app-green border'
                                             : 'bg-app-orange hover:bg-app-orange-dark text-white'
                                     }`}
                                 >
-                                    <ShoppingCartIcon className="h-4 w-4" />
+                                    <ShoppingCartIcon
+                                        className={`size-4 shrink-0 ${hasOptions ? 'max-sm:hidden' : ''}`}
+                                    />
                                     {inCart
                                         ? 'Adicionado ao carrinho'
                                         : storeOpen
-                                          ? 'Adicionar ao carrinho'
+                                          ? addLabel
                                           : 'Loja fechada agora'}
                                 </button>
                             </div>
