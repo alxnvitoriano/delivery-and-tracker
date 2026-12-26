@@ -8,7 +8,6 @@ import type {
     DeliveryPartner,
     StoreManager,
     Order,
-    OrderItem,
     OrderStatusEvent,
     PasswordResetToken,
     Payment,
@@ -53,7 +52,13 @@ import type {
     PasswordResetTokenRepository,
 } from '../../src/repositories/PasswordResetTokenRepository.js'
 import type {
+    OptionGroupData,
+    OptionGroupDetails,
+    OptionGroupRepository,
+} from '../../src/repositories/OptionGroupRepository.js'
+import type {
     CreateProductData,
+    ProductDetails,
     ProductListFilter,
     ProductRepository,
     ProductUpdate,
@@ -80,6 +85,7 @@ import type {
     UserRepository,
 } from '../../src/repositories/UserRepository.js'
 import type { UserWithProfile } from '../../src/types/auth.js'
+import { currentUnitPrice } from '../../src/utils/productOptions.js'
 import { businessDay, type DailyRevenue, type DayRange, type RevenueSum } from '../../src/utils/revenuePeriods.js'
 
 // Implementações em memória das mesmas interfaces usadas com o Prisma.
@@ -356,11 +362,93 @@ export class InMemoryPasswordResetTokenRepository implements PasswordResetTokenR
     }
 }
 
+export class InMemoryOptionGroupRepository implements OptionGroupRepository {
+    // products: os ids dos produtos ligados ao grupo, como a tabela de ligação
+    private readonly groups = new Map<string, OptionGroupDetails>()
+    private lastCreatedAt = 0
+
+    async listByStore(storeId: string) {
+        return this.sorted().filter((group) => group.storeId === storeId)
+    }
+
+    async findById(id: string) {
+        return this.groups.get(id) ?? null
+    }
+
+    async create(storeId: string, data: OptionGroupData) {
+        this.lastCreatedAt = Math.max(Date.now(), this.lastCreatedAt + 1)
+        return this.save(randomUUID(), storeId, new Date(this.lastCreatedAt), data)
+    }
+
+    async update(id: string, data: OptionGroupData) {
+        const current = this.groups.get(id)
+        if (!current) throw new Error(`Grupo ${id} não existe`)
+        return this.save(id, current.storeId, current.createdAt, data)
+    }
+
+    async setOptionAvailability(id: string, optionId: string, isAvailable: boolean) {
+        const current = this.groups.get(id)
+        if (!current?.options.some((option) => option.id === optionId)) return null
+        const options = current.options.map((option) => (option.id === optionId ? { ...option, isAvailable } : option))
+        this.groups.set(id, { ...current, options })
+        return this.groups.get(id) ?? null
+    }
+
+    async delete(id: string) {
+        this.groups.delete(id)
+    }
+
+    // os grupos de um produto, sem a lista de produtos (como no include do banco)
+    ofProduct(productId: string): ProductDetails['optionGroups'] {
+        return this.sorted()
+            .filter((group) => group.products.some((product) => product.id === productId))
+            .map(({ products: _products, ...group }) => group)
+    }
+
+    setOfProduct(productId: string, groupIds: string[]): void {
+        for (const group of this.groups.values()) {
+            const others = group.products.filter((product) => product.id !== productId)
+            const products = groupIds.includes(group.id) ? [...others, { id: productId }] : others
+            this.groups.set(group.id, { ...group, products })
+        }
+    }
+
+    // obrigatórios primeiro, depois na ordem de criação
+    private sorted(): OptionGroupDetails[] {
+        return [...this.groups.values()].sort(
+            (a, b) => b.minChoices - a.minChoices || a.createdAt.getTime() - b.createdAt.getTime()
+        )
+    }
+
+    // com os CHECKs da migration 20261226120000_product_options
+    private save(id: string, storeId: string, createdAt: Date, data: OptionGroupData): OptionGroupDetails {
+        const { options, productIds, ...fields } = data
+        if (fields.minChoices < 0 || fields.maxChoices < 1 || fields.minChoices > fields.maxChoices) {
+            throw new Error('CHECK OptionGroup_choices_range')
+        }
+        if (options.some((option) => option.priceCents < 0)) throw new Error('CHECK Option_priceCents_not_negative')
+        const group: OptionGroupDetails = {
+            id,
+            storeId,
+            ...fields,
+            createdAt,
+            updatedAt: new Date(),
+            options: options.map((option, position) => ({ ...option, groupId: id, position })),
+            products: productIds.map((productId) => ({ id: productId })),
+        }
+        this.groups.set(id, group)
+        return group
+    }
+}
+
 export class InMemoryProductRepository implements ProductRepository {
     private readonly products = new Map<string, Product>()
     private lastCreatedAt = 0
 
-    constructor(private readonly stores: InMemoryStoreRepository) {}
+    constructor(
+        private readonly stores: InMemoryStoreRepository,
+        private readonly optionGroups: InMemoryOptionGroupRepository
+    ) {}
 
     // produtos à venda (ativos), por loja
     activeByStore(): Map<string, number> {
@@ -371,7 +459,7 @@ export class InMemoryProductRepository implements ProductRepository {
         return counts
     }
 
-    async create(data: CreateProductData) {
+    async create({ optionGroupIds = [], ...data }: CreateProductData) {
         // datas sempre crescentes: a ordem "newest" fica previsível nos testes
         this.lastCreatedAt = Math.max(Date.now(), this.lastCreatedAt + 1)
         const now = new Date(this.lastCreatedAt)
@@ -380,18 +468,19 @@ export class InMemoryProductRepository implements ProductRepository {
         const product: Product = { id: randomUUID(), ...data, rating: 0, reviewCount: 0, createdAt: now, updatedAt: now }
         assertProductChecks(product)
         this.products.set(product.id, product)
-        return { ...product }
+        this.optionGroups.setOfProduct(product.id, optionGroupIds)
+        return this.details(product)
     }
 
     async findById(id: string) {
         const product = this.products.get(id)
-        return product ? { ...product } : null
+        return product ? this.details(product) : null
     }
 
     async findManyByIds(ids: string[]) {
         return ids.flatMap((id) => {
             const product = this.products.get(id)
-            return product ? [{ ...product }] : []
+            return product ? [this.details(product)] : []
         })
     }
 
@@ -401,20 +490,25 @@ export class InMemoryProductRepository implements ProductRepository {
             // fora do ADMIN, só lojas da vitrine
             .filter((product) => filter.includeHidden || this.stores.snapshot(product.storeId)?.status === StoreStatus.ACTIVE)
             .sort(PRODUCT_COMPARATORS[sort])
-        return { items: matches.slice(skip, skip + take).map((product) => ({ ...product })), total: matches.length }
+        return { items: matches.slice(skip, skip + take).map((product) => this.details(product)), total: matches.length }
     }
 
-    async update(id: string, data: ProductUpdate) {
+    async update(id: string, { optionGroupIds, ...data }: ProductUpdate) {
         const current = this.products.get(id)
         if (!current) throw new Error(`Produto ${id} não existe`)
         const product: Product = { ...current, ...definedOnly(data), updatedAt: new Date() }
         assertProductChecks(product)
         this.products.set(id, product)
-        return { ...product }
+        if (optionGroupIds) this.optionGroups.setOfProduct(id, optionGroupIds)
+        return this.details(product)
     }
 
     async count() {
         return this.products.size
+    }
+
+    private details(product: Product): ProductDetails {
+        return { ...product, optionGroups: this.optionGroups.ofProduct(product.id) }
     }
 
     // para os testes ajustarem campos que a API não altera (ex.: nota)
@@ -508,7 +602,8 @@ function assertAddressChecks(address: Address): void {
 
 export class InMemoryOrderRepository implements OrderRepository {
     private readonly orders = new Map<string, Order>()
-    private readonly items: OrderItem[] = []
+    private readonly items: OrderDetails['items'] = []
+    private lastItemOptionId = 0
     private readonly events: OrderStatusEvent[] = []
     // pagamento online, pelo id do pedido
     private readonly payments = new Map<string, Payment>()
@@ -552,7 +647,7 @@ export class InMemoryOrderRepository implements OrderRepository {
         // como na transação: confere todos os itens antes de gravar
         for (const item of items) {
             const product = await this.products.findById(item.productId)
-            if (!product?.isActive || !product.isAvailable || product.priceCents !== item.priceCents) {
+            if (!product?.isActive || !product.isAvailable || currentUnitPrice(product, item.options) !== item.priceCents) {
                 throw new OrderItemChangedError(item.productId)
             }
         }
@@ -581,9 +676,21 @@ export class InMemoryOrderRepository implements OrderRepository {
         if (!this.stores.snapshot(order.storeId)) throw new Error('FOREIGN KEY Order_storeId_fkey')
         assertOrderChecks(order)
         this.orders.set(order.id, order)
-        for (const item of items) {
+        for (const { options, ...item } of items) {
             assertOrderItemChecks(item)
-            this.items.push({ id: ++this.lastItemId, orderId: order.id, ...item })
+            const itemId = ++this.lastItemId
+            this.items.push({
+                id: itemId,
+                orderId: order.id,
+                ...item,
+                options: options.map(({ groupName, name, priceCents }) => ({
+                    id: ++this.lastItemOptionId,
+                    orderItemId: itemId,
+                    groupName,
+                    name,
+                    priceCents,
+                })),
+            })
         }
         if (payment) {
             const record: Payment = {
@@ -867,7 +974,7 @@ function assertPaymentChecks(payment: Payment): void {
     }
 }
 
-function assertOrderItemChecks(item: NewOrderItem): void {
+function assertOrderItemChecks(item: Omit<NewOrderItem, 'options'>): void {
     if (item.priceCents <= 0) throw new Error('CHECK OrderItem_priceCents_positive')
     if (item.quantity <= 0) throw new Error('CHECK OrderItem_quantity_positive')
 }
@@ -1294,7 +1401,8 @@ export const createInMemoryRepositories = (
 ): InMemoryRepositories => {
     const store = new InMemoryStoreRepository()
     const users = new InMemoryUserRepository(store)
-    const products = new InMemoryProductRepository(store)
+    const optionGroups = new InMemoryOptionGroupRepository()
+    const products = new InMemoryProductRepository(store, optionGroups)
     store.countWith(products, users)
     const refreshTokens = new InMemoryRefreshTokenRepository()
     const passwordResetTokens = new InMemoryPasswordResetTokenRepository()
@@ -1307,6 +1415,7 @@ export const createInMemoryRepositories = (
         refreshTokens,
         passwordResetTokens,
         products,
+        optionGroups,
         addresses,
         orders,
         reviews,

@@ -17,7 +17,7 @@ const ORDER: OrderMail = {
     url: 'http://localhost:5173/orders/abc',
     store: { name: 'Burguer do Zé', phone: '(73) 99999-0000' },
     customerName: 'Ana Cliente',
-    items: [{ name: 'Banana Prata', unit: 'kg', quantity: 2, totalCents: 1380 }],
+    items: [{ name: 'Banana Prata', unit: 'kg', options: [], quantity: 2, totalCents: 1380 }],
     subtotalCents: 1380,
     deliveryFeeCents: 499,
     platformFeeCents: 99,
@@ -169,7 +169,7 @@ describe('OrderNotifier', () => {
         storeId: 'loja-1',
         store: { name: 'Burguer do Zé', phone: '' },
         user: { name: 'Ana Cliente', email: 'ana@teste.com' },
-        items: [{ name: 'Banana Prata', unit: 'kg', quantity: 2, priceCents: 690 }],
+        items: [{ name: 'Banana Prata', unit: 'kg', options: [], quantity: 2, priceCents: 690 }],
         subtotalCents: 1380,
         deliveryFeeCents: 499,
         platformFeeCents: 99,
@@ -252,16 +252,28 @@ describe('modelos de e-mail', () => {
         assert.match(noPhone.text, /Loja: Burguer do Zé\n/)
     })
 
+    it('mostra os adicionais de cada item, um grupo por linha', () => {
+        const options = ['Tamanho: 500 ml', 'Complementos: Granola, Leite em pó']
+        const mail = renderOrderUpdate(
+            orderMail('received', { items: [{ name: 'Açaí', unit: 'un', options, quantity: 1, totalCents: 2150 }] })
+        )
+        assert.match(mail.text, /1× Açaí \(un\): R\$\s?21,50\n {3}Tamanho: 500 ml\n {3}Complementos: Granola, Leite em pó\n/)
+        assert.ok(mail.html.includes('Complementos: Granola, Leite em pó'))
+    })
+
     it('escapa o que vem do cliente e da loja', () => {
         const html = renderOrderUpdate(
             orderMail('cancelled', {
-                items: [{ name: '<script>alert(1)</script>', unit: 'un', quantity: 1, totalCents: 100 }],
+                items: [
+                    { name: '<script>alert(1)</script>', unit: 'un', options: ['Extra: <b>x</b>'], quantity: 1, totalCents: 100 },
+                ],
                 cancelledBy: 'store',
                 cancelReason: 'Fechado "hoje" & amanhã',
             })
         ).html
         assert.ok(!html.includes('<script>'))
         assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'))
+        assert.ok(html.includes('Extra: &lt;b&gt;x&lt;/b&gt;'))
         assert.ok(html.includes('Fechado &quot;hoje&quot; &amp; amanhã'))
     })
 

@@ -1,14 +1,17 @@
 import { ORDER_STATUSES, PAYMENT_METHODS, PaymentMethod, type OrderStatus } from '../enums/OrderStatus.js'
 import { Errors } from '../errors/AppError.js'
+import { cartLineKey } from '../utils/productOptions.js'
 import { REVENUE_GROUPINGS, type RevenueGrouping } from '../utils/revenuePeriods.js'
 import { InputReader, type MoneyRange, type StringRule } from './InputReader.js'
 import { ID_RULE, LATITUDE_RANGE, LONGITUDE_RANGE, UUID_PATTERN } from './rules.js'
 
 export const ORDER_NOT_FOUND_MESSAGE = 'Pedido não encontrado.'
 
-// por pedido: até 30 produtos diferentes, até 99 unidades de cada
+// por pedido: até 30 itens diferentes, até 99 unidades de cada
 const CART_SIZE = { min: 1, max: 30 }
 const QUANTITY_RANGE = { min: 1, max: 99 }
+// adicionais escolhidos em um item
+const MAX_ITEM_OPTIONS = 60
 // "troco para": até R$ 1.000
 const CHANGE_FOR_RANGE: MoneyRange = { minCents: 1, maxCents: 100_000 }
 const TOTAL_RANGE: MoneyRange = { minCents: 1, maxCents: 100_000_000 }
@@ -28,6 +31,8 @@ const LIMIT_RANGE = { min: 1, max: 50 }
 export interface CartItemInput {
     productId: string
     quantity: number
+    // adicionais escolhidos, sem repetição; vazio quando não há
+    optionIds: string[]
 }
 
 // Dados que o Card Payment Brick devolve no navegador
@@ -224,13 +229,15 @@ function readCard(reader: InputReader): CardPaymentInput | undefined {
     })
 }
 
-// Itens do carrinho: produto e quantidade, sem produto repetido
+// Itens do carrinho: produto, quantidade e adicionais. O mesmo produto pode vir
+// mais de uma vez, desde que com adicionais diferentes.
 function readCart(reader: InputReader): CartItemInput[] {
-    const items = reader.requiredList('items', CART_SIZE, ['productId', 'quantity'], (item) => ({
+    const items = reader.requiredList('items', CART_SIZE, ['productId', 'quantity', 'optionIds'], (item) => ({
         productId: item.requiredString('productId', ID_RULE),
         quantity: item.requiredInteger('quantity', QUANTITY_RANGE),
+        optionIds: item.optionalStringList('optionIds', MAX_ITEM_OPTIONS, ID_RULE) ?? [],
     }))
-    const ids = items.map((item) => item.productId).filter((id) => id !== '')
-    if (new Set(ids).size !== ids.length) reader.invalid('items', 'O mesmo produto aparece mais de uma vez.')
+    const keys = items.filter((item) => item.productId !== '').map((item) => cartLineKey(item.productId, item.optionIds))
+    if (new Set(keys).size !== keys.length) reader.invalid('items', 'O mesmo produto aparece mais de uma vez.')
     return items
 }

@@ -47,6 +47,7 @@ const product = (id: string, name: string): Product => ({
     isAvailable: true,
     isOrganic: false,
     isActive: true,
+    optionGroups: [],
     rating: 0,
     reviewCount: 0,
     createdAt: '',

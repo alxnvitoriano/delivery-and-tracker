@@ -19,6 +19,8 @@ import type { CardPaymentInput } from '../../services/orders'
 import { formatZip } from '../../utils/address'
 import { getPaymentLabel, isOnlinePayment } from '../../utils/orders'
 import { formatPrice, parsePrice } from '../../utils/pricing'
+import { cartItemKey, itemPrice } from '../../utils/productOptions'
+import ItemOptions from '../ItemOptions'
 import CardPaymentForm from './CardPaymentForm'
 import QuoteAlert from './QuoteAlert'
 import type { QuoteState } from './quote'
@@ -142,10 +144,11 @@ const ReviewStep = ({
 
                 <ul className="divide-app-border divide-y">
                     {items.map((item) => {
-                        const problem = problems?.[item.product.id]
+                        const key = cartItemKey(item)
+                        const problem = problems?.[key]
                         return (
                             <li
-                                key={item.product.id}
+                                key={key}
                                 className="flex items-center gap-4 py-4 first:pt-0 last:pb-0"
                             >
                                 <img
@@ -160,9 +163,13 @@ const ReviewStep = ({
                                     <p className="text-app-text-light text-xs">
                                         {item.product.unit}
                                     </p>
+                                    <ItemOptions
+                                        options={item.options}
+                                        showPrices
+                                    />
                                     <p className="text-app-text-light mt-1 text-sm">
                                         {item.quantity} x{' '}
-                                        {formatPrice(item.product.price)}
+                                        {formatPrice(itemPrice(item))}
                                     </p>
                                     {problem && (
                                         <p className="text-app-error mt-1 text-xs font-semibold">
@@ -172,7 +179,7 @@ const ReviewStep = ({
                                 </div>
                                 <span className="text-app-green text-sm font-semibold sm:text-base">
                                     {formatPrice(
-                                        item.product.price * item.quantity
+                                        itemPrice(item) * item.quantity
                                     )}
                                 </span>
                             </li>

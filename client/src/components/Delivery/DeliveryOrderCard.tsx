@@ -23,6 +23,7 @@ import {
     isFinalStatus,
 } from '../../utils/orders'
 import { formatPrice } from '../../utils/pricing'
+import ItemOptions from '../ItemOptions'
 import OrderStatusBadge from '../OrderStatusBadge'
 import LiveMap from '../OrderTracking/LiveMap'
 
@@ -217,6 +218,10 @@ export default function DeliveryOrderCard({
                             </span>{' '}
                             {item.name}{' '}
                             <span className="text-zinc-400">({item.unit})</span>
+                            <ItemOptions
+                                options={item.options}
+                                className="pl-6 text-xs text-zinc-500"
+                            />
                         </li>
                     ))}
                 </ul>

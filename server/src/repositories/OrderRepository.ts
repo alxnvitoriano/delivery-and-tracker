@@ -2,6 +2,8 @@ import { OFFLINE_PAYMENT_METHODS, OrderStatus, PaymentStatus, type PaymentMethod
 import { UserRole } from '../enums/UserRole.js'
 import { OrderItemChangedError } from '../errors/AppError.js'
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js'
+import type { ChosenOption } from '../types/order.js'
+import { currentUnitPrice } from '../utils/productOptions.js'
 import { BUSINESS_TIME_ZONE, type DailyRevenue, type DayRange, type RevenueSum } from '../utils/revenuePeriods.js'
 
 // O pedido com tudo que as respostas mostram: itens na ordem do carrinho,
@@ -22,7 +24,7 @@ export const ORDER_DETAILS = {
             lng: true,
         },
     },
-    items: { orderBy: { id: 'asc' } },
+    items: { orderBy: { id: 'asc' }, include: { options: { orderBy: { id: 'asc' } } } },
     statusHistory: { orderBy: { id: 'asc' } },
     user: { select: { id: true, name: true, email: true, phone: true } },
     deliveryPartner: { select: { vehicleType: true, user: { select: { id: true, name: true, phone: true } } } },
@@ -47,8 +49,11 @@ export interface NewOrderItem {
     name: string
     image: string
     unit: string
+    // uma unidade, já com as opções
     priceCents: number
     quantity: number
+    // cópia dos adicionais escolhidos; o id serve só para conferir o preço
+    options: ChosenOption[]
 }
 
 // pagamento online: nasce pendente, com o valor do pedido
@@ -196,10 +201,14 @@ export class PrismaOrderRepository implements OrderRepository {
             // confere de novo: a loja pode ter mexido num produto depois da cotação
             const products = await tx.product.findMany({
                 where: { id: { in: items.map((item) => item.productId) }, isActive: true, isAvailable: true },
-                select: { id: true, priceCents: true },
+                select: {
+                    id: true,
+                    priceCents: true,
+                    optionGroups: { select: { options: { select: { id: true, priceCents: true, isAvailable: true } } } },
+                },
             })
-            const prices = new Map(products.map(({ id, priceCents }) => [id, priceCents]))
-            const changed = items.find((item) => prices.get(item.productId) !== item.priceCents)
+            const byId = new Map(products.map((product) => [product.id, product]))
+            const changed = items.find((item) => currentUnitPrice(byId.get(item.productId), item.options) !== item.priceCents)
             if (changed) throw new OrderItemChangedError(changed.productId)
 
             return tx.order.create({
@@ -213,7 +222,12 @@ export class PrismaOrderRepository implements OrderRepository {
                     shippingZip: shipping.zip,
                     shippingLat: shipping.lat,
                     shippingLng: shipping.lng,
-                    items: { create: items },
+                    items: {
+                        create: items.map(({ options, ...item }) => ({
+                            ...item,
+                            options: { createMany: { data: options.map(({ id: _id, ...option }) => option) } },
+                        })),
+                    },
                     payment: payment ? { create: payment } : undefined,
                     statusHistory: { create: { status: data.status, actorRole: UserRole.CLIENTE } },
                 },

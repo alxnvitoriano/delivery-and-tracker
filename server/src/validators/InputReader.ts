@@ -219,6 +219,28 @@ export class InputReader {
         })
     }
 
+    // Lista de textos sem repetição (ex.: ids)
+    optionalStringList(field: string, max: number, rule: StringRule): string[] | undefined {
+        const raw = this.data[field]
+        if (raw === undefined || raw === null) return undefined
+        if (!Array.isArray(raw)) {
+            this.fail(field, 'Deve ser uma lista.')
+            return []
+        }
+        if (raw.length > max) {
+            this.fail(field, `Deve ter no máximo ${max} itens.`)
+            return []
+        }
+        const values = raw.map((entry: unknown, index) => {
+            const reader = new InputReader({ value: entry }, ['value'])
+            const value = reader.requiredString('value', rule)
+            if (reader.errors.value) this.fail(`${field}.${index}`, reader.errors.value)
+            return value
+        })
+        if (new Set(values).size !== values.length) this.fail(field, 'A lista tem valores repetidos.')
+        return values
+    }
+
     // Objeto aninhado opcional; os erros dos campos dele saem como "campo.subcampo"
     optionalObject<T>(field: string, allowedFields: readonly string[], readObject: (reader: InputReader) => T): T | undefined {
         const raw = this.data[field]
