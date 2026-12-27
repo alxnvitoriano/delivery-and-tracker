@@ -17,7 +17,7 @@ interface Props {
     onAssigned: (order: Order) => void
 }
 
-// Escolha do entregador: só os ativos e disponíveis podem receber o pedido
+// Escolha do entregador: só os aprovados, ativos e disponíveis podem receber o pedido
 export default function AssignPartnerModal({
     order,
     onClose,
@@ -32,9 +32,12 @@ export default function AssignPartnerModal({
     const [saving, setSaving] = useState(false)
     const currentId = order.deliveryPartner?.id
 
-    // disponíveis primeiro; contas desativadas não entram
+    // disponíveis primeiro; contas desativadas e cadastros em análise não entram
     const partners = (data?.items ?? [])
-        .filter((user) => user.isActive && user.deliveryPartner)
+        .filter(
+            (user) =>
+                user.isActive && user.deliveryPartner?.status === 'APPROVED'
+        )
         .sort(
             (a, b) =>
                 Number(b.deliveryPartner?.isAvailable) -
@@ -71,8 +74,8 @@ export default function AssignPartnerModal({
                 <Loading />
             ) : partners.length === 0 ? (
                 <p className="mb-4 text-sm text-zinc-500">
-                    Nenhum entregador ativo. Cadastre ou ative um entregador
-                    primeiro.
+                    Nenhum entregador aprovado e ativo. Convide ou aprove um
+                    entregador na página Entregadores.
                 </p>
             ) : (
                 <fieldset className="mb-5 max-h-72 space-y-2 overflow-y-auto">

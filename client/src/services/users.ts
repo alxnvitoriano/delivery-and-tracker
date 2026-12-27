@@ -1,19 +1,10 @@
-import type { Paginated, User, UserRole, VehicleType } from '../types'
+import type { Paginated, User, UserRole } from '../types'
+import type { PartnerRegistration } from '../utils/partner'
 import { request } from './api'
 
 // Gestão de usuários: rotas de /api/users do painel (o ADMIN alcança todas as
 // contas; o LOJISTA, só os entregadores da loja dele), mais a disponibilidade,
 // que o próprio entregador liga e desliga.
-
-export interface NewDeliveryPartnerInput {
-    name: string
-    email: string
-    password: string
-    phone: string
-    vehicleType: VehicleType
-    // a loja para a qual entrega
-    storeId: string
-}
 
 // login de dono ou atendente de uma loja (só o ADMIN cria)
 export interface NewStoreManagerInput {
@@ -59,11 +50,26 @@ export const setMyAvailability = async (isAvailable: boolean) => {
     return data.user
 }
 
-export const createDeliveryPartner = async (input: NewDeliveryPartnerInput) => {
-    const data = await request<{ user: User }>('/users/delivery-partners', {
-        method: 'POST',
+// O entregador corrige ou completa o próprio cadastro. Mudou o que a loja conferiu
+// (veículo, documentos)? Volta para a análise dela.
+export const updateMyRegistration = async (input: PartnerRegistration) => {
+    const data = await request<{ user: User }>('/users/me/partner-registration', {
+        method: 'PUT',
         body: input,
     })
+    return data.user
+}
+
+// A loja confere o cadastro: aprova, ou recusa com o motivo (ele vê e corrige)
+export type PartnerDecision =
+    | { status: 'APPROVED' }
+    | { status: 'REJECTED'; reason: string }
+
+export const decideDeliveryPartner = async (id: string, decision: PartnerDecision) => {
+    const data = await request<{ user: User }>(
+        `/users/delivery-partners/${encodeURIComponent(id)}/status`,
+        { method: 'PATCH', body: decision }
+    )
     return data.user
 }
 

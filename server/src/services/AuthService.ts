@@ -27,6 +27,7 @@ import type {
     NewAccountInput,
     ResetPasswordInput,
 } from '../validators/auth.validator.js'
+import type { PartnerSignupInput } from '../validators/partner.validator.js'
 import type { StoreSignupInput } from '../validators/store.validator.js'
 import type { MailService } from './MailService.js'
 import type { StoreNotifier } from './StoreNotifier.js'
@@ -94,6 +95,11 @@ export class AuthService {
         const { user, store } = await this.deps.userService.registerStoreOwner(input)
         await this.deps.storeNotifier?.signup(store, user)
         return this.startSession(user)
+    }
+
+    // o entregador se cadastra e já entra logado, para acompanhar a análise da loja
+    async registerPartner(input: PartnerSignupInput): Promise<AuthSession> {
+        return this.startSession(await this.deps.userService.registerDeliveryPartner(input))
     }
 
     async login({ email, password }: LoginInput): Promise<AuthSession> {

@@ -152,15 +152,6 @@ const productNames = async (path: string, token: string): Promise<string[]> =>
         .items.map((product) => product.name)
         .sort()
 
-const newPartnerBody = (email: string, extra: Record<string, unknown> = {}) => ({
-    name: 'Entregador Novo',
-    email,
-    password: TEST_PASSWORD,
-    phone: '(73) 99999-0000',
-    vehicleType: 'bike',
-    ...extra,
-})
-
 // ---- testes ----
 
 describe('lojista: conta e perfil', () => {
@@ -337,23 +328,6 @@ describe('lojista: entregadores só da loja dele', () => {
         forbidden(await call('GET', '/api/users?role=CLIENTE', lojistaB.accessToken))
         forbidden(await call('GET', '/api/users?role=LOJISTA', lojistaB.accessToken))
         notFound(await call('GET', `/api/users?role=ENTREGADOR&storeId=${PRIMARY_STORE_ID}`, lojistaB.accessToken))
-    })
-
-    it('cria entregadores sempre na loja dele', async () => {
-        const created = expectSuccess<{ user: UserBody }>(
-            await call('POST', '/api/users/delivery-partners', lojistaB.accessToken, newPartnerBody('novo@burguer.com')),
-            201
-        ).user
-        assert.equal(created.deliveryPartner?.storeId, lojaB.id)
-
-        notFound(
-            await call(
-                'POST',
-                '/api/users/delivery-partners',
-                lojistaB.accessToken,
-                newPartnerBody('outro@burguer.com', { storeId: PRIMARY_STORE_ID })
-            )
-        )
     })
 
     it('edita e desativa só os entregadores da loja dele', async () => {

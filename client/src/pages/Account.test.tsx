@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -5,11 +6,14 @@ import type { User } from '../types'
 import { AuthContext, type AuthContextType } from '../context/useAuth'
 import { ApiError } from '../services/api'
 import { changePassword, deleteMyAccount, getMyData } from '../services/auth'
-import { updateMyProfile } from '../services/users'
+import { updateMyProfile, updateMyRegistration } from '../services/users'
 import { downloadJson } from '../utils/account'
 import Account from './Account'
 
-vi.mock('../services/users', () => ({ updateMyProfile: vi.fn() }))
+vi.mock('../services/users', () => ({
+    updateMyProfile: vi.fn(),
+    updateMyRegistration: vi.fn(),
+}))
 vi.mock('../services/auth', () => ({
     changePassword: vi.fn(),
     getMyData: vi.fn(),
@@ -48,6 +52,7 @@ const renderAccount = (current: User = user) => {
         login: vi.fn(),
         register: vi.fn(),
         registerStore: vi.fn(),
+        registerPartner: vi.fn(),
         logout,
         updateUser,
     }
@@ -111,6 +116,54 @@ describe('Minha conta', () => {
             screen.getByLabelText('Telefone').getAttribute('aria-invalid')
         ).toBe('true')
         expect(updateMyProfile).not.toHaveBeenCalled()
+    })
+
+    it('o telefone mudado no cadastro de entregador aparece nos dados pessoais', async () => {
+        const partner: User = {
+            ...user,
+            role: 'ENTREGADOR',
+            deliveryPartner: {
+                id: 'd1',
+                storeId: 's1',
+                vehicleType: 'bicycle',
+                isAvailable: false,
+                status: 'APPROVED',
+                statusReason: '',
+                statusChangedAt: null,
+                cpf: '52998224725',
+                cnh: null,
+                plate: null,
+            },
+        }
+        const phone = '(73) 97777-0000'
+        vi.mocked(updateMyRegistration).mockResolvedValue({ ...partner, phone })
+        // como no app: updateUser troca o usuário da sessão
+        const Session = () => {
+            const [current, setCurrent] = useState(partner)
+            const auth = { user: current, updateUser: setCurrent }
+            return (
+                <MemoryRouter>
+                    <AuthContext.Provider
+                        value={auth as unknown as AuthContextType}
+                    >
+                        <Account />
+                    </AuthContext.Provider>
+                </MemoryRouter>
+            )
+        }
+        render(<Session />)
+
+        fireEvent.click(screen.getByText('Atualizar veículo e documentos'))
+        const [, inModal] = screen.getAllByLabelText('Telefone')
+        fireEvent.change(inModal, { target: { value: phone } })
+        fireEvent.click(screen.getByText('Enviar cadastro'))
+
+        await waitFor(() =>
+            expect(screen.queryByText('Enviar cadastro')).toBeNull()
+        )
+        expect(
+            (screen.getByLabelText('Telefone') as HTMLInputElement).value
+        ).toBe(phone)
     })
 
     const fillPasswords = (

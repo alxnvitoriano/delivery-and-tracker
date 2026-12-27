@@ -36,6 +36,7 @@ const renderPage = (user: User | null = null) => {
         login: vi.fn(),
         register: vi.fn(),
         registerStore,
+        registerPartner: vi.fn(),
         logout,
         updateUser: vi.fn(),
     }

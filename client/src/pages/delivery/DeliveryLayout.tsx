@@ -1,6 +1,8 @@
-import { Suspense } from 'react'
+import { Suspense, useState } from 'react'
 import { Link, Outlet, useNavigate } from 'react-router-dom'
 import { BikeIcon, LogOutIcon, UserRoundCogIcon } from 'lucide-react'
+import RegistrationModal from '../../components/Delivery/RegistrationModal'
+import RegistrationStatus from '../../components/Delivery/RegistrationStatus'
 import Loading from '../../components/Loading'
 import { useAuth } from '../../context/useAuth'
 
@@ -8,6 +10,10 @@ import { useAuth } from '../../context/useAuth'
 export default function DeliveryLayout() {
     const navigate = useNavigate()
     const { user, logout } = useAuth()
+    const [completing, setCompleting] = useState(false)
+    const profile = user?.deliveryPartner
+    // enquanto a loja não aprova, a situação do cadastro no lugar das entregas
+    const inReview = Boolean(profile) && profile?.status !== 'APPROVED'
 
     const handleLogout = async () => {
         await logout()
@@ -54,11 +60,41 @@ export default function DeliveryLayout() {
 
             <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
                 <h1 className="text-app-green mb-6 text-xl font-semibold">
-                    Minhas entregas
+                    {inReview ? 'Meu cadastro' : 'Minhas entregas'}
                 </h1>
-                <Suspense fallback={<Loading />}>
-                    <Outlet />
-                </Suspense>
+                {/* cadastrado antes de o app pedir os documentos */}
+                {!inReview && profile?.cpf === null && (
+                    <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                        <p className="min-w-0 flex-1 basis-60">
+                            Complete o seu cadastro: informe o CPF e, para
+                            veículo com motor, a CNH e a placa. Você continua
+                            recebendo pedidos.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => setCompleting(true)}
+                            className="rounded-xl bg-amber-800 px-4 py-2 font-medium text-white transition-colors hover:bg-amber-900"
+                        >
+                            Completar cadastro
+                        </button>
+                    </div>
+                )}
+                {inReview && user && profile ? (
+                    <RegistrationStatus
+                        user={user}
+                        profile={profile}
+                    />
+                ) : (
+                    <Suspense fallback={<Loading />}>
+                        <Outlet />
+                    </Suspense>
+                )}
+                {completing && user && (
+                    <RegistrationModal
+                        user={user}
+                        onClose={() => setCompleting(false)}
+                    />
+                )}
             </main>
         </div>
     )

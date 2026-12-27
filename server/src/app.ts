@@ -55,6 +55,7 @@ import { ReviewService } from './services/ReviewService.js'
 import { StoreService } from './services/StoreService.js'
 import { TokenService } from './services/TokenService.js'
 import { OrderNotifier } from './services/OrderNotifier.js'
+import { PartnerNotifier } from './services/PartnerNotifier.js'
 import { StoreNotifier } from './services/StoreNotifier.js'
 import { UserService } from './services/UserService.js'
 import type { PaymentGateway } from './types/payment.js'
@@ -99,8 +100,16 @@ export function createApp({
         users: repositories.users,
         refreshTokens: repositories.refreshTokens,
         stores: repositories.store,
+        orders: repositories.orders,
         auth: config.auth,
         clock,
+        // e-mails do cadastro de entregador: para a loja conferir, e a decisão dela
+        partnerNotifier: new PartnerNotifier({
+            mail: mailService,
+            users: repositories.users,
+            appUrl: config.appUrl,
+            waitForDelivery: config.mail.waitForDelivery,
+        }),
     })
     // e-mails da loja: inscrição nova (para a plataforma) e decisões (para os lojistas)
     const storeNotifier = new StoreNotifier({

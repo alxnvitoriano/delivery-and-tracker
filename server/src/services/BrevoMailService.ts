@@ -1,6 +1,19 @@
 import type { BrevoConfig } from '../config/env.js'
-import { renderOrderUpdate, renderPasswordReset, renderStoreUpdate, type RenderedMail } from '../utils/mailTemplates.js'
-import type { MailRecipient, MailService, OrderUpdateMail, PasswordResetMail, StoreUpdateMail } from './MailService.js'
+import {
+    renderOrderUpdate,
+    renderPartnerUpdate,
+    renderPasswordReset,
+    renderStoreUpdate,
+    type RenderedMail,
+} from '../utils/mailTemplates.js'
+import type {
+    MailRecipient,
+    MailService,
+    OrderUpdateMail,
+    PartnerUpdateMail,
+    PasswordResetMail,
+    StoreUpdateMail,
+} from './MailService.js'
 
 const SEND_TIMEOUT_MS = 10_000
 const MAX_DETAIL_LENGTH = 300
@@ -45,6 +58,10 @@ export class BrevoMailService implements MailService {
 
     sendStoreUpdate(mail: StoreUpdateMail): Promise<void> {
         return this.send(mail.to, renderStoreUpdate(mail), `loja-${mail.kind}`)
+    }
+
+    sendPartnerUpdate(mail: PartnerUpdateMail): Promise<void> {
+        return this.send(mail.to, renderPartnerUpdate(mail), `entregador-${mail.kind}`)
     }
 
     private async send(to: MailRecipient, mail: RenderedMail, tag: string): Promise<void> {

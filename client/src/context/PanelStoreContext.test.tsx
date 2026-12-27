@@ -74,6 +74,7 @@ const renderPanel = (current: User) => {
         login: vi.fn(),
         register: vi.fn(),
         registerStore: vi.fn(),
+        registerPartner: vi.fn(),
         logout: vi.fn(),
         updateUser: vi.fn(),
     }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { OFFLINE_PAYMENT_METHODS, OrderStatus, PaymentMethod, PaymentStatus } from '../../src/enums/OrderStatus.js'
+import { PartnerStatus } from '../../src/enums/PartnerStatus.js'
 import { StoreStatus } from '../../src/enums/StoreStatus.js'
 import { UserRole } from '../../src/enums/UserRole.js'
 import { DuplicateEmailError, OrderItemChangedError } from '../../src/errors/AppError.js'
@@ -148,8 +149,9 @@ export class InMemoryUserRepository implements UserRepository {
             this.profiles.set(user.id, {
                 id: randomUUID(),
                 userId: user.id,
-                storeId: data.deliveryPartner.storeId,
-                vehicleType: data.deliveryPartner.vehicleType,
+                ...data.deliveryPartner,
+                statusReason: '',
+                statusChangedAt: null,
                 isAvailable: false,
                 createdAt: now,
                 updatedAt: now,
@@ -184,9 +186,9 @@ export class InMemoryUserRepository implements UserRepository {
         return this.update(id, definedOnly(data))
     }
 
-    async updateDeliveryPartner(id: string, { vehicleType, ...userData }: DeliveryPartnerUpdate) {
-        if (vehicleType) this.updateProfileRecord(id, { vehicleType })
-        return this.update(id, definedOnly(userData))
+    async updateDeliveryPartner(id: string, { name, phone, ...profile }: DeliveryPartnerUpdate) {
+        this.updateProfileRecord(id, definedOnly(profile))
+        return this.update(id, definedOnly({ name, phone }))
     }
 
     async setAvailability(id: string, isAvailable: boolean) {
@@ -235,11 +237,11 @@ export class InMemoryUserRepository implements UserRepository {
         return { ...this.get(id) }
     }
 
-    // entregadores com a conta ativa, por loja (o checklist da aprovação)
+    // entregadores aprovados e com a conta ativa, por loja (o checklist da aprovação)
     activePartnersByStore(): Map<string, number> {
         const counts = new Map<string, number>()
         for (const profile of this.profiles.values()) {
-            if (!this.get(profile.userId).isActive) continue
+            if (profile.status !== PartnerStatus.APPROVED || !this.get(profile.userId).isActive) continue
             counts.set(profile.storeId, (counts.get(profile.storeId) ?? 0) + 1)
         }
         return counts

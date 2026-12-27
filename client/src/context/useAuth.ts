@@ -1,6 +1,10 @@
 import { createContext, useContext } from 'react'
 import type { User, UserRole } from '../types'
-import type { RegisterInput, StoreSignupInput } from '../services/auth'
+import type {
+    PartnerSignupInput,
+    RegisterInput,
+    StoreSignupInput,
+} from '../services/auth'
 
 export type AuthStatus = 'loading' | 'authenticated' | 'anonymous'
 
@@ -12,6 +16,8 @@ export interface AuthContextType {
     register: (input: RegisterInput) => Promise<User>
     // inscrição de loja: o dono entra logado como lojista
     registerStore: (input: StoreSignupInput) => Promise<User>
+    // cadastro de entregador: entra logado, com o cadastro em análise
+    registerPartner: (input: PartnerSignupInput) => Promise<User>
     logout: () => Promise<void>
     // troca o usuário da sessão pelo que a API devolveu depois de uma mudança
     // (a disponibilidade do entregador, por exemplo)

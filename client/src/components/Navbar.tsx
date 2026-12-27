@@ -165,6 +165,15 @@ const Navbar = () => {
                           Tenha sua loja no MucuriFood
                         </Link>
                       )}
+                      {!user && (
+                        <Link
+                          to="/cadastrar-entregador"
+                          className="dropdown-link"
+                        >
+                          <BikeIcon size={16} />
+                          Seja entregador
+                        </Link>
+                      )}
                       {user && (
                         <Link to="/account" className="dropdown-link">
                           <UserRoundCogIcon size={16} />

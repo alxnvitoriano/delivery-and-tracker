@@ -42,5 +42,6 @@ export const createShowcaseRouter = ({ controller }: Pick<StoreRouterDeps, 'cont
     const router = Router()
     router.get('/stores', controller.showcaseList)
     router.get('/stores/:slug', controller.showcaseGet)
+    router.get('/stores/:slug/partner-invite', controller.partnerInvite)
     return router
 }

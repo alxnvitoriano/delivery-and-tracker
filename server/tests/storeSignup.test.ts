@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
+import { PartnerStatus } from '../src/enums/PartnerStatus.js'
 import { StoreStatus } from '../src/enums/StoreStatus.js'
 import { UserRole } from '../src/enums/UserRole.js'
 import { ErrorCode } from '../src/errors/AppError.js'
@@ -384,6 +385,8 @@ describe('lista de lojas do ADMIN', () => {
         await seedProduct(store.id, 'Pastel Oculto', false)
         await ctx.seedUser({ role: UserRole.ENTREGADOR, storeId: store.id })
         await ctx.seedUser({ role: UserRole.ENTREGADOR, storeId: store.id, isActive: false })
+        // cadastro ainda em análise não conta
+        await ctx.seedUser({ role: UserRole.ENTREGADOR, storeId: store.id, partner: { status: PartnerStatus.PENDING } })
 
         const stores = expectSuccess<{ stores: PanelStoreBody[] }>(
             await call('GET', '/api/stores', admin.accessToken),

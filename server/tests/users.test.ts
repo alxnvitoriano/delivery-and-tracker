@@ -29,20 +29,12 @@ interface UserPageBody {
     limit: number
 }
 
-const newPartner = {
-    name: 'João Entregador',
-    email: 'joao@entregas.com',
-    password: 'Entrega123',
-    phone: '(33) 98888-7777',
-    vehicleType: 'car',
-}
-
 // rotas exclusivas de ADMIN, com um corpo válido para cada uma
 const adminRoutes = (targetId: string): Array<[string, string, unknown]> => [
     ['GET', '/api/users', undefined],
     ['GET', `/api/users/${targetId}`, undefined],
-    ['POST', '/api/users/delivery-partners', newPartner],
     ['PATCH', `/api/users/delivery-partners/${targetId}`, { vehicleType: 'scooter' }],
+    ['PATCH', `/api/users/delivery-partners/${targetId}/status`, { status: 'APPROVED' }],
     ['PATCH', `/api/users/${targetId}/status`, { isActive: false }],
     ['POST', '/api/users/admins', { name: 'Novo Admin', email: 'admin2@teste.com', password: 'Admin1234' }],
 ]
@@ -65,7 +57,6 @@ describe('RBAC: permissões de cada papel', () => {
         }
         // nada foi alterado
         assert.equal((await ctx.repos.users.findById(target.id))?.isActive, true)
-        assert.equal(await ctx.repos.users.findByEmail(newPartner.email), null)
     })
 
     it('ENTREGADOR não acessa nenhuma rota administrativa', async () => {
@@ -133,49 +124,14 @@ describe('RBAC: permissões de cada papel', () => {
     })
 })
 
-describe('cadastro de entregadores pelo ADMIN', () => {
-    it('ADMIN cadastra o entregador, que já consegue entrar com o papel certo', async () => {
+describe('entregadores no painel do ADMIN', () => {
+    it('ninguém cria entregador pelo painel: ele se cadastra sozinho', async () => {
         const admin = await ctx.loginAs(UserRole.ADMIN)
+        const body = { name: 'João', email: 'joao@entregas.com', password: 'Entrega123', phone: '(33) 98888-7777', vehicleType: 'car' }
 
-        const { user } = expectSuccess<{ user: UserBody }>(
-            await ctx.request('POST', '/api/users/delivery-partners', { body: newPartner, token: admin.accessToken }),
-            201
-        )
-        assert.equal(user.role, UserRole.ENTREGADOR)
-        assert.equal(user.isActive, true)
-        assert.deepEqual(
-            { vehicleType: user.deliveryPartner?.vehicleType, isAvailable: user.deliveryPartner?.isAvailable },
-            { vehicleType: 'car', isAvailable: false }
-        )
-
-        const partner = await ctx.login(newPartner.email, newPartner.password)
-        assert.equal(partner.user.role, UserRole.ENTREGADOR)
-    })
-
-    it('valida os dados do entregador', async () => {
-        const admin = await ctx.loginAs(UserRole.ADMIN)
-
-        const error = expectError(
-            await ctx.request('POST', '/api/users/delivery-partners', {
-                body: { ...newPartner, phone: undefined, vehicleType: 'aviao' },
-                token: admin.accessToken,
-            }),
-            400,
-            ErrorCode.VALIDATION_ERROR
-        )
-        assert.equal(error.details?.phone, 'Campo obrigatório.')
-        assert.match(error.details?.vehicleType ?? '', /bike, scooter, car/)
-    })
-
-    it('recusa e-mail já cadastrado', async () => {
-        const admin = await ctx.loginAs(UserRole.ADMIN)
-        await ctx.seedUser({ email: newPartner.email })
-
-        expectError(
-            await ctx.request('POST', '/api/users/delivery-partners', { body: newPartner, token: admin.accessToken }),
-            409,
-            ErrorCode.EMAIL_ALREADY_REGISTERED
-        )
+        const res = await ctx.request('POST', '/api/users/delivery-partners', { body, token: admin.accessToken })
+        assert.equal(res.status, 404)
+        assert.equal(await ctx.repos.users.findByEmail('joao@entregas.com'), null)
     })
 
     it('ADMIN edita o entregador; usuário de outro papel responde 404', async () => {

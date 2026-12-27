@@ -2,6 +2,7 @@ import { useState, type ReactNode, type SubmitEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
+    BikeIcon,
     DownloadIcon,
     KeyRoundIcon,
     Loader2Icon,
@@ -9,7 +10,9 @@ import {
     Trash2Icon,
     UserRoundIcon,
 } from 'lucide-react'
-import type { User } from '../types'
+import type { DeliveryProfile, User } from '../types'
+import PartnerDocuments from '../components/Delivery/PartnerDocuments'
+import RegistrationModal from '../components/Delivery/RegistrationModal'
 import { Field, type FieldInputProps } from '../components/FormField'
 import Modal from '../components/Modal'
 import { useAuth } from '../context/useAuth'
@@ -286,6 +289,7 @@ function PasswordForm() {
 // A rota fica num ProtectedRoute sem papel (App.tsx): só chega aqui logado
 export default function Account() {
     const { user } = useAuth()
+    const [registrationSaves, setRegistrationSaves] = useState(0)
     if (!user) return null
 
     return (
@@ -314,12 +318,28 @@ export default function Account() {
                         title="Dados pessoais"
                         subtitle="Como você aparece para a loja e nas entregas."
                     >
-                        {/* key: recomeça o formulário se outra conta entrar */}
+                        {/* key: recomeça o formulário se outra conta entrar ou se
+                            o entregador mudar nome e telefone pelo cadastro */}
                         <ProfileForm
-                            key={user.id}
+                            key={`${user.id}|${registrationSaves}`}
                             user={user}
                         />
                     </Section>
+                    {user.deliveryPartner && (
+                        <Section
+                            icon={<BikeIcon className="size-5" />}
+                            title="Veículo e documentos"
+                            subtitle="Só você, a loja e o MucuriFood veem estes dados."
+                        >
+                            <PartnerData
+                                user={user}
+                                profile={user.deliveryPartner}
+                                onSaved={() =>
+                                    setRegistrationSaves((n) => n + 1)
+                                }
+                            />
+                        </Section>
+                    )}
                     <Section
                         icon={<KeyRoundIcon className="size-5" />}
                         title="Trocar senha"
@@ -336,6 +356,38 @@ export default function Account() {
                     </Section>
                 </div>
             </div>
+        </div>
+    )
+}
+
+// Só do entregador: o que a loja conferiu, com o formulário para atualizar
+function PartnerData({
+    user,
+    profile,
+    onSaved,
+}: {
+    user: User
+    profile: DeliveryProfile
+    onSaved: () => void
+}) {
+    const [editing, setEditing] = useState(false)
+    return (
+        <div className="space-y-4">
+            <PartnerDocuments profile={profile} />
+            <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="border-app-border text-app-green hover:bg-app-cream rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors"
+            >
+                Atualizar veículo e documentos
+            </button>
+            {editing && (
+                <RegistrationModal
+                    user={user}
+                    onClose={() => setEditing(false)}
+                    onSaved={onSaved}
+                />
+            )}
         </div>
     )
 }

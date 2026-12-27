@@ -452,19 +452,38 @@ model Store {
   @@index([status])
 }
 
-// Perfil operacional do entregador. Login, contato e status ficam no User.
-// Cada entregador trabalha para uma loja e só recebe pedidos dela.
+// Análise do cadastro do entregador, feita pela loja
+enum PartnerStatus {
+  PENDING // enviou o cadastro (ou o corrigiu) e espera a loja conferir
+  APPROVED // pode ficar disponível e receber pedidos
+  REJECTED // recusado, com o motivo; pode corrigir e enviar de novo
+}
+
+// Perfil operacional do entregador. Login, contato e status da conta ficam no User.
+// Cada entregador se cadastra numa loja e, aprovado por ela, só recebe pedidos dela.
 model DeliveryPartner {
-  id          String   @id @default(uuid())
-  userId      String   @unique
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  storeId     String
-  store       Store    @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  vehicleType String   @default("bike") // bike | scooter | car
-  isAvailable Boolean  @default(false)
-  orders      Order[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String        @id @default(uuid())
+  userId          String        @unique
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storeId         String
+  store           Store         @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  vehicleType     String        @default("bike") // bicycle | bike (moto) | scooter | car
+  isAvailable     Boolean       @default(false)
+  // o padrão vale para quem a loja já tinha cadastrado antes desta coluna: o
+  // cadastro público sempre grava PENDING
+  status          PartnerStatus @default(APPROVED)
+  // por que a loja recusou ("" nas outras situações)
+  statusReason    String        @default("")
+  // última decisão da loja
+  statusChangedAt DateTime?
+  // Documentos, sem pontuação. cpf nulo: cadastrado antes de o app pedir os
+  // documentos; cnh e plate nulos também em quem entrega de bicicleta.
+  cpf             String?
+  cnh             String?
+  plate           String?
+  orders          Order[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@index([storeId])
 }

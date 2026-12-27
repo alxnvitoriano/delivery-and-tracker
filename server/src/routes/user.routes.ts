@@ -17,13 +17,15 @@ export const createUserRouter = ({ controller, authenticate }: UserRouterDeps): 
     // o próprio usuário (o id vem do token, nunca da URL)
     router.patch('/me', controller.updateMe)
     router.patch('/me/availability', authorize(UserRole.ENTREGADOR), controller.updateMyAvailability)
+    router.put('/me/partner-registration', authorize(UserRole.ENTREGADOR), controller.updateMyRegistration)
 
     // painel da loja: o LOJISTA só alcança os entregadores da loja dele
-    // (conferido no UserService); o ADMIN, todas as contas
+    // (conferido no UserService); o ADMIN, todas as contas. Ninguém cria entregador
+    // por aqui: ele se cadastra em POST /api/auth/register-partner
     const storeStaff = authorize(UserRole.ADMIN, UserRole.LOJISTA)
     router.get('/', storeStaff, controller.list)
-    router.post('/delivery-partners', storeStaff, controller.createDeliveryPartner)
     router.patch('/delivery-partners/:id', storeStaff, controller.updateDeliveryPartner)
+    router.patch('/delivery-partners/:id/status', storeStaff, controller.decideDeliveryPartner)
     router.patch('/:id/status', storeStaff, controller.setStatus)
 
     // plataforma

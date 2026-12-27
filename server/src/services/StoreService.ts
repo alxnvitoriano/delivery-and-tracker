@@ -100,6 +100,14 @@ export class StoreService {
         return store
     }
 
+    // Convite para entregadores: a loja do link. Vale também para a que ainda
+    // espera a aprovação e está montando a equipe.
+    async partnerInvite(slug: string): Promise<Store> {
+        const store = await this.stores.findBySlug(slug)
+        if (!store || !acceptsPartners(store)) throw Errors.notFound(STORE_NOT_FOUND_MESSAGE)
+        return store
+    }
+
     // transição: o mapa dos pedidos antigos e a busca de ruas usam a loja principal
     getPrimary(): Promise<Store | null> {
         return this.stores.findPrimary()
@@ -139,6 +147,10 @@ export class StoreService {
         return updated
     }
 }
+
+// a loja recebe cadastros de entregadores: a recusada e a suspensa, não
+export const acceptsPartners = ({ status }: Pick<Store, 'status'>): boolean =>
+    status === StoreStatus.ACTIVE || status === StoreStatus.PENDING
 
 // Link livre para uma loja nova: o nome em slug e, se já existir, "-2", "-3"...
 export const freeSlug = async (stores: StoreRepository, name: string): Promise<string> => {
