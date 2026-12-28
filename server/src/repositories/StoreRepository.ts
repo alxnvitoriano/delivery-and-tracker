@@ -1,4 +1,5 @@
 import type { PrismaClient, Store } from '../generated/prisma/client.js'
+import { PartnerStatus } from '../enums/PartnerStatus.js'
 import type { StoreStatus } from '../enums/StoreStatus.js'
 
 export interface StoreLocationData {
@@ -135,7 +136,7 @@ export class PrismaStoreRepository implements StoreRepository {
                 _count: {
                     select: {
                         products: { where: { isActive: true } },
-                        deliveryPartners: { where: { user: { isActive: true } } },
+                        deliveryPartners: { where: { status: PartnerStatus.APPROVED, user: { isActive: true } } },
                     },
                 },
             },

@@ -18,7 +18,7 @@ const LEGAL = {
     address: 'Rua Santa Catarina, Mucuri/BA',
     // canal para pedidos sobre dados pessoais (encarregado, na LGPD)
     email: 'alxnvtn@gmail.com',
-    updatedAt: '25 de dezembro de 2026',
+    updatedAt: '27 de dezembro de 2026',
 }
 
 // trecho a preencher: destacado até alguém trocar o texto
@@ -134,10 +134,12 @@ export function PrivacyPage() {
                         pagamento.
                     </li>
                     <li>
-                        <strong>Entregadores:</strong> a localização do celular
-                        enquanto o pedido está "saiu para entrega", para o
-                        cliente acompanhar no mapa. Ela é apagada a cada mudança
-                        de etapa do pedido.
+                        <strong>Entregadores:</strong> o CPF, o tipo de veículo
+                        e, para veículo com motor, o número da CNH e a placa,
+                        que a loja confere antes de aprovar o cadastro. Também a
+                        localização do celular enquanto o pedido está "saiu para
+                        entrega", para o cliente acompanhar no mapa. Ela é
+                        apagada a cada mudança de etapa do pedido.
                     </li>
                     <li>
                         <strong>Lojas:</strong> nome, telefone e endereço da
@@ -163,6 +165,11 @@ export function PrivacyPage() {
                         Levar o seu pedido até a loja, preparar, entregar e
                         avisar você por e-mail de cada etapa (execução do
                         contrato).
+                    </li>
+                    <li>
+                        Conferir a identidade e a habilitação de quem se
+                        cadastra para entregar (procedimentos anteriores ao
+                        contrato e execução do contrato, art. 7º, V).
                     </li>
                     <li>
                         Processar pagamentos online e estornos (execução do
@@ -197,6 +204,12 @@ export function PrivacyPage() {
                     <li>
                         <strong>O entregador do pedido:</strong> nome, telefone
                         e endereço de entrega.
+                    </li>
+                    <li>
+                        <strong>Os dados do entregador:</strong> a loja
+                        escolhida no cadastro vê o contato, o veículo, o CPF, a
+                        CNH e a placa. O cliente do pedido vê só o nome, o
+                        telefone e o tipo de veículo.
                     </li>
                     <li>
                         <strong>Serviços que fazem o app funcionar:</strong>{' '}
@@ -264,7 +277,10 @@ export function PrivacyPage() {
                         </Link>{' '}
                         (arquivo que também serve para levar a outro serviço);
                     </li>
-                    <li>corrigir nome e telefone, em Minha conta;</li>
+                    <li>
+                        corrigir nome e telefone (e, para entregadores, o
+                        veículo e os documentos), em Minha conta;
+                    </li>
                     <li>
                         excluir a conta, em <strong>Excluir minha conta</strong>
                         ;
@@ -445,6 +461,12 @@ export function TermsPage() {
                         entregar os pedidos.
                     </li>
                     <li>
+                        O entregador se cadastra para uma loja, e ela confere os
+                        documentos dele antes de aprovar. A loja usa esses dados
+                        só para isso. O pagamento das entregas é combinado entre
+                        a loja e o entregador, fora do app.
+                    </li>
+                    <li>
                         Nesta fase, o MucuriFood não cobra comissão das lojas.
                         Se isso mudar, as lojas serão avisadas antes.
                     </li>
@@ -463,7 +485,10 @@ export function TermsPage() {
 
             <Section title="7. O que não é permitido">
                 <List>
-                    <li>fazer pedidos falsos ou usar dados de outra pessoa;</li>
+                    <li>
+                        fazer pedidos falsos ou usar dados ou documentos de
+                        outra pessoa;
+                    </li>
                     <li>
                         tentar acessar contas, dados ou partes do sistema que
                         não são suas;

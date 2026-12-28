@@ -1,4 +1,5 @@
 import type { AuthSession, User } from '../types'
+import type { PartnerRegistration } from '../utils/partner'
 import { endSession, request, startSession } from './api'
 
 // Chamadas de /api/auth. Login e cadastro abrem a sessão no cliente HTTP;
@@ -22,6 +23,14 @@ export interface StoreSignupInput {
     email: string
     password: string
     phone: string
+    acceptTerms: boolean
+}
+
+// cadastro do entregador, para uma loja: ela confere antes de ele receber pedidos
+export interface PartnerSignupInput extends PartnerRegistration {
+    email: string
+    password: string
+    storeSlug: string
     acceptTerms: boolean
 }
 
@@ -54,6 +63,25 @@ export const registerStore = async (input: StoreSignupInput): Promise<User> => {
     })
     startSession(session)
     return session.user
+}
+
+// o entregador já sai logado, para acompanhar a análise da loja
+export const registerPartner = async (
+    input: PartnerSignupInput
+): Promise<User> => {
+    const session = await request<AuthSession>('/auth/register-partner', {
+        method: 'POST',
+        body: input,
+        skipRefresh: true,
+    })
+    startSession(session)
+    return session.user
+}
+
+// a conta como está agora no server (o entregador vê se a loja já decidiu)
+export const getMe = async (signal?: AbortSignal): Promise<User> => {
+    const data = await request<{ user: User }>('/auth/me', { signal })
+    return data.user
 }
 
 // Mesmo se o server não responder, a sessão acaba neste navegador

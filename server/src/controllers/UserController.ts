@@ -3,10 +3,10 @@ import { getAuthUser } from '../middlewares/authenticate.js'
 import type { UserService } from '../services/UserService.js'
 import { sendSuccess } from '../utils/response.js'
 import { toPublicUser } from '../utils/userMapper.js'
+import { validatePartnerDecision, validatePartnerRegistration } from '../validators/partner.validator.js'
 import {
     validateAvailability,
     validateCreateAdmin,
-    validateCreateDeliveryPartner,
     validateCreateStoreManager,
     validateListUsersQuery,
     validateSetStatus,
@@ -31,6 +31,13 @@ export class UserController {
         sendSuccess(res, 200, { user: toPublicUser(user) })
     }
 
+    // PUT /api/users/me/partner-registration (ENTREGADOR): corrige ou completa o cadastro
+    updateMyRegistration = async (req: Request, res: Response): Promise<void> => {
+        const input = validatePartnerRegistration(req.body)
+        const user = await this.userService.updateOwnRegistration(getAuthUser(req).id, input)
+        sendSuccess(res, 200, { user: toPublicUser(user) })
+    }
+
     // GET /api/users?role=&isActive=&storeId=&page=&limit= (ADMIN; LOJISTA só
     // os entregadores da loja dele)
     list = async (req: Request, res: Response): Promise<void> => {
@@ -44,11 +51,13 @@ export class UserController {
         sendSuccess(res, 200, { user: toPublicUser(user) })
     }
 
-    // POST /api/users/delivery-partners (ADMIN ou LOJISTA, na loja dele)
-    createDeliveryPartner = async (req: Request, res: Response): Promise<void> => {
-        const input = validateCreateDeliveryPartner(req.body)
-        const user = await this.userService.createDeliveryPartner(input, getAuthUser(req))
-        sendSuccess(res, 201, { user: toPublicUser(user) })
+    // PATCH /api/users/delivery-partners/:id/status (ADMIN ou LOJISTA da loja do
+    // entregador): aprova ou recusa o cadastro
+    decideDeliveryPartner = async (req: Request, res: Response): Promise<void> => {
+        const id = validateUserId(req.params.id)
+        const input = validatePartnerDecision(req.body)
+        const user = await this.userService.decideDeliveryPartner(id, input, getAuthUser(req))
+        sendSuccess(res, 200, { user: toPublicUser(user) })
     }
 
     // PATCH /api/users/delivery-partners/:id (ADMIN ou LOJISTA da loja do entregador)

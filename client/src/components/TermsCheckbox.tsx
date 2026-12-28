@@ -9,9 +9,9 @@ interface TermsCheckboxProps {
 }
 
 // O aceite dos Termos de Uso e da Política de Privacidade nos cadastros públicos
-// (cliente e loja). Obrigatório: o navegador não envia o formulário sem ele, e
-// a API recusa o cadastro sem acceptTerms. Os links abrem em outra aba para o
-// formulário não se perder.
+// (cliente, loja e entregador). Obrigatório: o navegador não envia o formulário
+// sem ele, e a API recusa o cadastro sem acceptTerms. Os links abrem em outra aba
+// para o formulário não se perder.
 export default function TermsCheckbox({
     checked,
     onChange,

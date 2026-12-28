@@ -1,8 +1,19 @@
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js'
 import { DuplicateEmailError } from '../errors/AppError.js'
+import type { PartnerStatus } from '../enums/PartnerStatus.js'
 import type { UserRole } from '../enums/UserRole.js'
 import type { UserWithProfile } from '../types/auth.js'
 import type { NewStoreData } from './StoreRepository.js'
+
+export interface NewDeliveryPartnerData {
+    storeId: string
+    vehicleType: string
+    // sempre explícito: o padrão da coluna (APPROVED) é só dos cadastros antigos
+    status: PartnerStatus
+    cpf: string | null
+    cnh: string | null
+    plate: string | null
+}
 
 export interface CreateUserData {
     name: string
@@ -11,7 +22,7 @@ export interface CreateUserData {
     role: UserRole
     phone?: string
     // presente só para entregadores: cria o perfil, ligado à loja, na mesma operação
-    deliveryPartner?: { vehicleType: string; storeId: string }
+    deliveryPartner?: NewDeliveryPartnerData
     // presente só para lojistas: a loja que ele administra, já existente ou criada
     // junto com a conta (inscrição pela própria loja), na mesma operação
     storeManager?: { storeId: string } | { newStore: NewStoreData }
@@ -34,10 +45,18 @@ export interface ProfileUpdate {
     avatar?: string
 }
 
+// name e phone ficam na conta; o resto, no perfil de entregador
 export interface DeliveryPartnerUpdate {
     name?: string
     phone?: string
     vehicleType?: string
+    isAvailable?: boolean
+    cpf?: string
+    cnh?: string | null
+    plate?: string | null
+    status?: PartnerStatus
+    statusReason?: string
+    statusChangedAt?: Date
 }
 
 export interface UserRepository {
@@ -120,13 +139,10 @@ export class PrismaUserRepository implements UserRepository {
         return this.prisma.user.update({ where: { id }, data, include: withProfile })
     }
 
-    updateDeliveryPartner(id: string, { vehicleType, ...userData }: DeliveryPartnerUpdate) {
+    updateDeliveryPartner(id: string, { name, phone, ...profile }: DeliveryPartnerUpdate) {
         return this.prisma.user.update({
             where: { id },
-            data: {
-                ...userData,
-                deliveryPartner: vehicleType ? { update: { vehicleType } } : undefined,
-            },
+            data: { name, phone, deliveryPartner: { update: profile } },
             include: withProfile,
         })
     }

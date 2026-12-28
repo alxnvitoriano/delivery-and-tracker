@@ -1,5 +1,5 @@
 import type { PaymentMethod } from '../enums/OrderStatus.js'
-import { renderOrderUpdate, renderStoreUpdate } from '../utils/mailTemplates.js'
+import { renderOrderUpdate, renderPartnerUpdate, renderStoreUpdate } from '../utils/mailTemplates.js'
 
 export interface MailRecipient {
     name: string
@@ -75,12 +75,29 @@ export interface StoreUpdateMail {
     url: string
 }
 
+// O cadastro do entregador. signup e resubmitted (corrigido) vão para a loja
+// conferir; os outros, com a decisão dela, para o entregador.
+export type PartnerMailKind = 'signup' | 'resubmitted' | 'approved' | 'rejected'
+
+export interface PartnerUpdateMail {
+    kind: PartnerMailKind
+    to: MailRecipient
+    store: { name: string }
+    // só nos avisos para a loja. Os documentos não vão no e-mail.
+    partner: { name: string; phone: string; vehicle: string } | null
+    // só na recusa
+    reason: string | null
+    // lista de entregadores do painel (loja) ou o app do entregador
+    url: string
+}
+
 // O provedor de verdade é o BrevoMailService (server.ts escolhe pelo .env);
 // os testes usam um dublê que só guarda o que seria enviado.
 export interface MailService {
     sendPasswordReset(mail: PasswordResetMail): Promise<void>
     sendOrderUpdate(mail: OrderUpdateMail): Promise<void>
     sendStoreUpdate(mail: StoreUpdateMail): Promise<void>
+    sendPartnerUpdate(mail: PartnerUpdateMail): Promise<void>
 }
 
 // Sem provedor configurado. No desenvolvimento escreve no terminal do servidor;
@@ -106,5 +123,10 @@ export class ConsoleMailService implements MailService {
     async sendStoreUpdate(mail: StoreUpdateMail): Promise<void> {
         if (!this.options.revealLinks) return
         console.info(`[mail] Para ${mail.to.email}: ${renderStoreUpdate(mail).subject}`)
+    }
+
+    async sendPartnerUpdate(mail: PartnerUpdateMail): Promise<void> {
+        if (!this.options.revealLinks) return
+        console.info(`[mail] Para ${mail.to.email}: ${renderPartnerUpdate(mail).subject}`)
     }
 }

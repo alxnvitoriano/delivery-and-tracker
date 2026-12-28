@@ -111,6 +111,16 @@ export const listShowcaseStores = async (signal?: AbortSignal) => {
     return data.stores
 }
 
+// A loja do link de convite para entregadores: só o nome. Vale também para a
+// que ainda espera a aprovação da plataforma; as outras respondem 404.
+export const getPartnerInvite = async (slug: string, signal?: AbortSignal) => {
+    const data = await request<{ store: { slug: string; name: string } }>(
+        `/showcase/stores/${encodeURIComponent(slug)}/partner-invite`,
+        { optionalAuth: true, signal }
+    )
+    return data.store
+}
+
 // loja fora da vitrine ou inexistente: 404
 export const getShowcaseStore = async (slug: string, signal?: AbortSignal) => {
     const data = await request<{ store: ShowcaseStore }>(

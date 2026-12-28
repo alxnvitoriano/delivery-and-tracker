@@ -79,8 +79,7 @@ export default function DeliveryLogin() {
                             Entrar como entregador
                         </h1>
                         <p className="text-app-text-light text-sm">
-                            Use o e-mail e a senha cadastrados pela equipe
-                            MucuriFood
+                            Use o e-mail e a senha do seu cadastro de entregador
                         </p>
                     </div>
 
@@ -134,6 +133,15 @@ export default function DeliveryLogin() {
                     </form>
 
                     <p className="text-app-text-light mt-6 text-center text-sm">
+                        Ainda não entrega com a gente?
+                        <Link
+                            to="/cadastrar-entregador"
+                            className="ml-1 font-semibold text-orange-500 transition-colors hover:text-orange-600"
+                        >
+                            Cadastre-se
+                        </Link>
+                    </p>
+                    <p className="text-app-text-light mt-2 text-center text-sm">
                         É cliente?
                         <Link
                             to="/login"

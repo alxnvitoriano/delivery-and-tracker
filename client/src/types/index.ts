@@ -5,7 +5,11 @@ import type { LucideIcon } from 'lucide-react'
 // LOJISTA: dono ou atendente de uma loja; ADMIN: a plataforma (todas as lojas)
 export type UserRole = 'ADMIN' | 'CLIENTE' | 'ENTREGADOR' | 'LOJISTA'
 
-export type VehicleType = 'bike' | 'scooter' | 'car'
+// bike é a moto; bicycle, a bicicleta (sem CNH nem placa)
+export type VehicleType = 'bicycle' | 'bike' | 'scooter' | 'car'
+
+// análise do cadastro do entregador pela loja
+export type PartnerStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 
 export interface DeliveryProfile {
     id: string
@@ -13,6 +17,15 @@ export interface DeliveryProfile {
     storeId: string
     vehicleType: VehicleType
     isAvailable: boolean
+    status: PartnerStatus
+    // motivo da recusa ("" nas outras situações)
+    statusReason: string
+    statusChangedAt: string | null
+    // Sem pontuação. cpf null: cadastrado antes de o app pedir os documentos;
+    // cnh e plate também são null em quem entrega de bicicleta.
+    cpf: string | null
+    cnh: string | null
+    plate: string | null
 }
 
 export interface User {

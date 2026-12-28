@@ -29,6 +29,7 @@ async function main(): Promise<void> {
         users: repositories.users,
         refreshTokens: repositories.refreshTokens,
         stores: repositories.store,
+        orders: repositories.orders,
         auth: config.auth,
         clock: systemClock,
     })

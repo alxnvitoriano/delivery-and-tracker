@@ -304,26 +304,4 @@ describe('cadastros do painel atual (transição)', () => {
         })
         expectError(moved, 400, ErrorCode.VALIDATION_ERROR)
     })
-
-    it('entregador sem loja entrega para a loja principal; com loja, para ela', async () => {
-        const partner = (email: string, body: Record<string, unknown> = {}) =>
-            post('/api/users/delivery-partners', adminToken, {
-                name: 'João Entregador',
-                email,
-                password: 'Entrega123',
-                phone: '(33) 98888-7777',
-                vehicleType: 'bike',
-                ...body,
-            })
-        type UserBody = { user: { deliveryPartner: { storeId: string } | null } }
-
-        const toPrimary = expectSuccess<UserBody>(await partner('joao@entregas.com'), 201).user
-        assert.equal(toPrimary.deliveryPartner?.storeId, PRIMARY_STORE_ID)
-        const toZe = expectSuccess<UserBody>(await partner('maria@entregas.com', { storeId: burguerDoZe.id }), 201).user
-        assert.equal(toZe.deliveryPartner?.storeId, burguerDoZe.id)
-
-        const unknown = await partner('ana@entregas.com', { storeId: randomUUID() })
-        assert.equal(expectError(unknown, 400, ErrorCode.VALIDATION_ERROR).details?.storeId, 'Loja não encontrada.')
-        assert.equal(await ctx.repos.users.findByEmail('ana@entregas.com'), null, 'a conta não é criada')
-    })
 })

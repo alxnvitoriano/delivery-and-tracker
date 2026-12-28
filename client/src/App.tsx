@@ -32,6 +32,7 @@ const OrdersTracking = lazy(() => import("./pages/OrdersTracking"));
 const Addresses = lazy(() => import("./pages/Addresses"));
 const Account = lazy(() => import("./pages/Account"));
 const DeliveryLogin = lazy(() => import("./pages/delivery/DeliveryLogin"));
+const PartnerSignup = lazy(() => import("./pages/delivery/PartnerSignup"));
 const DeliveryLayout = lazy(() => import("./pages/delivery/DeliveryLayout"));
 const DeliveryDashboard = lazy(
   () => import("./pages/delivery/DeliveryDashboard"),
@@ -92,6 +93,7 @@ const App = () => {
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/cadastrar-loja" element={<StoreSignup />} />
+          <Route path="/cadastrar-entregador" element={<PartnerSignup />} />
           {/* Main Pages - Navbar and Footer */}
           <Route path="/" element={<AppLayout />}>
             <Route index element={<Home />} />

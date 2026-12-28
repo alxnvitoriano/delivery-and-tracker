@@ -81,6 +81,7 @@ export const footerData = {
         { label: "Ofertas", to: "/deals" },
         { label: "Rastreie seu pedido", to: "/orders" },
         { label: "Entregadores parceiros", to: "/delivery" },
+        { label: "Seja entregador", to: "/cadastrar-entregador" },
         { label: "Tenha sua loja no MucuriFood", to: "/cadastrar-loja" },
       ],
     },

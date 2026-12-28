@@ -1,5 +1,11 @@
 import { PaymentMethod } from '../enums/OrderStatus.js'
-import type { OrderMail, OrderUpdateMail, PasswordResetMail, StoreUpdateMail } from '../services/MailService.js'
+import type {
+    OrderMail,
+    OrderUpdateMail,
+    PartnerUpdateMail,
+    PasswordResetMail,
+    StoreUpdateMail,
+} from '../services/MailService.js'
 import { formatReais } from './pricing.js'
 
 export interface RenderedMail {
@@ -169,6 +175,83 @@ export function renderStoreUpdate(mail: StoreUpdateMail): RenderedMail {
                 reasonHtml,
                 button('Abrir o painel', mail.url),
                 paragraph('Se tiver dúvidas, fale com a plataforma.', MUTED),
+            ].join('')
+            return { subject, text, html: layout(subject, body) }
+        }
+    }
+}
+
+export function renderPartnerUpdate(mail: PartnerUpdateMail): RenderedMail {
+    const store = mail.store.name
+    const name = firstName(mail.to.name)
+    const greeting = heading(`Olá, ${escapeHtml(name)}!`)
+
+    switch (mail.kind) {
+        case 'signup':
+        case 'resubmitted': {
+            const partner = mail.partner?.name ?? ''
+            const isNew = mail.kind === 'signup'
+            const subject = isNew ? `Novo entregador para aprovar: ${partner}` : `${partner} corrigiu o cadastro de entregador`
+            const lead = isNew
+                ? `${partner} se cadastrou para entregar pela loja ${store} e espera a aprovação.`
+                : `${partner} mudou os dados do cadastro de entregador da loja ${store} e espera a aprovação.`
+            const contact: [string, string][] = [
+                ['Nome', partner],
+                ['Telefone', mail.partner?.phone || 'não informado'],
+                ['Veículo', mail.partner?.vehicle ?? ''],
+            ]
+            const advice = 'Confira os documentos pessoalmente antes de aprovar. Até lá, ele não recebe pedidos.'
+            const text = [
+                `Olá, ${name}!`,
+                '',
+                lead,
+                ...contact.map(([label, value]) => `${label}: ${value}`),
+                '',
+                advice,
+                '',
+                `Analise o cadastro: ${mail.url}`,
+            ].join('\n')
+            const body = [
+                greeting,
+                paragraph(escapeHtml(lead)),
+                details(contact),
+                button('Analisar o cadastro', mail.url),
+                paragraph(advice, MUTED),
+            ].join('')
+            return { subject, text, html: layout(subject, body) }
+        }
+        case 'approved': {
+            const subject = 'Seu cadastro de entregador foi aprovado!'
+            const lead = `A loja ${store} aprovou o seu cadastro de entregador.`
+            const next = 'Entre no app e fique disponível para a loja passar pedidos para você.'
+            const text = [`Olá, ${name}!`, '', lead, next, '', `Abrir o app: ${mail.url}`].join('\n')
+            const body = [
+                greeting,
+                paragraph(escapeHtml(lead)),
+                paragraph(next),
+                button('Abrir o app', mail.url),
+            ].join('')
+            return { subject, text, html: layout(subject, body) }
+        }
+        case 'rejected': {
+            const subject = 'Sobre o seu cadastro de entregador'
+            const lead = `A loja ${store} não aprovou o seu cadastro de entregador.`
+            const next = 'Você pode corrigir os dados e enviar de novo pelo app.'
+            const text = [
+                `Olá, ${name}!`,
+                '',
+                lead,
+                ...(mail.reason ? ['', `Motivo: ${mail.reason}`] : []),
+                '',
+                next,
+                `Corrigir o cadastro: ${mail.url}`,
+            ].join('\n')
+            const body = [
+                greeting,
+                paragraph(escapeHtml(lead)),
+                mail.reason ? notice(`<strong>Motivo:</strong> ${escapeHtml(mail.reason)}`) : '',
+                paragraph(next),
+                button('Corrigir o cadastro', mail.url),
             ].join('')
             return { subject, text, html: layout(subject, body) }
         }

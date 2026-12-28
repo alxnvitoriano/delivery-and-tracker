@@ -8,6 +8,7 @@ import {
     WITH_PARTNER_STATUSES,
     isOnlinePayment,
 } from '../enums/OrderStatus.js'
+import { PartnerStatus } from '../enums/PartnerStatus.js'
 import { StoreStatus } from '../enums/StoreStatus.js'
 import { UserRole } from '../enums/UserRole.js'
 import { Errors, OrderItemChangedError, type ErrorDetails } from '../errors/AppError.js'
@@ -309,6 +310,9 @@ export class OrderService {
             profile.storeId !== order.storeId
         ) {
             throw Errors.validation({ partnerId: 'Entregador não encontrado.' })
+        }
+        if (profile.status !== PartnerStatus.APPROVED) {
+            throw Errors.validation({ partnerId: 'O cadastro deste entregador ainda não foi aprovado.' })
         }
         if (!profile.isAvailable) throw Errors.validation({ partnerId: 'Este entregador está indisponível no momento.' })
         if (order.deliveryPartnerId === profile.id) throw Errors.invalidOperation('Este entregador já está com o pedido.')

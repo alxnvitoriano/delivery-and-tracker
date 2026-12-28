@@ -48,6 +48,13 @@ export class StoreController {
         sendSuccess(res, 200, { store: toShowcaseStore(store) })
     }
 
+    // GET /api/showcase/stores/:slug/partner-invite: o nome da loja para o
+    // formulário de cadastro do entregador que chegou pelo link dela
+    partnerInvite = async (req: Request, res: Response): Promise<void> => {
+        const { slug, name } = await this.storeService.partnerInvite(validateStoreSlug(req.params.slug))
+        sendSuccess(res, 200, { store: { slug, name } })
+    }
+
     // ---- /api/stores: painel das lojas ----
 
     // GET /api/stores (ADMIN): cada loja com o checklist da aprovação

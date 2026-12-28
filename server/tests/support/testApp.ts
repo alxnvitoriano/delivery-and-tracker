@@ -4,16 +4,20 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createApp } from '../../src/app.js'
 import type { AppConfig, AuthConfig, PaymentsConfig, RateLimitConfig } from '../../src/config/env.js'
+import { PartnerStatus } from '../../src/enums/PartnerStatus.js'
 import { UserRole } from '../../src/enums/UserRole.js'
 import type { ErrorCode } from '../../src/errors/AppError.js'
 import type {
     MailService,
     OrderMailKind,
     OrderUpdateMail,
+    PartnerMailKind,
+    PartnerUpdateMail,
     PasswordResetMail,
     StoreMailKind,
     StoreUpdateMail,
 } from '../../src/services/MailService.js'
+import type { NewDeliveryPartnerData } from '../../src/repositories/UserRepository.js'
 import type { PushSubscriptionData } from '../../src/repositories/PushSubscriptionRepository.js'
 import type { PushMessage, PushResult, PushSender } from '../../src/services/PushSender.js'
 import type { UserWithProfile } from '../../src/types/auth.js'
@@ -46,7 +50,18 @@ export interface UserBody {
     phone: string
     avatar: string
     lastLoginAt: string | null
-    deliveryPartner: { id: string; vehicleType: string; isAvailable: boolean } | null
+    deliveryPartner: {
+        id: string
+        storeId: string
+        vehicleType: string
+        isAvailable: boolean
+        status: PartnerStatus
+        statusReason: string
+        statusChangedAt: string | null
+        cpf: string | null
+        cnh: string | null
+        plate: string | null
+    } | null
 }
 
 export interface SessionBody {
@@ -112,6 +127,8 @@ export class FakeMailService implements MailService {
     readonly orderMails: OrderUpdateMail[] = []
     // avisos de loja: inscrição (para os ADMINs) e decisões (para os lojistas)
     readonly storeMails: StoreUpdateMail[] = []
+    // cadastro de entregador: para a loja e, com a decisão, para ele
+    readonly partnerMails: PartnerUpdateMail[] = []
     // com um erro aqui, o próximo envio falha (como um provedor fora do ar)
     failNext: Error | null = null
 
@@ -128,6 +145,15 @@ export class FakeMailService implements MailService {
     async sendStoreUpdate(mail: StoreUpdateMail): Promise<void> {
         this.throwIfFailing()
         this.storeMails.push(mail)
+    }
+
+    async sendPartnerUpdate(mail: PartnerUpdateMail): Promise<void> {
+        this.throwIfFailing()
+        this.partnerMails.push(mail)
+    }
+
+    partnersOf(kind: PartnerMailKind): PartnerUpdateMail[] {
+        return this.partnerMails.filter((mail) => mail.kind === kind)
     }
 
     storesOf(kind: StoreMailKind): StoreUpdateMail[] {
@@ -267,6 +293,8 @@ export interface SeedOptions {
     password?: string
     isActive?: boolean
     vehicleType?: string
+    // entregador: situação e documentos (padrão: aprovado e sem documentos, como os antigos)
+    partner?: Partial<Pick<NewDeliveryPartnerData, 'status' | 'cpf' | 'cnh' | 'plate'>>
     // entregador ou lojista: a loja em que trabalha (padrão: a loja principal)
     storeId?: string
 }
@@ -343,7 +371,15 @@ export class TestContext {
             phone: '(33) 99999-0000',
             deliveryPartner:
                 role === UserRole.ENTREGADOR
-                    ? { vehicleType: options.vehicleType ?? 'bike', storeId: options.storeId ?? PRIMARY_STORE_ID }
+                    ? {
+                          vehicleType: options.vehicleType ?? 'bike',
+                          storeId: options.storeId ?? PRIMARY_STORE_ID,
+                          status: PartnerStatus.APPROVED,
+                          cpf: null,
+                          cnh: null,
+                          plate: null,
+                          ...options.partner,
+                      }
                     : undefined,
             storeManager: role === UserRole.LOJISTA ? { storeId: options.storeId ?? PRIMARY_STORE_ID } : undefined,
         })

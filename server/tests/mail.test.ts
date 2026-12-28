@@ -6,9 +6,21 @@ import { after, before, beforeEach, describe, it } from 'node:test'
 import { PaymentMethod } from '../src/enums/OrderStatus.js'
 import { BrevoMailService, MailDeliveryError } from '../src/services/BrevoMailService.js'
 import type { OrderDetails } from '../src/repositories/OrderRepository.js'
-import type { MailService, OrderMail, OrderUpdateMail, StoreUpdateMail } from '../src/services/MailService.js'
+import type {
+    MailService,
+    OrderMail,
+    OrderUpdateMail,
+    PartnerUpdateMail,
+    StoreUpdateMail,
+} from '../src/services/MailService.js'
 import { OrderNotifier } from '../src/services/OrderNotifier.js'
-import { escapeHtml, renderOrderUpdate, renderPasswordReset, renderStoreUpdate } from '../src/utils/mailTemplates.js'
+import {
+    escapeHtml,
+    renderOrderUpdate,
+    renderPartnerUpdate,
+    renderPasswordReset,
+    renderStoreUpdate,
+} from '../src/utils/mailTemplates.js'
 
 const TO = { name: 'Ana Cliente', email: 'ana@teste.com' }
 
@@ -191,6 +203,7 @@ describe('OrderNotifier', () => {
         const mail: MailService = {
             sendPasswordReset: async () => undefined,
             sendStoreUpdate: async () => undefined,
+            sendPartnerUpdate: async () => undefined,
             sendOrderUpdate: (update) =>
                 new Promise<void>((resolve, reject) => {
                     sent.push(update)
@@ -355,5 +368,31 @@ describe('modelos de e-mail', () => {
         assert.match(suspended.text, /pedidos em andamento continuam/)
         assert.match(suspended.text, /Motivo: Atrasos\./)
         assert.doesNotMatch(renderStoreUpdate(storeMail({})).text, /Motivo/)
+    })
+
+    it('cadastro de entregador: a loja recebe o contato; ele, a decisão com o motivo', () => {
+        const partnerMail = (extra: Partial<PartnerUpdateMail>): PartnerUpdateMail => ({
+            kind: 'signup',
+            to: { name: 'Carla Dona', email: 'carla@teste.com' },
+            store: { name: 'Pastel & <Cia>' },
+            partner: { name: 'João <Moto>', phone: '(73) 98888-1111', vehicle: 'Moto' },
+            reason: null,
+            url: 'http://x/painel/delivery-partners',
+            ...extra,
+        })
+        const signup = renderPartnerUpdate(partnerMail({}))
+        assert.equal(signup.subject, 'Novo entregador para aprovar: João <Moto>')
+        assert.match(signup.text, /Telefone: \(73\) 98888-1111\nVeículo: Moto/)
+        assert.match(signup.text, /http:\/\/x\/painel\/delivery-partners/)
+        assert.ok(signup.html.includes('João &lt;Moto&gt;'))
+        assert.ok(!signup.html.includes('<Moto>'))
+        assert.match(renderPartnerUpdate(partnerMail({ kind: 'resubmitted' })).subject, /corrigiu o cadastro/)
+
+        const approved = renderPartnerUpdate(partnerMail({ kind: 'approved', partner: null, url: 'http://x/delivery' }))
+        assert.match(approved.text, /Pastel & <Cia> aprovou/)
+        assert.doesNotMatch(approved.text, /Motivo/)
+        const rejected = renderPartnerUpdate(partnerMail({ kind: 'rejected', partner: null, reason: 'Placa <b>errada</b>' }))
+        assert.match(rejected.text, /Motivo: Placa <b>errada<\/b>/)
+        assert.ok(rejected.html.includes('Placa &lt;b&gt;errada&lt;/b&gt;'))
     })
 })

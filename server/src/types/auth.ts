@@ -1,4 +1,5 @@
 import type { DeliveryPartner, StoreManager, User } from '../generated/prisma/client.js'
+import type { PartnerStatus } from '../enums/PartnerStatus.js'
 import type { UserRole } from '../enums/UserRole.js'
 
 // Usuário como vem do banco, com o perfil de entregador ou de lojista quando existir.
@@ -18,6 +19,15 @@ export interface PublicDeliveryProfile {
     storeId: string
     vehicleType: string
     isAvailable: boolean
+    // análise do cadastro pela loja, com o motivo da recusa ("" nas outras situações)
+    status: PartnerStatus
+    statusReason: string
+    statusChangedAt: Date | null
+    // Documentos: só o próprio entregador, a loja dele e o ADMIN recebem este
+    // formato. O pedido (orderMapper) leva só nome, telefone e veículo.
+    cpf: string | null
+    cnh: string | null
+    plate: string | null
 }
 
 // Formato seguro para respostas: sem hash de senha, tokenVersion ou dados de bloqueio.

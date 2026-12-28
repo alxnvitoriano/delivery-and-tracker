@@ -4,6 +4,7 @@ import type { AuthService, AuthSession } from '../services/AuthService.js'
 import type { RefreshCookie } from '../utils/refreshCookie.js'
 import { sendSuccess } from '../utils/response.js'
 import { toPublicUser } from '../utils/userMapper.js'
+import { validatePartnerSignup } from '../validators/partner.validator.js'
 import { validateStoreSignup } from '../validators/store.validator.js'
 import {
     validateChangePassword,
@@ -31,6 +32,12 @@ export class AuthController {
     // POST /api/auth/register-store
     registerStore = async (req: Request, res: Response): Promise<void> => {
         const session = await this.authService.registerStore(validateStoreSignup(req.body))
+        this.sendSession(res, 201, session)
+    }
+
+    // POST /api/auth/register-partner
+    registerPartner = async (req: Request, res: Response): Promise<void> => {
+        const session = await this.authService.registerPartner(validatePartnerSignup(req.body))
         this.sendSession(res, 201, session)
     }
 
