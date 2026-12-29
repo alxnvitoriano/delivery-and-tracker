@@ -12,6 +12,7 @@ import { lazyPage } from "./utils/lazyPage";
 // a página: quem compra não baixa o admin, e o mapa (Leaflet) só vem no
 // acompanhamento do pedido. lazyPage recarrega o site se o arquivo da página não
 // existir mais (versão nova no ar).
+const NotFound = lazyPage(() => import("./pages/NotFound"));
 const Login = lazyPage(() => import("./pages/Login"));
 const ForgotPassword = lazyPage(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazyPage(() => import("./pages/ResetPassword"));
@@ -120,6 +121,9 @@ const App = () => {
               <Route element={<ProtectedRoute />}>
                 <Route path="/account" element={<Account />} />
               </Route>
+              {/* qualquer endereço que não existe, inclusive dentro de /admin,
+                  /painel e /delivery */}
+              <Route path="*" element={<NotFound />} />
             </Route>
             {/* Painel das lojas - own layout (Navbar + sidebar, no Footer).
                 ADMIN: /admin, escolhendo a loja; LOJISTA: /painel, só a dele */}
