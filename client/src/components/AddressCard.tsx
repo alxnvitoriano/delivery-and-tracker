@@ -7,6 +7,10 @@ import {
 } from 'lucide-react'
 import type { Address } from '../types'
 import { formatZip } from '../utils/address'
+import {
+    OUTSIDE_DELIVERY_AREA_MESSAGE,
+    isDeliverable,
+} from '../utils/deliveryArea'
 
 interface AddressCardProps {
     address: Address
@@ -24,6 +28,7 @@ const AddressCard = ({
     onDelete,
     onMakeDefault,
 }: AddressCardProps) => {
+    const outside = !isDeliverable(address)
     return (
         <div
             aria-busy={busy}
@@ -51,7 +56,13 @@ const AddressCard = ({
                         {address.city} - {address.state} · CEP{' '}
                         {formatZip(address.zip)}
                     </p>
-                    {address.lat === null && (
+                    {outside && (
+                        <p className="mt-2 text-xs font-medium text-orange-700">
+                            Fora da área de entrega.{' '}
+                            {OUTSIDE_DELIVERY_AREA_MESSAGE}
+                        </p>
+                    )}
+                    {address.lat === null && !outside && (
                         <button
                             type="button"
                             onClick={() => onEdit(address)}

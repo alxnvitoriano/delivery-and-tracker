@@ -33,7 +33,7 @@ beforeEach(async () => {
     await ctx.repos.users.setAvailability(partner.record.id, true)
     const res = await ctx.request('POST', '/api/addresses', {
         token: customer.accessToken,
-        body: { label: 'Casa', address: 'Rua das Flores, 120', city: 'Teófilo Otoni', state: 'MG', zip: '39800-000', lat: -17.8575, lng: -41.5053 },
+        body: { label: 'Casa', address: 'Rua das Flores, 120', city: 'Mucuri', state: 'BA', zip: '45930-000', lat: -18.0878, lng: -39.5525 },
     })
     addressId = expectSuccess<{ address: { id: string } }>(res, 201).address.id
     banana = await ctx.repos.products.create({
@@ -110,7 +110,7 @@ describe('e-mail de pedido recebido', () => {
         assert.equal(mail.order.platformFeeCents, 99)
         assert.equal(mail.order.totalCents, 1380 + 499 + 99)
         assert.equal(mail.order.changeForCents, 5000)
-        assert.equal(mail.order.address, 'Rua das Flores, 120 - Teófilo Otoni/MG')
+        assert.equal(mail.order.address, 'Rua das Flores, 120 - Mucuri/BA')
         // o código só vai no "saiu para entrega"
         assert.equal(mail.order.deliveryCode, null)
     })

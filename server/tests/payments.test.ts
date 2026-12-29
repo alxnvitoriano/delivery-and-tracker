@@ -63,7 +63,7 @@ async function setUp(): Promise<void> {
     await ctx.repos.users.setAvailability(partner.record.id, true)
     const res = await ctx.request('POST', '/api/addresses', {
         token: customer.accessToken,
-        body: { label: 'Casa', address: 'Rua das Flores, 120', city: 'Teófilo Otoni', state: 'MG', zip: '39800-000', lat: -17.8575, lng: -41.5053 },
+        body: { label: 'Casa', address: 'Rua das Flores, 120', city: 'Mucuri', state: 'BA', zip: '45930-000', lat: -18.0878, lng: -39.5525 },
     })
     addressId = expectSuccess<{ address: { id: string } }>(res, 201).address.id
     banana = await ctx.repos.products.create({

@@ -18,6 +18,11 @@ import {
     type LocationDraft,
     type LocationErrors,
 } from '../utils/address'
+import {
+    DELIVERY_AREA,
+    OUTSIDE_DELIVERY_AREA_MESSAGE,
+    deliveryAreaErrors,
+} from '../utils/deliveryArea'
 import { inputClass } from '../utils/form'
 import LocationFields from './Address/LocationFields'
 import { Field } from './FormField'
@@ -35,7 +40,11 @@ const toDraft = (address?: Address | null): LocationDraft =>
               lat: address.lat,
               lng: address.lng,
           }
-        : EMPTY_LOCATION
+        : {
+              ...EMPTY_LOCATION,
+              city: DELIVERY_AREA.city,
+              state: DELIVERY_AREA.state,
+          }
 
 interface AddressFormProps {
     // endereço em edição; sem ele, cadastra um novo
@@ -83,7 +92,10 @@ const AddressForm = ({
 
     const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
         e.preventDefault()
-        const found: FormErrors = validateLocation(draft)
+        const found: FormErrors = {
+            ...deliveryAreaErrors(draft),
+            ...validateLocation(draft),
+        }
         if (!label.trim()) found.label = 'Dê um nome ao endereço.'
         setErrors(found)
         if (Object.keys(found).length > 0) {
@@ -138,6 +150,9 @@ const AddressForm = ({
                 onSubmit={handleSubmit}
                 className="space-y-4"
             >
+                <p className="text-app-text-light text-sm">
+                    {OUTSIDE_DELIVERY_AREA_MESSAGE}
+                </p>
                 {notice && (
                     <p
                         role="status"

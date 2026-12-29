@@ -10,6 +10,10 @@ import type { Address } from '../../types'
 import { errorMessage } from '../../services/api'
 import { MAX_ADDRESSES, type AddressChange } from '../../services/addresses'
 import { formatZip } from '../../utils/address'
+import {
+    OUTSIDE_DELIVERY_AREA_MESSAGE,
+    isDeliverable,
+} from '../../utils/deliveryArea'
 import AddressForm from '../AddressForm'
 import LoadError from '../LoadError'
 import Loading from '../Loading'
@@ -111,13 +115,16 @@ const AddressStep = ({
                         <legend className="sr-only">Endereços salvos</legend>
                         {list.map((addr) => {
                             const isSelected = addr.id === selectedAddressId
+                            const outside = !isDeliverable(addr)
                             return (
                                 <label
                                     key={addr.id}
-                                    className={`has-[:focus-visible]:ring-app-green/30 flex cursor-pointer items-start gap-4 rounded-xl border-2 p-4 transition-colors has-[:focus-visible]:ring-2 ${
-                                        isSelected
-                                            ? 'border-app-green bg-app-cream/60'
-                                            : 'border-app-border hover:border-app-green-lighter'
+                                    className={`has-[:focus-visible]:ring-app-green/30 flex items-start gap-4 rounded-xl border-2 p-4 transition-colors has-[:focus-visible]:ring-2 ${
+                                        outside
+                                            ? 'border-app-border cursor-not-allowed'
+                                            : isSelected
+                                              ? 'border-app-green bg-app-cream/60 cursor-pointer'
+                                              : 'border-app-border hover:border-app-green-lighter cursor-pointer'
                                     }`}
                                 >
                                     <input
@@ -125,6 +132,7 @@ const AddressStep = ({
                                         name="delivery-address"
                                         className="sr-only"
                                         checked={isSelected}
+                                        disabled={outside}
                                         onChange={() => onSelect(addr.id)}
                                     />
                                     <span
@@ -148,7 +156,7 @@ const AddressStep = ({
                                                     Padrão
                                                 </span>
                                             )}
-                                            {addr.lat === null && (
+                                            {addr.lat === null && !outside && (
                                                 <span className="flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-0.5 text-[10px] font-medium text-orange-700">
                                                     <MapPinOffIcon className="size-3" />
                                                     Falta o ponto no mapa
@@ -161,6 +169,12 @@ const AddressStep = ({
                                             <br />
                                             CEP {formatZip(addr.zip)}
                                         </p>
+                                        {outside && (
+                                            <p className="mt-1 text-xs font-medium text-orange-700">
+                                                Fora da área de entrega.{' '}
+                                                {OUTSIDE_DELIVERY_AREA_MESSAGE}
+                                            </p>
+                                        )}
                                     </div>
                                 </label>
                             )

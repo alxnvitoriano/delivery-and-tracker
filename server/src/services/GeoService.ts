@@ -1,6 +1,7 @@
 import { Errors } from '../errors/AppError.js'
 import { locationOf, type StoreRepository } from '../repositories/StoreRepository.js'
 import type { Clock } from '../utils/clock.js'
+import { DELIVERY_AREA } from '../utils/deliveryArea.js'
 import {
     GeoProviderError,
     type CepInfo,
@@ -72,11 +73,11 @@ export class GeoService {
     }
 
     async search(query: string): Promise<PlaceSuggestion[]> {
-        // as sugestões começam pela cidade da loja principal
+        // as sugestões começam por perto da loja principal; sem ela, pelo centro da cidade
         const store = await this.deps.store.findPrimary()
         const location = store && locationOf(store)
-        const near = location && { lat: location.lat, lng: location.lng }
-        const key = `${near ? pointKey(near) : '-'}|${query.toLowerCase()}`
+        const near = location ? { lat: location.lat, lng: location.lng } : { ...DELIVERY_AREA.center }
+        const key = `${pointKey(near)}|${query.toLowerCase()}`
         const cached = this.searches.get(key)
         if (cached) return cached
         const found = await this.call(

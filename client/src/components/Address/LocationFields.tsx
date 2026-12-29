@@ -23,6 +23,7 @@ import {
     getCurrentPosition,
     toGeoPoint,
 } from '../../utils/geolocation'
+import { DELIVERY_AREA } from '../../utils/deliveryArea'
 import { inputClass } from '../../utils/form'
 import { Field } from '../FormField'
 import PinMap from '../Map/PinMap'
@@ -504,7 +505,7 @@ export default function LocationFields({
                 <PinMap
                     value={hasPin ? { lat: value.lat!, lng: value.lng! } : null}
                     onChange={(point) => placePin(point, 'map')}
-                    fallback={storePoint}
+                    fallback={storePoint ?? DELIVERY_AREA.center}
                     focusVersion={focusVersion}
                     store={showStore ? storePoint : null}
                 />

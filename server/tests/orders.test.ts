@@ -103,11 +103,11 @@ async function createAddress(token: string, body: Record<string, unknown> = {}):
         body: {
             label: 'Casa',
             address: 'Rua das Flores, 120, Centro',
-            city: 'Teófilo Otoni',
-            state: 'MG',
-            zip: '39800-000',
-            lat: -17.8575,
-            lng: -41.5053,
+            city: 'Mucuri',
+            state: 'BA',
+            zip: '45930-000',
+            lat: -18.0878,
+            lng: -39.5525,
             ...body,
         },
     })
@@ -268,11 +268,11 @@ describe('POST /api/orders', () => {
         assert.deepEqual(order.shippingAddress, {
             label: 'Casa',
             address: 'Rua das Flores, 120, Centro',
-            city: 'Teófilo Otoni',
-            state: 'MG',
-            zip: '39800000',
-            lat: -17.8575,
-            lng: -41.5053,
+            city: 'Mucuri',
+            state: 'BA',
+            zip: '45930000',
+            lat: -18.0878,
+            lng: -39.5525,
         })
         assert.match(order.deliveryCode ?? '', /^\d{6}$/)
         assert.equal(order.customer.email, customer.record.email)
@@ -577,12 +577,12 @@ describe('cancelamento', () => {
 })
 
 describe('posição do entregador', () => {
-    const TEOFILO_OTONI = { lat: -17.8575, lng: -41.5053 }
+    const NA_RUA = { lat: -18.0878, lng: -39.5525 }
 
     const putLocation = (token: string, body: unknown): Promise<ApiResponse> =>
         ctx.request('PUT', '/api/orders/deliveries/location', { token, body })
 
-    const updatedBy = async (token: string, body: unknown = TEOFILO_OTONI): Promise<number> =>
+    const updatedBy = async (token: string, body: unknown = NA_RUA): Promise<number> =>
         expectSuccess<{ updated: number }>(await putLocation(token, body), 200).updated
 
     it('com o pedido em rota, a posição chega ao cliente, à loja e ao entregador', async () => {
@@ -593,8 +593,8 @@ describe('posição do entregador', () => {
 
         for (const token of [customer.accessToken, adminToken, partner.accessToken]) {
             const { partnerLocation } = await getOrder(id, token)
-            assert.equal(partnerLocation?.lat, TEOFILO_OTONI.lat)
-            assert.equal(partnerLocation?.lng, TEOFILO_OTONI.lng)
+            assert.equal(partnerLocation?.lat, NA_RUA.lat)
+            assert.equal(partnerLocation?.lng, NA_RUA.lng)
             assert.ok(partnerLocation && !Number.isNaN(Date.parse(partnerLocation.updatedAt)))
         }
     })
@@ -635,7 +635,7 @@ describe('posição do entregador', () => {
         const other = await ctx.loginAs(UserRole.ENTREGADOR)
 
         assert.equal(await updatedBy(other.accessToken, { lat: 0, lng: 0 }), 0)
-        assert.equal((await getOrder(id, customer.accessToken)).partnerLocation?.lat, TEOFILO_OTONI.lat)
+        assert.equal((await getOrder(id, customer.accessToken)).partnerLocation?.lat, NA_RUA.lat)
     })
 
     it('valida as coordenadas e só aceita entregador', async () => {
@@ -649,8 +649,8 @@ describe('posição do entregador', () => {
         for (const body of invalid) {
             expectError(await putLocation(partner.accessToken, body), 400, ErrorCode.VALIDATION_ERROR)
         }
-        expectError(await putLocation(customer.accessToken, TEOFILO_OTONI), 403, ErrorCode.FORBIDDEN)
-        expectError(await putLocation(adminToken, TEOFILO_OTONI), 403, ErrorCode.FORBIDDEN)
+        expectError(await putLocation(customer.accessToken, NA_RUA), 403, ErrorCode.FORBIDDEN)
+        expectError(await putLocation(adminToken, NA_RUA), 403, ErrorCode.FORBIDDEN)
     })
 
     it('limita os envios por minuto de cada entregador', async () => {
@@ -661,7 +661,7 @@ describe('posição do entregador', () => {
 
         await updatedBy(limited.accessToken)
         await updatedBy(limited.accessToken)
-        expectError(await putLocation(limited.accessToken, TEOFILO_OTONI), 429, ErrorCode.RATE_LIMITED)
+        expectError(await putLocation(limited.accessToken, NA_RUA), 429, ErrorCode.RATE_LIMITED)
         assert.equal(await updatedBy(other.accessToken), 0, 'o limite é por entregador')
     })
 })
