@@ -11,7 +11,7 @@ import {
     type PaymentGateway,
 } from '../types/payment.js'
 import type { Clock } from '../utils/clock.js'
-import { rejectionMessage } from '../utils/paymentMessages.js'
+import { CHARGE_UNCONFIRMED, rejectionMessage } from '../utils/paymentMessages.js'
 import type { OrderNotifier } from './OrderNotifier.js'
 import { isValidWebhookSignature } from '../utils/webhookSignature.js'
 import { UUID_PATTERN } from '../validators/rules.js'
@@ -57,11 +57,19 @@ const ORPHAN_AFTER_MS = 10 * 60_000
 
 const PIX_EXPIRED_NOTE = 'Pix não pago no prazo.'
 
+// a aprovação já foi registrada, com ou sem estorno depois
+const MONEY_RECORDED: readonly PaymentStatus[] = [
+    PaymentStatus.APPROVED,
+    PaymentStatus.REFUNDED,
+    PaymentStatus.REFUND_FAILED,
+]
+
 // Pagamento online pelo Mercado Pago (Orders API). Regras escolhidas pela loja:
 // - o pedido online nasce "aguardando pagamento" e só vai para a loja depois de pago;
 // - cartão recusado ou Pix vencido cancelam o pedido;
-// - pedido pago que é cancelado recebe estorno total automático; se o estorno
-//   falhar, fica marcado para a loja tentar de novo.
+// - pedido pago que é cancelado recebe estorno total automático, mesmo que a
+//   aprovação só chegue depois do cancelamento; se o estorno falhar, fica
+//   marcado para a loja tentar de novo.
 // O estado vem sempre do Mercado Pago (consulta na API), nunca do corpo do webhook.
 export class PaymentService {
     private readonly log: (message: string, error?: unknown) => void
@@ -94,7 +102,8 @@ export class PaymentService {
 
     // Cria a cobrança de um pedido recém-gravado (aguardando pagamento). Cartão
     // recusado cancela o pedido e vira 402 com o motivo; falha do Mercado Pago
-    // cancela o pedido e vira 503 (nada foi cobrado).
+    // cancela o pedido e vira 503. Sem resposta, o cartão pode ter sido cobrado:
+    // o aviso do Mercado Pago chega depois e o valor é estornado (ver apply).
     async start(order: OrderDetails, card: CardPaymentInput | null): Promise<OrderDetails> {
         const method = this.methodFor(order, card)
         let remote: GatewayOrder
@@ -112,10 +121,22 @@ export class PaymentService {
             })
         } catch (error) {
             this.log(`Mercado Pago: falha ao criar a cobrança do pedido ${order.id}`, error)
-            const code = error instanceof GatewayError ? error.code : 'unexpected_error'
-            await this.cancelLocally(order, PaymentStatus.REJECTED, code, 'Não foi possível iniciar o pagamento.')
+            // sem uma recusa clara, não se sabe se o cartão foi cobrado; no Pix, sem
+            // o QR Code na tela, não há o que pagar
+            const refused = error instanceof GatewayError && !error.isTransient
+            const unconfirmed = card !== null && !refused
+            const code = unconfirmed ? CHARGE_UNCONFIRMED : error instanceof GatewayError ? error.code : 'unexpected_error'
+            const current = await this.cancelLocally(
+                order,
+                PaymentStatus.REJECTED,
+                code,
+                'Não foi possível iniciar o pagamento.'
+            )
+            // o aviso do Mercado Pago chegou antes: foi pago e já está com a loja
+            if (current.payment?.status === PaymentStatus.APPROVED) return current
+            if (unconfirmed) throw Errors.paymentUnavailable(rejectionMessage(code))
             // o Mercado Pago recusou os dados do cartão (ex.: token vencido)
-            if (card && error instanceof GatewayError && !error.isTransient && error.status !== 401) {
+            if (card && refused && error.status !== 401) {
                 throw Errors.paymentRejected(rejectionMessage(code), order.id)
             }
             throw Errors.paymentUnavailable()
@@ -267,14 +288,20 @@ export class PaymentService {
         throw new Error(`Pedido ${order.id} sem forma de pagamento online`)
     }
 
-    // uma nova tentativa, com a mesma chave, se o Mercado Pago não respondeu
+    // Uma nova tentativa, com a mesma chave, se o Mercado Pago não respondeu. Se ela
+    // também falhar, vale o primeiro erro: a cobrança pode ter sido feita ali.
     private async createWithRetry(input: NewGatewayOrder): Promise<GatewayOrder> {
         const gateway = this.requireGateway()
         try {
             return await gateway.createOrder(input)
         } catch (error) {
             if (!(error instanceof GatewayError) || !error.isTransient) throw error
-            return gateway.createOrder(input)
+            try {
+                return await gateway.createOrder(input)
+            } catch (retryError) {
+                this.log(`Mercado Pago: a nova tentativa do pedido ${input.externalReference} falhou`, retryError)
+                throw error
+            }
         }
     }
 
@@ -299,15 +326,17 @@ export class PaymentService {
                         note: 'Pagamento aprovado.',
                         payment: { ...seen, status: PaymentStatus.APPROVED },
                     })
-                    // null: webhook, varredura e página chegaram juntos e outro já aplicou (e avisou)
-                    if (!paid) return (await this.deps.orders.findById(order.id)) ?? order
-                    await this.deps.notifier.received(paid)
-                    return paid
+                    if (paid) {
+                        await this.deps.notifier.received(paid)
+                        return paid
+                    }
+                    // Outra requisição chegou antes: ou já aplicou a aprovação (e avisou),
+                    // ou cancelou o pedido, e aí o dinheiro volta.
+                    const current = (await this.deps.orders.findById(order.id)) ?? order
+                    return this.needsLateRefund(current) ? this.refund(current) : current
                 }
-                if (payment.status !== PaymentStatus.PENDING) return this.deps.orders.updatePayment(order.id, seen)
-                // pago depois de o pedido ser cancelado (Pix do último segundo): devolve
-                const updated = await this.deps.orders.updatePayment(order.id, { ...seen, status: PaymentStatus.APPROVED })
-                return updated.status === OrderStatus.CANCELLED ? this.refund(updated) : updated
+                const updated = await this.deps.orders.updatePayment(order.id, seen)
+                return this.needsLateRefund(updated) ? this.refund(updated) : updated
             }
             case 'pending': {
                 const expiresAt = payment.expiresAt?.getTime()
@@ -338,6 +367,14 @@ export class PaymentService {
                     refundedAt: payment.refundedAt ?? now,
                 })
         }
+    }
+
+    // O Mercado Pago aprovou, mas o pedido já estava cancelado e sem registro do
+    // dinheiro: Pix do último segundo, cartão em análise que o cliente cancelou ou
+    // cobrança cuja resposta se perdeu. APPROVED fica de fora porque quem cancelou
+    // um pedido pago já está estornando (afterCancel).
+    private needsLateRefund({ status, payment }: OrderDetails): boolean {
+        return status === OrderStatus.CANCELLED && payment !== null && !MONEY_RECORDED.includes(payment.status)
     }
 
     // Pix vencido: cancela a cobrança e o pedido. Se o Mercado Pago não deixar

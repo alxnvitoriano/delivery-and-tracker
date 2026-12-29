@@ -57,7 +57,8 @@ Com domínio próprio, defina os dois com o domínio (ex.: `https://mucurifood.c
 Como funciona: o pedido online nasce *aguardando pagamento* e só aparece para a loja
 depois de pago. Um Pix não pago em 30 minutos (`PIX_EXPIRATION_MINUTES`) e um cartão
 recusado cancelam o pedido. Cancelar um pedido pago estorna o
-valor inteiro; se o estorno falhar, o pedido mostra **Estorno pendente** e o admin
+valor inteiro, e um pagamento aprovado depois do cancelamento também é estornado, quando
+chega o aviso do Mercado Pago; se o estorno falhar, o pedido mostra **Estorno pendente** e o admin
 tenta de novo pelo detalhe do pedido. O servidor confere os pagamentos pendentes a
 cada minuto, além do webhook.
 

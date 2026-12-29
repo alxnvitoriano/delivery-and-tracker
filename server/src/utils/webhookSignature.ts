@@ -5,25 +5,30 @@ export interface WebhookSignatureInput {
     signature: string | undefined
     // cabeçalho x-request-id
     requestId: string | undefined
-    // data.id da query string, como veio (sem mudar maiúsculas)
+    // data.id da query string, como veio
     dataId: string | undefined
     secret: string
     nowMs: number
-    // diferença máxima entre o ts do aviso e o relógio do servidor
-    toleranceSeconds?: number
 }
 
-// Confere a assinatura de um webhook do Mercado Pago, como o SDK oficial
-// (src/utils/webhook do sdk-nodejs): HMAC-SHA256 em hex de
+// O Mercado Pago reenvia por horas ou dias um aviso que não foi respondido, e
+// não documenta se assina de novo a cada envio. A janela é larga porque recusar
+// um reenvio perde um pagamento, e repetir um aviso antigo não muda nada: o
+// estado do pedido vem sempre da consulta à API.
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+
+// Confere a assinatura de um webhook do Mercado Pago: HMAC-SHA256 em hex de
 // "id:{data.id};request-id:{x-request-id};ts:{ts};", omitindo id e request-id
 // quando não vêm. O corpo da requisição não entra na assinatura.
+// As fontes oficiais divergem em dois pontos, e os dois formatos valem: a
+// documentação usa o id em minúsculas e o ts em milissegundos; o SDK
+// (src/utils/webhook do sdk-nodejs), o id como veio e o ts em segundos.
 export function isValidWebhookSignature({
     signature,
     requestId,
     dataId,
     secret,
     nowMs,
-    toleranceSeconds = 300,
 }: WebhookSignatureInput): boolean {
     if (!signature) return false
 
@@ -41,13 +46,15 @@ export function isValidWebhookSignature({
 
     const id = dataId?.trim()
     const request = requestId?.trim()
-    const parts = [...(id ? [`id:${id}`] : []), ...(request ? [`request-id:${request}`] : []), `ts:${ts}`]
-    const manifest = `${parts.join(';')};`
-
-    const expected = Buffer.from(createHmac('sha256', secret).update(manifest).digest('hex'))
     const received = Buffer.from(v1)
-    if (expected.length !== received.length || !timingSafeEqual(expected, received)) return false
+    const matches = [id, id?.toLowerCase()].some((signedId) => {
+        const parts = [...(signedId ? [`id:${signedId}`] : []), ...(request ? [`request-id:${request}`] : []), `ts:${ts}`]
+        const expected = Buffer.from(createHmac('sha256', secret).update(`${parts.join(';')};`).digest('hex'))
+        return expected.length === received.length && timingSafeEqual(expected, received)
+    })
+    if (!matches) return false
 
-    // ts em segundos; um aviso antigo reenviado por terceiros é recusado
-    return Math.abs(nowMs - Number(ts) * 1000) / 1000 <= toleranceSeconds
+    // em segundos o ts tem 10 dígitos; em milissegundos, 13
+    const sentAtMs = ts.length > 11 ? Number(ts) : Number(ts) * 1000
+    return Math.abs(nowMs - sentAtMs) <= MAX_AGE_MS
 }

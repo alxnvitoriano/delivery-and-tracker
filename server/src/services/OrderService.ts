@@ -411,9 +411,12 @@ export class OrderService {
         // pedido que a loja nunca viu (online ainda sem pagamento) não gera e-mail
         const seenByStore = order.status !== OrderStatus.AWAITING_PAYMENT
         const paymentPending = order.payment?.status === PaymentStatus.PENDING
+        const cancellable = byStore ? STORE_CANCELLABLE : CUSTOMER_CANCELLABLE
         const cancelled = await this.move(
             order,
-            byStore ? STORE_CANCELLABLE : CUSTOMER_CANCELLABLE,
+            // Ainda sem pagamento: só cancela se continuar assim. Se a aprovação chegar
+            // agora, vira conflito, e o novo cancelamento segue com estorno.
+            seenByStore ? cancellable : [OrderStatus.AWAITING_PAYMENT],
             'O pedido já está com o entregador e não pode mais ser cancelado. Fale com a loja.',
             {
                 to: OrderStatus.CANCELLED,

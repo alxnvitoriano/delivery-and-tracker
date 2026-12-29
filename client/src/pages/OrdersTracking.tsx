@@ -58,7 +58,10 @@ const onlinePaymentDetail = (order: Order) => {
         case 'EXPIRED':
             return 'O Pix venceu sem pagamento. Nada foi cobrado.'
         case 'CANCELLED':
-            return 'Cobrança cancelada. Nada foi cobrado.'
+            // o cartão em análise ainda pode ser aprovado; aí o valor é estornado
+            return order.paymentMethod === 'PIX'
+                ? 'Cobrança cancelada. Nada foi cobrado.'
+                : 'Cobrança cancelada. Se algum valor for cobrado, ele volta automaticamente.'
         case 'REFUNDED':
             return `Valor estornado${payment.refundedAt ? ` em ${formatDateTime(payment.refundedAt)}` : ''}. Ele volta pela mesma forma de pagamento.`
         case 'REFUND_FAILED':

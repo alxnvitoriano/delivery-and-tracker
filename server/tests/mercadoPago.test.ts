@@ -191,12 +191,19 @@ describe('isValidWebhookSignature', () => {
     const nowMs = 1_704_908_010_000
     const sign = (manifest: string) => createHmac('sha256', secret).update(manifest).digest('hex')
 
-    it('confere o HMAC de id, request-id e ts, como o SDK oficial', () => {
+    it('aceita o formato da documentação: id em minúsculas e ts em milissegundos', () => {
+        const v1 = sign('id:ord01abc;request-id:req-1;ts:1704908010123;')
+        const input = { signature: `ts=1704908010123,v1=${v1}`, requestId: 'req-1', dataId: 'ORD01ABC', secret, nowMs }
+        assert.equal(isValidWebhookSignature(input), true)
+        assert.equal(isValidWebhookSignature({ ...input, dataId: 'ORD01ABD' }), false)
+        assert.equal(isValidWebhookSignature({ ...input, secret: 'outro' }), false)
+    })
+
+    it('aceita o formato do SDK oficial: id como veio e ts em segundos', () => {
         const v1 = sign('id:ORD01ABC;request-id:req-1;ts:1704908010;')
         const input = { signature: `ts=1704908010,v1=${v1}`, requestId: 'req-1', dataId: 'ORD01ABC', secret, nowMs }
         assert.equal(isValidWebhookSignature(input), true)
-        // o id não muda de caixa
-        assert.equal(isValidWebhookSignature({ ...input, dataId: 'ord01abc' }), false)
+        assert.equal(isValidWebhookSignature({ ...input, dataId: 'ORD01ABD' }), false)
         assert.equal(isValidWebhookSignature({ ...input, requestId: 'req-2' }), false)
         assert.equal(isValidWebhookSignature({ ...input, secret: 'outro' }), false)
         // espaços e ordem diferentes no cabeçalho
@@ -211,11 +218,12 @@ describe('isValidWebhookSignature', () => {
         )
     })
 
-    it('recusa aviso fora da tolerância e cabeçalho malformado', () => {
+    it('recusa aviso com mais de 7 dias e cabeçalho malformado', () => {
+        const weekMs = 7 * 24 * 60 * 60 * 1000
         const v1 = sign('id:1;ts:1704908010;')
         const base = { requestId: undefined, dataId: '1', secret }
-        assert.equal(isValidWebhookSignature({ ...base, signature: `ts=1704908010,v1=${v1}`, nowMs: nowMs + 301_000 }), false)
-        assert.equal(isValidWebhookSignature({ ...base, signature: `ts=1704908010,v1=${v1}`, nowMs: nowMs - 299_000 }), true)
+        assert.equal(isValidWebhookSignature({ ...base, signature: `ts=1704908010,v1=${v1}`, nowMs: nowMs + weekMs + 1000 }), false)
+        assert.equal(isValidWebhookSignature({ ...base, signature: `ts=1704908010,v1=${v1}`, nowMs: nowMs + weekMs - 1000 }), true)
         for (const signature of [undefined, '', `v1=${v1}`, 'ts=1704908010', `ts=abc,v1=${v1}`, `ts=1704908010,v1=${v1}00`]) {
             assert.equal(isValidWebhookSignature({ ...base, signature, nowMs }), false, String(signature))
         }

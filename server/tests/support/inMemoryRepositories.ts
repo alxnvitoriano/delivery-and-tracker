@@ -728,7 +728,13 @@ export class InMemoryOrderRepository implements OrderRepository {
         const matches = [...this.orders.values()]
             .filter((order) => storeId === undefined || order.storeId === storeId)
             .filter((order) => userId === undefined || order.userId === userId)
-            .filter((order) => !storeVisible || OFFLINE_PAYMENT_METHODS.includes(order.paymentMethod) || order.paidAt !== null)
+            .filter(
+                (order) =>
+                    !storeVisible ||
+                    OFFLINE_PAYMENT_METHODS.includes(order.paymentMethod) ||
+                    order.paidAt !== null ||
+                    this.payments.get(order.id)?.status === PaymentStatus.REFUND_FAILED
+            )
             .filter((order) => statuses === undefined || statuses.includes(order.status))
             .filter((order) => partnerUserId === undefined || this.partnerUserIdOf(order) === partnerUserId)
             .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : 1))

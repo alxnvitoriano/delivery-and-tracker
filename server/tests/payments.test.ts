@@ -37,6 +37,8 @@ interface OrderBody {
 
 type Login = Session & { record: { id: string; name: string; email: string } }
 
+const DAY_MS = 24 * 60 * MINUTE_MS
+
 // o que o Card Payment Brick devolve no navegador (token de teste)
 const CARD = { token: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6', paymentMethodId: 'visa', installments: 1 }
 
@@ -118,11 +120,13 @@ async function passTheDeadline(): Promise<void> {
     customer = { ...customer, ...(await ctx.login(customer.record.email)) }
 }
 
-// aviso do Mercado Pago, assinado como ele assina
-function webhook(dataId: string, { type = 'order', secret = TEST_WEBHOOK_SECRET, ageSeconds = 0 } = {}) {
-    const ts = Math.floor(ctx.clock.now().getTime() / 1000) - ageSeconds
+// aviso do Mercado Pago, assinado como a documentação descreve: data.id em
+// minúsculas e ts em milissegundos
+function webhook(dataId: string, { type = 'order', secret = TEST_WEBHOOK_SECRET, ageMs = 0 } = {}) {
+    const ts = ctx.clock.now().getTime() - ageMs
     const requestId = 'req-123'
-    const v1 = createHmac('sha256', secret).update(`id:${dataId};request-id:${requestId};ts:${ts};`).digest('hex')
+    const manifest = `id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`
+    const v1 = createHmac('sha256', secret).update(manifest).digest('hex')
     return ctx.request('POST', `/api/payments/webhook?data.id=${dataId}&type=${type}`, {
         body: { type, action: 'order.processed', data: { id: dataId } },
         headers: { 'x-signature': `ts=${ts},v1=${v1}`, 'x-request-id': requestId },
@@ -382,6 +386,143 @@ describe('estorno', () => {
     })
 })
 
+// O dinheiro saiu do cliente, mas o pedido já estava cancelado quando o
+// Mercado Pago avisou: o valor tem de voltar sozinho.
+describe('cobrança aprovada depois de o pedido ser cancelado', () => {
+    // o Mercado Pago cobra, mas a resposta não chega ao servidor
+    function loseCreateResponses(beforeFailing: (remoteId: string) => Promise<void> = async () => {}): void {
+        const create = ctx.gateway.createOrder.bind(ctx.gateway)
+        ctx.gateway.createOrder = async (input) => {
+            await beforeFailing((await create(input)).id)
+            throw new GatewayError('sem resposta', 0, 'network_error')
+        }
+    }
+
+    const placeCardInReview = async (): Promise<OrderBody> => {
+        ctx.gateway.willCreate({ status: 'processing', statusDetail: 'in_process' })
+        return placeCard()
+    }
+
+    const cancelByCustomer = (id: string) => post(`/api/orders/${id}/cancel`, customer.accessToken, {})
+
+    const refundsOf = (remoteId: string) => ctx.gateway.calls.filter((call) => call === `refund:${remoteId}`).length
+
+    it('a resposta da cobrança se perdeu: o aviso devolve o dinheiro, uma vez só', async () => {
+        loseCreateResponses()
+        const error = expectError(
+            await orderRequest({ paymentMethod: 'CARD_ONLINE', card: CARD }),
+            503,
+            ErrorCode.PAYMENT_UNAVAILABLE
+        )
+        // não dá para prometer que nada foi cobrado
+        assert.doesNotMatch(error.message, /nenhum valor|nada foi cobrado/i)
+        assert.match(error.message, /volta automaticamente/)
+
+        const remoteId = ctx.gateway.lastOrderId()
+        expectSuccess(await webhook(remoteId), 200)
+        const res = await ctx.request('GET', '/api/orders/mine', { token: customer.accessToken })
+        const [order] = expectSuccess<{ items: OrderBody[] }>(res, 200).items
+        assert.equal(order?.status, 'CANCELLED')
+        assert.equal(order?.payment?.status, 'REFUNDED')
+        assert.equal(ctx.gateway.get(remoteId).statusDetail, 'refunded')
+
+        // aviso repetido
+        expectSuccess(await webhook(remoteId), 200)
+        assert.equal(refundsOf(remoteId), 1)
+        assert.deepEqual(await adminList(), [])
+    })
+
+    it('a resposta se perdeu, mas o aviso chegou antes: o pedido segue pago, sem erro para o cliente', async () => {
+        loseCreateResponses(async (remoteId) => {
+            expectSuccess(await webhook(remoteId), 200)
+        })
+        const order = await placeCard()
+        assert.equal(order.status, 'PENDING')
+        assert.equal(order.payment?.status, 'APPROVED')
+        assert.equal(refundsOf(ctx.gateway.lastOrderId()), 0)
+        assert.deepEqual(await adminList(), [order.id])
+    })
+
+    it('sem resposta e depois erro na nova tentativa: não diz que o cartão foi recusado', async () => {
+        const failures = [new GatewayError('sem resposta', 0, 'network_error'), new GatewayError('em uso', 409, 'conflict')]
+        ctx.gateway.createOrder = async () => {
+            throw failures.shift()
+        }
+        const res = await orderRequest({ paymentMethod: 'CARD_ONLINE', card: CARD })
+        assert.match(expectError(res, 503, ErrorCode.PAYMENT_UNAVAILABLE).message, /volta automaticamente/)
+        assert.equal(failures.length, 0)
+    })
+
+    it('cartão em análise cancelado pelo cliente e aprovado depois: estorna', async () => {
+        const order = await placeCardInReview()
+        const cancelled = orderOf(await cancelByCustomer(order.id))
+        assert.equal(cancelled.payment?.status, 'CANCELLED')
+
+        const remoteId = ctx.gateway.lastOrderId()
+        ctx.gateway.pay(remoteId)
+        expectSuccess(await webhook(remoteId), 200)
+        const refunded = await getOrder(order.id)
+        assert.equal(refunded.status, 'CANCELLED')
+        assert.equal(refunded.payment?.status, 'REFUNDED')
+        assert.equal(refundsOf(remoteId), 1)
+    })
+
+    it('aprovado bem no meio do cancelamento: o pedido fica pago e, no novo pedido de cancelamento, estorna', async () => {
+        const order = await placeCardInReview()
+        const remoteId = ctx.gateway.lastOrderId()
+        // o cancelamento leu "em análise" e, antes de ele gravar, chega o aviso de aprovado
+        const changeStatus = ctx.repos.orders.changeStatus.bind(ctx.repos.orders)
+        ctx.repos.orders.changeStatus = async (change) => {
+            ctx.repos.orders.changeStatus = changeStatus
+            ctx.gateway.pay(remoteId)
+            expectSuccess(await webhook(remoteId), 200)
+            return changeStatus(change)
+        }
+        expectError(await cancelByCustomer(order.id), 409, ErrorCode.ORDER_STATUS_CONFLICT)
+        assert.equal((await getOrder(order.id)).payment?.status, 'APPROVED')
+
+        const cancelled = orderOf(await cancelByCustomer(order.id))
+        assert.equal(cancelled.status, 'CANCELLED')
+        assert.equal(cancelled.payment?.status, 'REFUNDED')
+    })
+
+    it('cancelado enquanto o aviso de aprovado era processado: estorna', async () => {
+        const order = await placeCardInReview()
+        const remoteId = ctx.gateway.lastOrderId()
+        const changeStatus = ctx.repos.orders.changeStatus.bind(ctx.repos.orders)
+        ctx.repos.orders.changeStatus = async (change) => {
+            ctx.repos.orders.changeStatus = changeStatus
+            // a consulta do cancelamento ainda vê o cartão em análise
+            ctx.gateway.set(remoteId, 'processing', 'in_process')
+            orderOf(await cancelByCustomer(order.id))
+            ctx.gateway.pay(remoteId)
+            return changeStatus(change)
+        }
+        ctx.gateway.pay(remoteId)
+        expectSuccess(await webhook(remoteId), 200)
+
+        const refunded = await getOrder(order.id)
+        assert.equal(refunded.status, 'CANCELLED')
+        assert.equal(refunded.payment?.status, 'REFUNDED')
+    })
+
+    it('se o estorno falhar, o pedido aparece no painel para tentar de novo', async () => {
+        const order = await placeCardInReview()
+        orderOf(await cancelByCustomer(order.id))
+        assert.deepEqual(await adminList(), [])
+
+        const remoteId = ctx.gateway.lastOrderId()
+        ctx.gateway.pay(remoteId)
+        ctx.gateway.willFail('refund', new GatewayError('fora do ar', 500, 'http_500'))
+        expectSuccess(await webhook(remoteId), 200)
+        assert.equal((await getOrder(order.id)).payment?.status, 'REFUND_FAILED')
+        assert.deepEqual(await adminList(), [order.id])
+
+        const refunded = orderOf(await post(`/api/orders/${order.id}/refund`, adminToken))
+        assert.equal(refunded.payment?.status, 'REFUNDED')
+    })
+})
+
 describe('POST /api/payments/webhook', () => {
     it('aviso assinado: consulta o Mercado Pago e libera o pedido pago', async () => {
         const order = await placePix()
@@ -400,12 +541,21 @@ describe('POST /api/payments/webhook', () => {
         ctx.gateway.pay(remoteId)
 
         expectError(await webhook(remoteId, { secret: 'outro-segredo' }), 401, ErrorCode.WEBHOOK_SIGNATURE_INVALID)
-        expectError(await webhook(remoteId, { ageSeconds: 600 }), 401, ErrorCode.WEBHOOK_SIGNATURE_INVALID)
+        expectError(await webhook(remoteId, { ageMs: 8 * DAY_MS }), 401, ErrorCode.WEBHOOK_SIGNATURE_INVALID)
         const unsigned = await ctx.request('POST', `/api/payments/webhook?data.id=${remoteId}&type=order`, {
             body: { type: 'order', data: { id: remoteId } },
         })
         expectError(unsigned, 401, ErrorCode.WEBHOOK_SIGNATURE_INVALID)
         assert.equal((await ctx.repos.orders.findById(order.id))?.status, 'AWAITING_PAYMENT')
+    })
+
+    it('aceita o aviso reenviado horas depois, com a assinatura original', async () => {
+        const order = await placePix()
+        const remoteId = ctx.gateway.lastOrderId()
+        ctx.gateway.pay(remoteId)
+
+        expectSuccess(await webhook(remoteId, { ageMs: 6 * 60 * MINUTE_MS }), 200)
+        assert.equal((await ctx.repos.orders.findById(order.id))?.status, 'PENDING')
     })
 
     it('outros tópicos recebem 200 e são ignorados', async () => {

@@ -1,6 +1,15 @@
+const UNCONFIRMED_MESSAGE =
+    'O Mercado Pago não confirmou o pagamento, e o pedido foi cancelado. Se algum valor for cobrado, ele volta automaticamente.'
+
+// Cobrança sem resposta do Mercado Pago: pode ter sido feita. Se foi, o aviso
+// dele chega depois e o valor é estornado.
+export const CHARGE_UNCONFIRMED = 'charge_unconfirmed'
+
 // Motivo de recusa do Mercado Pago (status_detail ou código de erro) em
 // português, para o cliente entender o que fazer
 const REJECTION_MESSAGES: Record<string, string> = {
+    [CHARGE_UNCONFIRMED]: UNCONFIRMED_MESSAGE,
+    creation_interrupted: UNCONFIRMED_MESSAGE,
     bad_filled_card_data: 'Confira os dados do cartão e tente de novo.',
     invalid_card_token: 'Os dados do cartão expiraram. Preencha de novo.',
     card_insufficient_amount: 'Saldo ou limite insuficiente. Tente outro cartão.',

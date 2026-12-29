@@ -104,7 +104,7 @@ export interface OrderListFilter {
     // entregas de um entregador (id do usuário)
     partnerUserId?: string
     statuses?: readonly OrderStatus[]
-    // lista da loja: pedido online só aparece depois de pago
+    // lista da loja: pedido online só aparece depois de pago (ou se o estorno falhou)
     storeVisible?: boolean
     skip: number
     take: number
@@ -386,8 +386,15 @@ function toWhere({
     return {
         storeId,
         userId,
-        // na entrega aparece logo; online, só com o pagamento aprovado
-        OR: storeVisible ? [{ paymentMethod: { in: [...OFFLINE_PAYMENT_METHODS] } }, { paidAt: { not: null } }] : undefined,
+        // na entrega aparece logo; online, só com o pagamento aprovado. Um pedido
+        // cancelado antes da aprovação aparece se o estorno falhar, para tentar de novo.
+        OR: storeVisible
+            ? [
+                  { paymentMethod: { in: [...OFFLINE_PAYMENT_METHODS] } },
+                  { paidAt: { not: null } },
+                  { payment: { status: PaymentStatus.REFUND_FAILED } },
+              ]
+            : undefined,
         status: statuses ? { in: [...statuses] } : undefined,
         deliveryPartner: partnerUserId ? { userId: partnerUserId } : undefined,
     }
