@@ -14,6 +14,9 @@
       "buildCommand": "npx prisma generate"
     }
   },
+  "schedules": {
+    "payment-check": { "schedule": "*/15 * * * *", "path": "/api/payments/check", "requestMethod": "GET" }
+  },
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "server" } },
     { "source": "/(.*)", "destination": { "service": "client" } }

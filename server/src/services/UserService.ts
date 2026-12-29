@@ -40,7 +40,7 @@ const OPEN_DELIVERY_STATUSES = [OrderStatus.ASSIGNED, OrderStatus.PACKED, OrderS
 // a data da versão em vigor dos Termos de Uso e da Política de Privacidade (a
 // mesma "Última atualização" das páginas /termos e /privacidade do front).
 // Mudou o texto: mude aqui também.
-export const TERMS_VERSION = '2026-12-27'
+export const TERMS_VERSION = '2026-12-29'
 
 export interface UserServiceDeps {
     users: UserRepository

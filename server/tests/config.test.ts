@@ -44,29 +44,50 @@ describe('configuração de produção', () => {
         }
     })
 
-    it('Mercado Pago: as duas credenciais juntas, e o webhook obrigatório em produção', () => {
+    it('Mercado Pago: as quatro credenciais juntas, e o webhook obrigatório em produção', () => {
         const env = production({ CORS_ORIGINS: 'https://a.com' })
         assert.equal(loadConfig(env).payments.mercadoPago, null)
         assert.throws(
-            () => loadConfig({ ...env, MERCADO_PAGO_ACCESS_TOKEN: 'APP_USR-token' }),
-            /MERCADO_PAGO_ACCESS_TOKEN e MERCADO_PAGO_PUBLIC_KEY vão juntos/
+            () => loadConfig({ ...env, MERCADO_PAGO_PUBLIC_KEY: 'APP_USR-public', MERCADO_PAGO_CLIENT_ID: '4934' }),
+            /falta MERCADO_PAGO_CLIENT_SECRET, MERCADO_PAGO_TOKEN_KEY/
         )
-        const credentials = { MERCADO_PAGO_ACCESS_TOKEN: 'APP_USR-token', MERCADO_PAGO_PUBLIC_KEY: 'APP_USR-public' }
+        const credentials = {
+            MERCADO_PAGO_PUBLIC_KEY: 'APP_USR-public',
+            MERCADO_PAGO_CLIENT_ID: '4934',
+            MERCADO_PAGO_CLIENT_SECRET: 'segredo-da-aplicacao',
+            MERCADO_PAGO_TOKEN_KEY: 'k'.repeat(32),
+        }
         assert.throws(() => loadConfig({ ...env, ...credentials }), /MERCADO_PAGO_WEBHOOK_SECRET é obrigatório em produção/)
 
-        const config = loadConfig({ ...env, ...credentials, MERCADO_PAGO_WEBHOOK_SECRET: 'segredo' })
-        assert.deepEqual(config.payments, {
+        const complete = { ...env, ...credentials, MERCADO_PAGO_WEBHOOK_SECRET: 'segredo' }
+        assert.throws(() => loadConfig({ ...complete, MERCADO_PAGO_TOKEN_KEY: 'curta' }), /MERCADO_PAGO_TOKEN_KEY deve ter/)
+        // cartão de teste não pode pagar pedido de verdade
+        assert.throws(() => loadConfig({ ...complete, MERCADO_PAGO_TEST_MODE: 'true' }), /MERCADO_PAGO_TEST_MODE não vale/)
+
+        assert.deepEqual(loadConfig(complete).payments, {
             mercadoPago: {
-                accessToken: 'APP_USR-token',
                 publicKey: 'APP_USR-public',
+                clientId: '4934',
+                clientSecret: 'segredo-da-aplicacao',
+                tokenKey: 'k'.repeat(32),
                 webhookSecret: 'segredo',
                 apiUrl: 'https://api.mercadopago.com',
+                authUrl: 'https://auth.mercadopago.com.br',
+                testMode: false,
             },
             pixExpirationMinutes: 30,
             cardMaxInstallments: 1,
+            checkSecret: null,
         })
         // o Mercado Pago aceita Pix de 30 minutos a 30 dias
         assert.throws(() => loadConfig({ ...env, PIX_EXPIRATION_MINUTES: '10' }), /PIX_EXPIRATION_MINUTES/)
+    })
+
+    it('a senha da tarefa agendada (CRON_SECRET) é opcional, mas não pode ser curta', () => {
+        const env = production({ CORS_ORIGINS: 'https://a.com' })
+        assert.equal(loadConfig({ ...env, CRON_SECRET: ' ' }).payments.checkSecret, null)
+        assert.equal(loadConfig({ ...env, CRON_SECRET: 's'.repeat(32) }).payments.checkSecret, 's'.repeat(32))
+        assert.throws(() => loadConfig({ ...env, CRON_SECRET: 'curta' }), /CRON_SECRET deve ter pelo menos 32/)
     })
 
     it('no Vercel, usa o domínio de produção do projeto e espera o envio dos e-mails', () => {

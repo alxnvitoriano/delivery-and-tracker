@@ -16,6 +16,11 @@ vi.mock('../../services/stores', () => ({
     saveStoreLocation: vi.fn(),
 }))
 
+// a conta do Mercado Pago tem testes próprios; aqui só ocupa o lugar
+vi.mock('../../components/Admin/PaymentAccountCard', () => ({
+    default: () => <p>conta do Mercado Pago</p>,
+}))
+
 vi.mock('../../services/images', () => ({
     getImageStatus: vi.fn(),
     uploadImage: vi.fn(),

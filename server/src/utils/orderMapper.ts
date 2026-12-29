@@ -141,8 +141,13 @@ export const toPublicRevenue = (groupBy: RevenueGrouping, periods: RevenuePeriod
     periods: periods.map((period) => ({ start: period.start, end: period.end, ...toPublicSum([period]) })),
 })
 
+const toFeeSum = (stores: StoreFees[]) => ({
+    ...toPublicSum(stores),
+    onlineFee: toReais(stores.reduce((sum, { onlineFeeCents }) => sum + onlineFeeCents, 0)),
+})
+
 export const toPublicFeeReport = (month: string, stores: StoreFees[]): PublicFeeReport => ({
     month,
-    ...toPublicSum(stores),
-    stores: stores.map((fees) => ({ ...fees.store, ...toPublicSum([fees]) })),
+    ...toFeeSum(stores),
+    stores: stores.map((fees) => ({ ...fees.store, ...toFeeSum([fees]) })),
 })

@@ -1,5 +1,5 @@
-// Contrato com o provedor de pagamento online (hoje, o Mercado Pago). O
-// PaymentService só conhece esta interface; os testes usam um dublê.
+// Contrato com o provedor de pagamento online (hoje, o Mercado Pago). Os
+// serviços só conhecem estas interfaces; os testes usam um dublê.
 
 export interface GatewayPix {
     // copia-e-cola
@@ -10,28 +10,33 @@ export interface GatewayPix {
     ticketUrl: string
 }
 
-// Uma order do Mercado Pago, só com o que a loja usa
-export interface GatewayOrder {
+// Um pagamento do Mercado Pago, só com o que a loja usa
+export interface GatewayPayment {
     id: string
-    // created, processed, action_required, processing, failed, canceled, refunded
+    // pending, approved, authorized, in_process, in_mediation, rejected,
+    // cancelled, refunded, charged_back
     status: string
     statusDetail: string
     // id do nosso pedido
     externalReference: string
-    paymentId: string | null
+    amountCents: number
     pix: GatewayPix | null
 }
 
 export type GatewayPaymentMethod =
-    | { kind: 'pix'; expiresInMinutes: number }
+    | { kind: 'pix'; expiresAt: Date }
     // token gerado no navegador pelo MercadoPago.js; paymentMethodId é a bandeira (visa, master...)
     | { kind: 'card'; token: string; paymentMethodId: string; installments: number }
 
-export interface NewGatewayOrder {
-    // o mesmo valor devolve a mesma order: repetir a chamada não cobra duas vezes
+export interface NewGatewayPayment {
+    // o mesmo valor devolve o mesmo pagamento: repetir a chamada não cobra duas vezes
     idempotencyKey: string
     externalReference: string
+    description: string
     amountCents: number
+    // parte da plataforma; o resto fica com o dono do token, que paga a tarifa
+    // do Mercado Pago
+    applicationFeeCents: number
     payer: {
         email: string
         firstName?: string
@@ -40,13 +45,36 @@ export interface NewGatewayOrder {
     method: GatewayPaymentMethod
 }
 
+export type RefundOutcome = 'refunded' | 'processing'
+
+// Cobranças na conta da loja: sellerToken é o acesso que ela autorizou (OAuth)
 export interface PaymentGateway {
-    createOrder(input: NewGatewayOrder): Promise<GatewayOrder>
-    getOrder(id: string): Promise<GatewayOrder>
-    // só para orders ainda não pagas
-    cancelOrder(id: string, idempotencyKey: string): Promise<GatewayOrder>
-    // estorno total de uma order paga
-    refundOrder(id: string, idempotencyKey: string): Promise<GatewayOrder>
+    createPayment(sellerToken: string, input: NewGatewayPayment): Promise<GatewayPayment>
+    getPayment(sellerToken: string, id: string): Promise<GatewayPayment>
+    // só para pagamentos ainda não aprovados
+    cancelPayment(sellerToken: string, id: string, idempotencyKey: string): Promise<GatewayPayment>
+    // Estorno total de um pagamento aprovado: a loja e a plataforma devolvem cada
+    // uma a sua parte
+    refundPayment(sellerToken: string, id: string, idempotencyKey: string): Promise<RefundOutcome>
+}
+
+// Acesso à conta de uma loja, como o Mercado Pago devolve
+export interface SellerCredentials {
+    // user_id do vendedor
+    providerUserId: string
+    accessToken: string
+    // vale uma vez só: cada renovação devolve outro
+    refreshToken: string | null
+    expiresInSeconds: number
+    // false: credencial de teste
+    liveMode: boolean
+}
+
+export interface SellerAuthGateway {
+    // página do Mercado Pago em que o dono da conta autoriza a plataforma
+    authorizationUrl(input: { state: string; redirectUri: string }): string
+    exchangeCode(input: { code: string; redirectUri: string }): Promise<SellerCredentials>
+    refresh(refreshToken: string): Promise<SellerCredentials>
 }
 
 // Falha na conversa com o provedor. status 0 = sem resposta (rede, tempo esgotado)
@@ -64,26 +92,38 @@ export class GatewayError extends Error {
     get isTransient(): boolean {
         return this.status === 0 || this.status >= 500 || this.status === 429
     }
+
+    // o token da loja não vale mais (revogado ou vencido)
+    get isUnauthorized(): boolean {
+        return this.status === 401
+    }
 }
 
-// O que a order do provedor significa para o pedido
+// O que o pagamento do provedor significa para o pedido
 export type PaymentOutcome = 'approved' | 'pending' | 'failed' | 'canceled' | 'expired' | 'refunded'
 
-export const outcomeOf = ({ status, statusDetail }: Pick<GatewayOrder, 'status' | 'statusDetail'>): PaymentOutcome => {
+export const outcomeOf = ({
+    status,
+    statusDetail,
+}: Pick<GatewayPayment, 'status' | 'statusDetail'>): PaymentOutcome => {
     switch (status) {
-        case 'processed':
-            return statusDetail === 'refunded' || statusDetail === 'partially_refunded' ? 'refunded' : 'approved'
+        // Estorno parcial (a loja devolveu um item pelo Mercado Pago) continua
+        // aprovado. Em disputa, o dinheiro foi pago e ainda não voltou.
+        case 'approved':
+        case 'in_mediation':
+            return 'approved'
         case 'refunded':
             return 'refunded'
-        case 'failed':
+        case 'charged_back':
+            // contestação no cartão: volta para o cliente, a não ser que a loja ganhe
+            return statusDetail === 'reimbursed' ? 'approved' : 'refunded'
+        case 'rejected':
             return 'failed'
-        case 'canceled':
         case 'cancelled':
+        case 'canceled':
             return statusDetail === 'expired' ? 'expired' : 'canceled'
-        case 'expired':
-            return 'expired'
         default:
-            // created, action_required (Pix esperando), processing (cartão em análise)
+            // pending (Pix esperando), in_process (cartão em análise), authorized
             return 'pending'
     }
 }

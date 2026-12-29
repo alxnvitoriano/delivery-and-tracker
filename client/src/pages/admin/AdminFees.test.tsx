@@ -6,7 +6,7 @@ import { getFeeReport } from '../../services/orders'
 import { currentMonth, monthLabel, shiftMonth } from '../../utils/revenue'
 import AdminFees from './AdminFees'
 
-// Taxas da plataforma: quanto cada loja deve no mês.
+// Taxas da plataforma: quanto já caiu no Mercado Pago e quanto cada loja deve no mês.
 
 vi.mock('../../services/orders', () => ({ getFeeReport: vi.fn() }))
 
@@ -17,6 +17,7 @@ const reportOf = (
     month,
     total: stores.reduce((sum, { total }) => sum + total, 0),
     platformFee: stores.reduce((sum, { platformFee }) => sum + platformFee, 0),
+    onlineFee: stores.reduce((sum, { onlineFee }) => sum + onlineFee, 0),
     orders: stores.reduce((sum, { orders }) => sum + orders, 0),
     stores,
 })
@@ -28,6 +29,7 @@ const STORES: FeeReport['stores'] = [
         name: 'Del Lanches',
         total: 1250.5,
         platformFee: 39.6,
+        onlineFee: 29.7,
         orders: 40,
     },
     {
@@ -36,6 +38,7 @@ const STORES: FeeReport['stores'] = [
         name: 'Açaí da Praia',
         total: 28,
         platformFee: 0.99,
+        onlineFee: 0,
         orders: 1,
     },
 ]
@@ -60,9 +63,18 @@ describe('taxas das lojas', () => {
         expect(
             screen.getAllByRole('listitem').map((item) => item.textContent)
         ).toEqual([
-            'Del Lanches40 pedidos entregues · R$ 1.250,50 em vendasR$ 39,60',
-            'Açaí da Praia1 pedido entregue · R$ 28,00 em vendasR$ 0,99',
+            'Del Lanches40 pedidos entregues · R$ 1.250,50 em vendasR$ 39,60R$ 9,90 a receber',
+            'Açaí da Praia1 pedido entregue · R$ 28,00 em vendasR$ 0,99R$ 0,99 a receber',
         ])
+    })
+
+    it('separa o que já caiu no Mercado Pago do que falta receber das lojas', async () => {
+        render(<AdminFees />)
+
+        const online = await screen.findByText('Já no seu Mercado Pago')
+        expect(online.nextElementSibling?.textContent).toBe('R$ 29,70')
+        const missing = screen.getByText('A receber das lojas')
+        expect(missing.nextElementSibling?.textContent).toBe('R$ 10,89')
     })
 
     it('volta e avança os meses, sem passar do atual', async () => {

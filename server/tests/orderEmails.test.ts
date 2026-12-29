@@ -28,6 +28,7 @@ let banana: Product
 beforeEach(async () => {
     ctx = await startTestApp()
     adminToken = (await ctx.loginAs(UserRole.ADMIN)).accessToken
+    await ctx.connectSeller()
     customer = await ctx.loginAs(UserRole.CLIENTE, { name: 'Ana Cliente' })
     partner = await ctx.loginAs(UserRole.ENTREGADOR, { name: 'Carlos Entregador' })
     await ctx.repos.users.setAvailability(partner.record.id, true)
@@ -119,7 +120,7 @@ describe('e-mail de pedido recebido', () => {
         const order = await place({ paymentMethod: 'PIX' })
         assert.deepEqual(kinds(), [])
 
-        ctx.gateway.pay(ctx.gateway.lastOrderId())
+        ctx.gateway.pay(ctx.gateway.lastPaymentId())
         // a página consulta o Mercado Pago no máximo a cada 5 s
         ctx.clock.advance(6_000)
         assert.equal((await getOrder(order.id)).status, 'PENDING')
@@ -135,7 +136,7 @@ describe('e-mail de pedido recebido', () => {
         await placeCard()
         assert.deepEqual(kinds(), ['received'])
 
-        ctx.gateway.willCreate({ status: 'failed', statusDetail: 'rejected_by_issuer' })
+        ctx.gateway.willCreate({ status: 'rejected', statusDetail: 'cc_rejected_other_reason' })
         const res = await post('/api/orders', customer.accessToken, {
             items: [{ productId: banana.id, quantity: 1 }],
             addressId,
@@ -278,7 +279,7 @@ describe('e-mail de pedido novo para a loja', () => {
         const order = await place({ paymentMethod: 'PIX' })
         assert.equal(ctx.mail.ordersOf('new_order').length, 0)
 
-        ctx.gateway.pay(ctx.gateway.lastOrderId())
+        ctx.gateway.pay(ctx.gateway.lastPaymentId())
         ctx.clock.advance(6_000)
         await getOrder(order.id)
         ctx.clock.advance(6_000)
@@ -287,7 +288,7 @@ describe('e-mail de pedido novo para a loja', () => {
     })
 
     it('cartão recusado não avisa a loja', async () => {
-        ctx.gateway.willCreate({ status: 'failed', statusDetail: 'rejected_by_issuer' })
+        ctx.gateway.willCreate({ status: 'rejected', statusDetail: 'cc_rejected_other_reason' })
         await post('/api/orders', customer.accessToken, {
             items: [{ productId: banana.id, quantity: 2 }],
             addressId,

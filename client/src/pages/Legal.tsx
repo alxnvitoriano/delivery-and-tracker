@@ -18,7 +18,7 @@ const LEGAL = {
     address: 'Rua Santa Catarina, Mucuri/BA',
     // canal para pedidos sobre dados pessoais (encarregado, na LGPD)
     email: 'alxnvtn@gmail.com',
-    updatedAt: '27 de dezembro de 2026',
+    updatedAt: '29 de dezembro de 2026',
 }
 
 // trecho a preencher: destacado até alguém trocar o texto
@@ -129,9 +129,10 @@ export function PrivacyPage() {
                     </li>
                     <li>
                         <strong>Pagamento online (Pix ou cartão):</strong> feito
-                        no Mercado Pago. Não recebemos nem guardamos o número do
-                        cartão; guardamos só a identificação e a situação do
-                        pagamento.
+                        no Mercado Pago, que recebe o seu nome, o seu e-mail e,
+                        no cartão, o CPF do titular. Não recebemos nem guardamos
+                        o número do cartão; guardamos só a identificação e a
+                        situação do pagamento.
                     </li>
                     <li>
                         <strong>Entregadores:</strong> o CPF, o tipo de veículo
@@ -143,7 +144,9 @@ export function PrivacyPage() {
                     </li>
                     <li>
                         <strong>Lojas:</strong> nome, telefone e endereço da
-                        loja e os dados de quem a administra.
+                        loja e os dados de quem a administra. Se a loja receber
+                        online, também o número da conta dela no Mercado Pago e
+                        a autorização para cobrar e estornar, guardada cifrada.
                     </li>
                     <li>
                         <strong>Dados técnicos:</strong> endereço IP, data e
@@ -199,7 +202,9 @@ export function PrivacyPage() {
                     <li>
                         <strong>A loja do pedido:</strong> o seu nome, telefone,
                         endereço de entrega e os itens, para preparar e
-                        entregar. O seu e-mail não vai para a loja.
+                        entregar. O seu e-mail não aparece no painel da loja; no
+                        pagamento online, a cobrança é feita na conta do Mercado
+                        Pago dela, que pode mostrar os dados de quem pagou.
                     </li>
                     <li>
                         <strong>O entregador do pedido:</strong> nome, telefone
@@ -410,8 +415,9 @@ export function TermsPage() {
                     </li>
                     <li>
                         O pagamento online (Pix ou cartão), quando disponível, é
-                        feito no Mercado Pago. O pedido só vai para a loja
-                        depois que o pagamento é aprovado.
+                        feito no Mercado Pago, na conta da própria loja. O
+                        pedido só vai para a loja depois que o pagamento é
+                        aprovado.
                     </li>
                     <li>
                         Cada pedido tem uma taxa de serviço fixa de{' '}
@@ -475,6 +481,19 @@ export function TermsPage() {
                         MucuriFood. No pagamento na entrega, a loja recebe a
                         taxa junto com o total e a repassa ao MucuriFood. As
                         lojas serão avisadas antes do primeiro repasse.
+                    </li>
+                    <li>
+                        Para receber online, a loja conecta a própria conta do
+                        Mercado Pago. O Mercado Pago separa cada pagamento na
+                        hora: a taxa de serviço vai para o MucuriFood e o resto
+                        cai na conta da loja, já sem a tarifa do Mercado Pago,
+                        que é paga pela loja. Os prazos e as tarifas são os do
+                        Mercado Pago.
+                    </li>
+                    <li>
+                        No estorno de um pedido pago online, cada conta devolve
+                        a parte que recebeu. A loja mantém saldo no Mercado Pago
+                        para isso.
                     </li>
                     <li>
                         A plataforma pode suspender uma loja que descumpra estes

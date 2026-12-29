@@ -4,6 +4,7 @@ import { PrismaAddressRepository, type AddressRepository } from './AddressReposi
 import { PrismaOptionGroupRepository, type OptionGroupRepository } from './OptionGroupRepository.js'
 import { PrismaOrderRepository, type OrderRepository } from './OrderRepository.js'
 import { PrismaPasswordResetTokenRepository, type PasswordResetTokenRepository } from './PasswordResetTokenRepository.js'
+import { PrismaPaymentAccountRepository, type PaymentAccountRepository } from './PaymentAccountRepository.js'
 import { PrismaProductRepository, type ProductRepository } from './ProductRepository.js'
 import { PrismaPushSubscriptionRepository, type PushSubscriptionRepository } from './PushSubscriptionRepository.js'
 import { PrismaRateLimitRepository, type RateLimitRepository } from './RateLimitRepository.js'
@@ -21,6 +22,8 @@ export interface Repositories {
     optionGroups: OptionGroupRepository
     addresses: AddressRepository
     orders: OrderRepository
+    // contas do Mercado Pago em que as lojas recebem online
+    paymentAccounts: PaymentAccountRepository
     reviews: ReviewRepository
     store: StoreRepository
     // exclusão da conta a pedido do titular
@@ -39,6 +42,7 @@ export const createPrismaRepositories = (prisma: PrismaClient): Repositories => 
     optionGroups: new PrismaOptionGroupRepository(prisma),
     addresses: new PrismaAddressRepository(prisma),
     orders: new PrismaOrderRepository(prisma),
+    paymentAccounts: new PrismaPaymentAccountRepository(prisma),
     reviews: new PrismaReviewRepository(prisma),
     store: new PrismaStoreRepository(prisma),
     accounts: new PrismaAccountRepository(prisma),

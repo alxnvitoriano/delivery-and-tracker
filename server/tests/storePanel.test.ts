@@ -313,8 +313,11 @@ describe('lojista: pedidos só da loja dele', () => {
         assert.equal((await ctx.repos.orders.findById(pedidoA.id))?.status, 'PENDING')
     })
 
-    it('o estorno do Mercado Pago fica só com o ADMIN', async () => {
-        forbidden(await call('POST', `/api/orders/${pedidoB.id}/refund`, lojistaB.accessToken))
+    // o dinheiro está na conta do Mercado Pago da loja: é ela quem devolve
+    it('tenta de novo só o estorno de pedido da loja dele', async () => {
+        notFound(await call('POST', `/api/orders/${pedidoA.id}/refund`, lojistaB.accessToken))
+        const res = await call('POST', `/api/orders/${pedidoB.id}/refund`, lojistaB.accessToken)
+        assert.match(expectError(res, 400, ErrorCode.INVALID_OPERATION).message, /não tem estorno pendente/)
     })
 })
 

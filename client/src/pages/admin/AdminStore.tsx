@@ -3,6 +3,7 @@ import toast from 'react-hot-toast'
 import { Loader2Icon, MapPinIcon, PowerIcon, StoreIcon } from 'lucide-react'
 import type { PanelStore } from '../../types'
 import LocationFields from '../../components/Address/LocationFields'
+import PaymentAccountCard from '../../components/Admin/PaymentAccountCard'
 import PhotoField from '../../components/Admin/PhotoField'
 import { Field } from '../../components/FormField'
 import LoadError from '../../components/LoadError'
@@ -540,6 +541,10 @@ export default function AdminStore() {
             <OpenToggle
                 store={store}
                 onSaved={storeSaved}
+            />
+            <PaymentAccountCard
+                key={store.id}
+                storeId={store.id}
             />
             {/* salvar remonta o formulário com os dados salvos; abrir ou
                 fechar a loja não apaga o que está sendo digitado no outro */}
