@@ -151,7 +151,9 @@ export class OrderService {
         }
         const { payments } = this.deps
         const online = isOnlinePayment(input.paymentMethod)
-        if (online && !payments.enabled) {
+        // a conta da loja que recebe; sem ela, a loja só aceita pagamento na entrega
+        const account = online ? await payments.accountFor(cart.store.id) : null
+        if (online && !account) {
             throw Errors.validation({ paymentMethod: 'Pagamento online indisponível no momento. Escolha pagar na entrega.' })
         }
         if (input.card && input.card.installments > payments.cardMaxInstallments) {
@@ -167,9 +169,11 @@ export class OrderService {
                 // online: a loja só vê o pedido depois de pago
                 status: online ? OrderStatus.AWAITING_PAYMENT : OrderStatus.PENDING,
                 paymentMethod: input.paymentMethod,
-                payment: online
+                payment: account
                     ? {
+                          accountId: account.id,
                           amountCents: cart.totalCents,
+                          applicationFeeCents: cart.platformFeeCents,
                           expiresAt: input.paymentMethod === PaymentMethod.PIX ? payments.pixExpiresAt(this.deps.clock()) : null,
                       }
                     : null,
@@ -273,15 +277,16 @@ export class OrderService {
     }
 
     // ADMIN: a taxa da plataforma nos pedidos entregues num mês (AAAA-MM), por loja.
-    // É só o registro do que cada loja deve; nada é cobrado por aqui.
+    // A dos pedidos pagos online já caiu na conta da plataforma; a dos pagos na
+    // entrega é só o registro do que a loja deve (nada é cobrado por aqui).
     fees(month: string): Promise<StoreFees[]> {
         return this.deps.orders.feesByStore(monthRange(month))
     }
 
-    // ADMIN: tenta de novo o estorno automático que falhou (o dinheiro online
-    // está na conta da plataforma)
-    async retryRefund(id: string): Promise<OrderDetails> {
-        return this.deps.payments.retryRefund(await this.findOrFail(id))
+    // loja: tenta de novo o estorno automático que falhou (o dinheiro sai da
+    // conta dela, que pode ter ficado sem saldo)
+    async retryRefund(id: string, viewer: AuthUser): Promise<OrderDetails> {
+        return this.deps.payments.retryRefund(await this.findForStore(id, viewer))
     }
 
     // loja: aceita o pedido
@@ -434,12 +439,6 @@ export class OrderService {
     private async page(filter: Omit<OrderListFilter, 'skip' | 'take'>, page: number, limit: number): Promise<OrderPage> {
         const { items, total } = await this.deps.orders.list({ ...filter, skip: (page - 1) * limit, take: limit })
         return { items, total, page, limit }
-    }
-
-    private async findOrFail(id: string): Promise<OrderDetails> {
-        const order = await this.deps.orders.findById(id)
-        if (!order) throw Errors.notFound(ORDER_NOT_FOUND_MESSAGE)
-        return order
     }
 
     // pedido de outra loja responde como inexistente

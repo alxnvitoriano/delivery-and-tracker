@@ -21,9 +21,9 @@ Nunca coloque essas URLs no git nem em arquivos do projeto.
 1. Com o `render.yaml` já na `main`, entre no Render e conecte sua conta do GitHub.
 2. **New → Blueprint** e escolha o repositório `delivery-and-tracker`.
 3. O Render lê o `render.yaml` e pede os valores marcados com `sync: false`:
-   cole `DATABASE_URL` e `DATABASE_URL_UNPOOLED` do passo 1, e as três do
-   Mercado Pago (passo 2.1). Sem o Mercado Pago, deixe as três vazias: a loja
-   aceita só pagamento na entrega.
+   cole `DATABASE_URL` e `DATABASE_URL_UNPOOLED` do passo 1, e as cinco do
+   Mercado Pago (passo 2.1). Sem o Mercado Pago, deixe as cinco vazias: as lojas
+   aceitam só pagamento na entrega.
    O `JWT_ACCESS_SECRET` é gerado pelo próprio Render.
 4. Confirme. O primeiro build instala e compila o front e o servidor (alguns minutos).
 5. Teste `https://<nome-do-serviço>.onrender.com/api/health`: deve responder
@@ -42,36 +42,75 @@ O que o `render.yaml` define:
 `CORS_ORIGINS` e `APP_URL` podem ficar vazios: no Render valem a URL pública do serviço.
 Com domínio próprio, defina os dois com o domínio (ex.: `https://mucurifood.com.br`).
 
-### 2.1 Mercado Pago (Pix e cartão online)
+### 2.1 Mercado Pago (Pix e cartão online, com divisão automática)
 
-1. No [painel de desenvolvedores](https://www.mercadopago.com.br/developers/panel/app),
-   crie uma aplicação do tipo **Pagamentos online → Checkout Transparente** (API de Orders).
-2. Em **Credenciais de produção**, copie o *Access Token* e a *Public Key* para
-   `MERCADO_PAGO_ACCESS_TOKEN` e `MERCADO_PAGO_PUBLIC_KEY` no Render.
-3. Em **Webhooks → Configurar notificações**, modo produção:
-   - URL: `https://<nome-do-serviço>.onrender.com/api/payments/webhook`
-   - evento: **Order (Mercado Pago)**
+Em cada pagamento online, o Mercado Pago separa o dinheiro na hora: a taxa de serviço
+(R$ 0,99) vai para a conta da **plataforma** e o resto para a conta da **loja**. Para isso,
+cada loja autoriza a própria conta uma vez, em **Minha loja → Receber online**. Loja sem
+conta conectada só oferece pagamento na entrega.
+
+**Uma vez, na conta do Mercado Pago da plataforma:**
+
+1. No [painel de desenvolvedores](https://www.mercadopago.com.br/developers/panel/app), crie
+   uma aplicação **Pagamentos online → Checkout Transparente (API de Pagamentos)**, no modelo
+   **Marketplace**.
+2. Nos detalhes da aplicação:
+   - **URLs de redirecionamento**: `https://<site>/conectar-mercado-pago`, exatamente assim,
+     sem barra no fim. `<site>` é o domínio do `APP_URL`;
+   - deixe o **PKCE desligado** (o servidor não envia o `code_verifier`).
+3. Em **Credenciais de produção**, copie para o painel da hospedagem:
+   - *Public Key* → `MERCADO_PAGO_PUBLIC_KEY`
+   - *Client ID* → `MERCADO_PAGO_CLIENT_ID`
+   - *Client Secret* → `MERCADO_PAGO_CLIENT_SECRET`
+
+   O *Access Token* da plataforma não é usado: cada cobrança usa a autorização da loja.
+4. Gere a `MERCADO_PAGO_TOKEN_KEY`, que cifra no banco a autorização das lojas:
+   `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`.
+   Guarde uma cópia: se ela mudar, todas as lojas precisam conectar de novo, e os estornos
+   de pedidos antigos param até lá.
+5. Em **Webhooks → Configurar notificações**, modo produção:
+   - URL: `https://<site>/api/payments/webhook`
+   - evento: **Pagamentos**
    - salve e copie a **assinatura secreta** para `MERCADO_PAGO_WEBHOOK_SECRET`.
-4. Redeploy. O log de início mostra `Pagamento online (Mercado Pago): ligado`.
+6. Redeploy. O log de início mostra `Pagamento online (Mercado Pago): ligado`.
+
+**Em cada loja:** o lojista entra em **Minha loja → Receber online → Conectar Mercado Pago**,
+entra com a conta **da loja** (diferente da conta da plataforma, com a identidade já
+verificada no Mercado Pago) e autoriza. Entrar com a conta errada manda o dinheiro para a
+conta errada: confira o número da conta que aparece no painel.
+
+**Antes de abrir para os clientes**, faça um pedido real de valor baixo em cada forma de
+pagamento e confira as duas contas:
+
+- um **Pix pago por outro banco** (não pelo app do Mercado Pago). A documentação da divisão
+  fala em pagamentos com saldo entre contas do Mercado Pago, e só um Pix de fora confirma
+  que o caso mais comum funciona;
+- um cartão de crédito;
+- o cancelamento de um deles, para ver o estorno sair das duas contas.
 
 Como funciona: o pedido online nasce *aguardando pagamento* e só aparece para a loja
 depois de pago. Um Pix não pago em 30 minutos (`PIX_EXPIRATION_MINUTES`) e um cartão
-recusado cancelam o pedido. Cancelar um pedido pago estorna o
-valor inteiro, e um pagamento aprovado depois do cancelamento também é estornado, quando
-chega o aviso do Mercado Pago; se o estorno falhar, o pedido mostra **Estorno pendente** e o admin
-tenta de novo pelo detalhe do pedido. O servidor confere os pagamentos pendentes a
-cada minuto, além do webhook.
+recusado cancelam o pedido. O servidor confere os pagamentos pendentes a cada minuto, além
+do webhook (no Vercel, só o webhook e a página do pedido).
 
-**Testes locais:** use as credenciais de *teste* no `server/.env` (no painel, ambiente
-"Teste"; elas também começam com `APP_USR-`). Pix é aprovado quando o nome do pagador é
-`APRO`. No cartão, use os
-[cartões de teste](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/resources/test-cards)
-atuais (Mastercard `5480 8328 0103 3311`, CVV `123`, vencimento `11/30`, CPF `12345678909`)
-com o titular `APRO` (aprovado) ou `OTHE` (recusado); números antigos que circulam por aí
-são recusados como uso real. Para o estorno funcionar no teste, o cliente da loja precisa
-usar o e-mail de uma **conta compradora de teste** (painel → Contas de teste); com outro
-e-mail o pagamento é aprovado, mas o estorno falha e o pedido fica "Estorno pendente". O webhook não chega no
-`localhost`: a página do pedido consulta o Mercado Pago sozinha.
+- **Tarifa do Mercado Pago:** sai da parte da loja. A plataforma recebe a taxa inteira.
+- **Estorno:** cancelar um pedido pago devolve o valor inteiro ao cliente, tirando de cada
+  conta a parte dela; um pagamento aprovado depois do cancelamento também é estornado,
+  quando chega o aviso do Mercado Pago. Se a loja não tiver saldo, o estorno falha e o pedido
+  mostra **Estorno pendente**: a loja (ou o admin) põe saldo e tenta de novo pelo detalhe do
+  pedido.
+- **Validade da autorização:** 180 dias, renovada sozinha a partir do 150º quando a loja usa
+  o pagamento online. Uma loja parada por mais tempo, ou que revogue o acesso no Mercado
+  Pago, volta para o pagamento na entrega até conectar de novo.
+- **Troca de conta:** os estornos de pedidos antigos continuam saindo da conta que recebeu.
+
+**Testes locais:** use as credenciais de *teste* da aplicação no `server/.env`, com
+`MERCADO_PAGO_TEST_MODE=true`, e conecte uma **conta vendedora de teste** (painel → Contas de
+teste). No cartão, use os
+[cartões de teste](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-payments/additional-content/your-integrations/test/cards)
+com o titular `APRO` (aprovado) ou `OTHE` (recusado) e, no cliente da loja, o e-mail de uma
+**conta compradora de teste**. O webhook não chega no `localhost`: a página do pedido consulta
+o Mercado Pago sozinha.
 
 ### 2.2 E-mail (Brevo)
 
@@ -238,7 +277,8 @@ caminho completo (`/api/orders`), igual ao do Render.
    (`VERCEL_PROJECT_PRODUCTION_URL`). Deixe marcada a opção de expor as variáveis de
    sistema do Vercel.
 3. Deploy. As migrations continuam manuais, como na seção 6 (`prisma migrate deploy`).
-4. No Mercado Pago, o webhook passa a ser `https://<domínio>/api/payments/webhook`.
+4. No Mercado Pago, o webhook passa a ser `https://<domínio>/api/payments/webhook`, e a URL
+   de redirecionamento, `https://<domínio>/conectar-mercado-pago`.
 
 Diferenças em relação ao Render, porque cada requisição roda numa função serverless:
 

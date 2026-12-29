@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react'
 import toast from 'react-hot-toast'
 import { Loader2Icon, RotateCcwIcon } from 'lucide-react'
 import type { Order } from '../../types'
-import { useAuth } from '../../context/useAuth'
 import { errorMessage } from '../../services/api'
 import { retryRefund } from '../../services/orders'
 import { formatZip } from '../../utils/address'
@@ -50,8 +49,6 @@ export default function OrderDetailsModal({
 }: Props) {
     const { shippingAddress: address, customer, payment } = order
     const [refunding, setRefunding] = useState(false)
-    // o dinheiro online fica na conta da plataforma: só o ADMIN refaz o estorno
-    const canRetryRefund = useAuth().user?.role === 'ADMIN'
 
     const paymentLine = () => {
         if (!isOnlinePayment(order.paymentMethod) || !payment)
@@ -130,12 +127,10 @@ export default function OrderDetailsModal({
                         <div className="mt-2 rounded-xl bg-red-50 p-3">
                             <p className="text-red-700">
                                 O pedido foi cancelado, mas o estorno no Mercado
-                                Pago falhou. O cliente ainda não recebeu o valor
-                                de volta.
-                                {!canRetryRefund &&
-                                    ' Fale com a plataforma para refazer o estorno.'}
+                                Pago não foi concluído. O cliente ainda não
+                                recebeu o valor de volta. Confira se há saldo na
+                                conta do Mercado Pago da loja e tente de novo.
                             </p>
-                            {canRetryRefund && (
                             <button
                                 type="button"
                                 onClick={handleRetryRefund}
@@ -149,7 +144,6 @@ export default function OrderDetailsModal({
                                 )}
                                 Tentar estorno de novo
                             </button>
-                            )}
                         </div>
                     )}
                 </Section>

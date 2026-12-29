@@ -2,13 +2,20 @@ import type { PaymentConfig } from '../types'
 import { request } from './api'
 import type { CardPaymentInput } from './orders'
 
-// Pagamento online pelo Mercado Pago: a API diz se está ligado e qual a chave
-// pública; o formulário de cartão vem do MercadoPago.js, que gera o token no
+// Pagamento online pelo Mercado Pago: a API diz se a loja recebe online e qual a
+// chave pública; o formulário de cartão vem do MercadoPago.js, que gera o token no
 // navegador (o número do cartão nunca chega à nossa API).
 
-export const getPaymentConfig = async (signal?: AbortSignal) =>
-    (await request<{ payments: PaymentConfig }>('/payments/config', { signal }))
-        .payments
+export const getPaymentConfig = async (
+    storeId: string,
+    signal?: AbortSignal
+) => {
+    const data = await request<{ payments: PaymentConfig }>(
+        `/payments/config?storeId=${encodeURIComponent(storeId)}`,
+        { signal }
+    )
+    return data.payments
+}
 
 const SDK_URL = 'https://sdk.mercadopago.com/js/v2'
 

@@ -18,8 +18,9 @@ const stepClass =
     'bg-app-cream text-app-text-light hover:bg-app-cream-dark rounded-lg p-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40'
 
 // Taxas de serviço, só para o ADMIN: o que os clientes de cada loja pagaram à
-// plataforma em cada mês. É o registro do valor; o acerto com as lojas, que recebem
-// a taxa junto no pagamento na entrega, é combinado fora do app.
+// plataforma em cada mês. No pagamento online, a taxa cai sozinha na conta da
+// plataforma; no pagamento na entrega, a loja recebe a taxa junto, e o acerto é
+// combinado fora do app.
 export default function AdminFees() {
     const [month, setMonth] = useState(currentMonth)
     const { data, error, reload } = useRemoteData(
@@ -86,6 +87,12 @@ export default function AdminFees() {
     )
 }
 
+// o que a loja recebeu na entrega e ainda precisa repassar; em centavos, porque
+// 2.97 - 1.98 não dá 0.99 exato
+const toCollect = (fees: { platformFee: number; onlineFee: number }) =>
+    (Math.round(fees.platformFee * 100) - Math.round(fees.onlineFee * 100)) /
+    100
+
 function Report({ report }: { report: FeeReport }) {
     if (report.stores.length === 0)
         return (
@@ -103,6 +110,24 @@ function Report({ report }: { report: FeeReport }) {
                 <p className="text-app-text-light text-sm">
                     {formatDeliveredCount(report.orders)}
                 </p>
+                <dl className="mt-4 grid max-w-md grid-cols-2 gap-4 text-sm">
+                    <div>
+                        <dt className="text-app-text-light">
+                            Já no seu Mercado Pago
+                        </dt>
+                        <dd className="font-semibold text-zinc-900">
+                            {formatPrice(report.onlineFee)}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-app-text-light">
+                            A receber das lojas
+                        </dt>
+                        <dd className="font-semibold text-zinc-900">
+                            {formatPrice(toCollect(report))}
+                        </dd>
+                    </div>
+                </dl>
             </div>
             <ul className="divide-app-border mt-4 divide-y">
                 {report.stores.map((store) => (
@@ -119,9 +144,14 @@ function Report({ report }: { report: FeeReport }) {
                                 {formatPrice(store.total)} em vendas
                             </p>
                         </div>
-                        <p className="shrink-0 font-semibold text-zinc-900 tabular-nums">
-                            {formatPrice(store.platformFee)}
-                        </p>
+                        <div className="shrink-0 text-right tabular-nums">
+                            <p className="font-semibold text-zinc-900">
+                                {formatPrice(store.platformFee)}
+                            </p>
+                            <p className="text-app-text-light text-sm">
+                                {formatPrice(toCollect(store))} a receber
+                            </p>
+                        </div>
                     </li>
                 ))}
             </ul>

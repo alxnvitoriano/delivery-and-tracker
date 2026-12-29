@@ -190,6 +190,9 @@ export interface PublicFeeReport {
     // somas de todas as lojas, em reais; total é a parte delas, sem a taxa
     total: number
     platformFee: number
+    // parte da taxa que já caiu na conta da plataforma, dos pedidos pagos online;
+    // o resto está com as lojas, que receberam na entrega
+    onlineFee: number
     orders: number
-    stores: (PublicOrderStore & { total: number; platformFee: number; orders: number })[]
+    stores: (PublicOrderStore & { total: number; platformFee: number; onlineFee: number; orders: number })[]
 }

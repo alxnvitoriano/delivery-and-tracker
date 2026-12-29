@@ -23,9 +23,10 @@ import type { PushMessage, PushResult, PushSender } from '../../src/services/Pus
 import type { UserWithProfile } from '../../src/types/auth.js'
 import { hashPassword } from '../../src/utils/password.js'
 import { REFRESH_COOKIE_NAME } from '../../src/utils/refreshCookie.js'
+import { TokenCipher } from '../../src/utils/tokenCipher.js'
 import { FakeGeoProvider } from './fakeGeoProvider.js'
 import { FakeImageStorage } from './fakeImageStorage.js'
-import { FakePaymentGateway } from './fakePaymentGateway.js'
+import { FakePaymentGateway, FakeSellerAuth, TEST_SELLER_ID, TEST_SELLER_TOKEN } from './fakePaymentGateway.js'
 import {
     createInMemoryRepositories,
     PRIMARY_STORE_ID,
@@ -38,6 +39,8 @@ export const MINUTE_MS = 60_000
 export const DAY_MS = 24 * 60 * MINUTE_MS
 // segredo dos webhooks do Mercado Pago falso
 export const TEST_WEBHOOK_SECRET = 'segredo-do-webhook-de-teste'
+// cifra os tokens das lojas nos testes
+const TEST_TOKEN_KEY = 'chave-de-teste-com-mais-de-32-caracteres'
 
 // ---- formatos das respostas da API, para os testes ----
 
@@ -255,11 +258,15 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
     },
     payments: {
         mercadoPago: {
-            accessToken: 'TEST-access-token',
             publicKey: 'TEST-public-key',
+            clientId: '4934588586838432',
+            clientSecret: 'segredo-da-aplicacao',
+            tokenKey: TEST_TOKEN_KEY,
             webhookSecret: TEST_WEBHOOK_SECRET,
-            // nunca chamado: os testes usam o Mercado Pago falso
+            // nunca chamados: os testes usam o Mercado Pago falso
             apiUrl: 'http://127.0.0.1:9',
+            authUrl: 'http://127.0.0.1:9',
+            testMode: false,
         },
         pixExpirationMinutes: 30,
         cardMaxInstallments: 1,
@@ -325,7 +332,8 @@ export class TestContext {
         readonly gateway: FakePaymentGateway,
         readonly geo: FakeGeoProvider,
         readonly push: FakePushSender,
-        readonly images: FakeImageStorage
+        readonly images: FakeImageStorage,
+        readonly sellerAuth: FakeSellerAuth
     ) {}
 
     async request(method: string, path: string, options: RequestOptions = {}): Promise<ApiResponse> {
@@ -399,6 +407,26 @@ export class TestContext {
         return { ...session, record }
     }
 
+    // a loja já autorizou a conta dela do Mercado Pago (como no fim do OAuth);
+    // devolve o id da conta
+    async connectSeller(
+        storeId = PRIMARY_STORE_ID,
+        { sellerId = TEST_SELLER_ID, accessToken = TEST_SELLER_TOKEN, refreshToken = null as string | null, days = 180 } = {}
+    ): Promise<string> {
+        this.gateway.sellers.set(accessToken, sellerId)
+        const cipher = new TokenCipher(TEST_TOKEN_KEY)
+        const context = `${storeId}:${sellerId}`
+        const account = await this.repos.paymentAccounts.connect({
+            storeId,
+            providerUserId: sellerId,
+            accessToken: cipher.encrypt(accessToken, context),
+            refreshToken: refreshToken && cipher.encrypt(refreshToken, context),
+            expiresAt: new Date(this.clock.now().getTime() + days * DAY_MS),
+            connectedAt: this.clock.now(),
+        })
+        return account.id
+    }
+
     async close(): Promise<void> {
         this.server.closeAllConnections()
         this.server.close()
@@ -412,6 +440,7 @@ export async function startTestApp(overrides: TestOverrides = {}): Promise<TestC
     const mail = new FakeMailService()
     const clock = new TestClock(new Date('2026-12-12T12:00:00.000Z'))
     const gateway = new FakePaymentGateway()
+    const sellerAuth = new FakeSellerAuth()
     const geo = new FakeGeoProvider()
     const push = new FakePushSender()
     const images = new FakeImageStorage()
@@ -422,6 +451,7 @@ export async function startTestApp(overrides: TestOverrides = {}): Promise<TestC
         mailService: mail,
         clock: clock.now,
         paymentGateway: gateway,
+        sellerAuth,
         geoProvider: geo,
         pushSender: overrides.push === false ? null : push,
         imageStorage: overrides.images === false ? null : images,
@@ -430,5 +460,5 @@ export async function startTestApp(overrides: TestOverrides = {}): Promise<TestC
     await once(server, 'listening')
     const { port } = server.address() as AddressInfo
 
-    return new TestContext(`http://127.0.0.1:${port}`, server, repos, mail, clock, config, gateway, geo, push, images)
+    return new TestContext(`http://127.0.0.1:${port}`, server, repos, mail, clock, config, gateway, geo, push, images, sellerAuth)
 }

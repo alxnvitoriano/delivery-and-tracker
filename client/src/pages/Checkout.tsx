@@ -41,7 +41,8 @@ const Checkout = () => {
     const navigate = useNavigate()
     const location = useLocation()
     const { user } = useAuth()
-    const { items, cartTotal, cartCount, clearCart, syncWithQuote } = useCart()
+    const { items, cartStore, cartTotal, cartCount, clearCart, syncWithQuote } =
+        useCart()
 
     const [step, setStep] = useState<CheckoutStep>('address')
     // endereço escolhido; sem escolha, vale o padrão
@@ -56,10 +57,12 @@ const Checkout = () => {
     // regras de entrega da loja, para a estimativa antes da cotação chegar
     const { store } = useCartStore(hasItems)
 
-    // sem resposta da API, só os pagamentos na entrega
+    // Cada loja recebe na própria conta, e a que não conectou nenhuma só aceita
+    // pagamento na entrega. Sem resposta da API, também.
+    const storeId = hasItems ? (cartStore?.id ?? null) : null
     const paymentConfig = useRemoteData(
-        hasItems ? 'payment-config' : null,
-        getPaymentConfig
+        storeId === null ? null : `payment-config|${storeId}`,
+        (signal) => getPaymentConfig(storeId ?? '', signal)
     )
 
     const addressList = useRemoteData(

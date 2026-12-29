@@ -46,8 +46,8 @@ export const createOrderRouter = ({ controller, authenticate, locationLimiter }:
     router.post('/:id/confirm', store, controller.confirm)
     router.post('/:id/assign', store, controller.assign)
     router.post('/:id/cancel', authorize(UserRole.CLIENTE, UserRole.ADMIN, UserRole.LOJISTA), controller.cancel)
-    // o dinheiro online fica na conta da plataforma: só o ADMIN
-    router.post('/:id/refund', admin, controller.retryRefund)
+    // o dinheiro sai da conta da loja: ela mesma tenta de novo
+    router.post('/:id/refund', store, controller.retryRefund)
     router.post('/:id/pack', partner, controller.pack)
     router.post('/:id/dispatch', partner, controller.dispatch)
     router.post('/:id/deliver', partner, controller.deliver)

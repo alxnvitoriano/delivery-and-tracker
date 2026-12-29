@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { OFFLINE_PAYMENT_METHODS, OrderStatus, PaymentMethod, PaymentStatus } from '../../src/enums/OrderStatus.js'
 import { PartnerStatus } from '../../src/enums/PartnerStatus.js'
+import { PaymentAccountStatus } from '../../src/enums/PaymentAccountStatus.js'
 import { StoreStatus } from '../../src/enums/StoreStatus.js'
 import { UserRole } from '../../src/enums/UserRole.js'
 import { DuplicateEmailError, OrderItemChangedError } from '../../src/errors/AppError.js'
@@ -12,6 +13,7 @@ import type {
     OrderStatusEvent,
     PasswordResetToken,
     Payment,
+    PaymentAccount,
     Product,
     RefreshToken,
     Review,
@@ -48,6 +50,11 @@ import type {
     StoreFees,
     StatusChange,
 } from '../../src/repositories/OrderRepository.js'
+import type {
+    ConnectedAccountData,
+    PaymentAccountRepository,
+    PaymentAccountTokens,
+} from '../../src/repositories/PaymentAccountRepository.js'
 import type {
     NewPasswordResetToken,
     PasswordResetTokenRepository,
@@ -698,9 +705,11 @@ export class InMemoryOrderRepository implements OrderRepository {
             const record: Payment = {
                 id: randomUUID(),
                 orderId: order.id,
+                accountId: payment.accountId,
                 status: PaymentStatus.PENDING,
                 statusDetail: '',
                 amountCents: payment.amountCents,
+                applicationFeeCents: payment.applicationFeeCents,
                 providerOrderId: null,
                 providerPaymentId: null,
                 pixQrCode: null,
@@ -803,9 +812,9 @@ export class InMemoryOrderRepository implements OrderRepository {
         return this.details(order)
     }
 
-    async findByProviderOrderId(providerOrderId: string) {
+    async findByProviderPaymentId(providerPaymentId: string) {
         for (const payment of this.payments.values()) {
-            if (payment.providerOrderId === providerOrderId) return this.findById(payment.orderId)
+            if (payment.providerPaymentId === providerPaymentId) return this.findById(payment.orderId)
         }
         return null
     }
@@ -835,10 +844,10 @@ export class InMemoryOrderRepository implements OrderRepository {
     private applyPayment(orderId: string, update: PaymentUpdate): void {
         const current = this.payments.get(orderId)
         if (!current) throw new Error(`Pedido ${orderId} sem pagamento online`)
-        if (update.providerOrderId) {
+        if (update.providerPaymentId) {
             for (const other of this.payments.values()) {
-                if (other.orderId !== orderId && other.providerOrderId === update.providerOrderId) {
-                    throw new Error('UNIQUE Payment_providerOrderId_key')
+                if (other.orderId !== orderId && other.providerPaymentId === update.providerPaymentId) {
+                    throw new Error('UNIQUE Payment_providerPaymentId_key')
                 }
             }
         }
@@ -875,7 +884,12 @@ export class InMemoryOrderRepository implements OrderRepository {
             const day = businessDay(event.createdAt)
             if (day < start || day > end) continue
             const { id, slug, name } = this.stores.snapshot(order.storeId)!
-            byStore.set(id, { store: { id, slug, name }, ...addSale(byStore.get(id), order) })
+            const onlineFeeCents = this.payments.get(order.id)?.applicationFeeCents ?? 0
+            byStore.set(id, {
+                store: { id, slug, name },
+                ...addSale(byStore.get(id), order),
+                onlineFeeCents: (byStore.get(id)?.onlineFeeCents ?? 0) + onlineFeeCents,
+            })
         }
         return [...byStore.values()].sort(
             (a, b) => b.platformFeeCents - a.platformFeeCents || (a.store.name < b.store.name ? -1 : 1)
@@ -977,6 +991,9 @@ const NO_PARTNER_LOCATION = { partnerLat: null, partnerLng: null, partnerLocated
 
 function assertPaymentChecks(payment: Payment): void {
     if (payment.amountCents <= 0) throw new Error('CHECK Payment_amountCents_positive')
+    if (payment.applicationFeeCents < 0 || payment.applicationFeeCents >= payment.amountCents) {
+        throw new Error('CHECK Payment_applicationFeeCents_range')
+    }
     if ((payment.status === PaymentStatus.REFUNDED) !== (payment.refundedAt !== null)) {
         throw new Error('CHECK Payment_refundedAt_when_refunded')
     }
@@ -1389,6 +1406,75 @@ export class InMemoryAccountRepository implements AccountRepository {
     }
 }
 
+export class InMemoryPaymentAccountRepository implements PaymentAccountRepository {
+    readonly accounts = new Map<string, PaymentAccount>()
+
+    async findById(id: string) {
+        return this.copy(this.accounts.get(id))
+    }
+
+    async findCurrent(storeId: string) {
+        return this.copy(this.inUse(storeId)[0])
+    }
+
+    async listByProviderUserId(providerUserId: string) {
+        return [...this.accounts.values()]
+            .filter((account) => account.providerUserId === providerUserId)
+            .map((account) => ({ ...account }))
+    }
+
+    async connect({ storeId, providerUserId, ...tokens }: ConnectedAccountData) {
+        for (const account of this.inUse(storeId)) account.status = PaymentAccountStatus.DISCONNECTED
+        const known = [...this.accounts.values()].find(
+            (account) => account.storeId === storeId && account.providerUserId === providerUserId
+        )
+        const now = new Date()
+        const account: PaymentAccount = {
+            id: known?.id ?? randomUUID(),
+            storeId,
+            providerUserId,
+            ...tokens,
+            status: PaymentAccountStatus.CONNECTED,
+            renewingAt: null,
+            createdAt: known?.createdAt ?? now,
+            updatedAt: now,
+        }
+        this.accounts.set(account.id, account)
+        return { ...account }
+    }
+
+    async disconnect(storeId: string) {
+        for (const account of this.inUse(storeId)) account.status = PaymentAccountStatus.DISCONNECTED
+    }
+
+    async markReconnect(id: string, refusedAccessToken: string) {
+        const account = this.accounts.get(id)
+        if (account?.accessToken !== refusedAccessToken || account.status !== PaymentAccountStatus.CONNECTED) return
+        account.status = PaymentAccountStatus.RECONNECT
+    }
+
+    async claimRenewal(id: string, now: Date, staleBefore: Date) {
+        const account = this.accounts.get(id)
+        if (!account || (account.renewingAt && account.renewingAt >= staleBefore)) return false
+        account.renewingAt = now
+        return true
+    }
+
+    async saveRenewal(id: string, tokens: PaymentAccountTokens) {
+        Object.assign(this.accounts.get(id)!, tokens, { renewingAt: null })
+    }
+
+    private inUse(storeId: string): PaymentAccount[] {
+        return [...this.accounts.values()].filter(
+            (account) => account.storeId === storeId && account.status !== PaymentAccountStatus.DISCONNECTED
+        )
+    }
+
+    private copy(account: PaymentAccount | undefined): PaymentAccount | null {
+        return account ? { ...account } : null
+    }
+}
+
 export interface InMemoryRepositories extends Repositories {
     users: InMemoryUserRepository
     refreshTokens: InMemoryRefreshTokenRepository
@@ -1396,6 +1482,7 @@ export interface InMemoryRepositories extends Repositories {
     products: InMemoryProductRepository
     addresses: InMemoryAddressRepository
     orders: InMemoryOrderRepository
+    paymentAccounts: InMemoryPaymentAccountRepository
     reviews: InMemoryReviewRepository
     store: InMemoryStoreRepository
     accounts: InMemoryAccountRepository
@@ -1426,6 +1513,7 @@ export const createInMemoryRepositories = (
         optionGroups,
         addresses,
         orders,
+        paymentAccounts: new InMemoryPaymentAccountRepository(),
         reviews,
         store,
         accounts: new InMemoryAccountRepository({

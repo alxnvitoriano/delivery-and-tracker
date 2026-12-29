@@ -4,7 +4,9 @@ import { once } from 'node:events'
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, before, beforeEach, describe, it } from 'node:test'
+import { MercadoPagoClient } from '../src/services/MercadoPagoClient.js'
 import { MercadoPagoGateway } from '../src/services/MercadoPagoGateway.js'
+import { MercadoPagoOAuth } from '../src/services/MercadoPagoOAuth.js'
 import { GatewayError, outcomeOf } from '../src/types/payment.js'
 import { isValidWebhookSignature } from '../src/utils/webhookSignature.js'
 
@@ -16,8 +18,9 @@ interface Received {
 }
 
 // API do Mercado Pago de mentira: grava a requisição e devolve a resposta combinada
-describe('MercadoPagoGateway (formato das requisições da Orders API)', () => {
+describe('Mercado Pago (formato das requisições)', () => {
     let server: Server
+    let client: MercadoPagoClient
     let gateway: MercadoPagoGateway
     let received: Received[]
     let reply: { status: number; body: unknown }
@@ -35,150 +38,224 @@ describe('MercadoPagoGateway (formato das requisições da Orders API)', () => {
         server.listen(0, '127.0.0.1')
         await once(server, 'listening')
         const { port } = server.address() as AddressInfo
-        gateway = new MercadoPagoGateway({ accessToken: 'TEST-token', apiUrl: `http://127.0.0.1:${port}` })
+        client = new MercadoPagoClient(`http://127.0.0.1:${port}`)
+        gateway = new MercadoPagoGateway(client)
     })
 
     after(() => server.close())
 
     beforeEach(() => {
         received = []
-        reply = { status: 201, body: PIX_ORDER }
+        reply = { status: 201, body: PIX_PAYMENT }
     })
 
-    it('Pix: corpo, cabeçalhos e leitura do QR Code', async () => {
-        const order = await gateway.createOrder({
-            idempotencyKey: 'pedido-1-create',
-            externalReference: 'pedido-1',
-            amountCents: 1879,
-            payer: { email: 'ana@exemplo.com', firstName: 'Ana' },
-            method: { kind: 'pix', expiresInMinutes: 30 },
+    describe('cobrança (Payments API)', () => {
+        it('Pix: token da loja, taxa da plataforma e leitura do QR Code', async () => {
+            const payment = await gateway.createPayment('token-da-loja', {
+                idempotencyKey: 'pedido-1-create',
+                externalReference: 'pedido-1',
+                description: 'Pedido em X-Burguer',
+                amountCents: 1879,
+                applicationFeeCents: 99,
+                payer: { email: 'ana@exemplo.com', firstName: 'Ana' },
+                method: { kind: 'pix', expiresAt: new Date('2026-12-12T12:31:00.000Z') },
+            })
+
+            const [request] = received
+            assert.equal(request?.method, 'POST')
+            assert.equal(request?.url, '/v1/payments')
+            assert.equal(request?.headers.authorization, 'Bearer token-da-loja')
+            assert.equal(request?.headers['x-idempotency-key'], 'pedido-1-create')
+            assert.deepEqual(request?.body, {
+                transaction_amount: 18.79,
+                application_fee: 0.99,
+                description: 'Pedido em X-Burguer',
+                external_reference: 'pedido-1',
+                payer: { email: 'ana@exemplo.com', first_name: 'Ana' },
+                payment_method_id: 'pix',
+                date_of_expiration: '2026-12-12T12:31:00.000+00:00',
+            })
+            assert.deepEqual(payment, {
+                id: '5466310457',
+                status: 'pending',
+                statusDetail: 'pending_waiting_transfer',
+                externalReference: 'pedido-1',
+                amountCents: 1879,
+                pix: { qrCode: '00020126copiaecola', qrCodeBase64: 'iVBORw0KGgo=', ticketUrl: 'https://mp.test/ticket' },
+            })
+            assert.equal(outcomeOf(payment), 'pending')
         })
 
-        const [request] = received
-        assert.equal(request?.method, 'POST')
-        assert.equal(request?.url, '/v1/orders')
-        assert.equal(request?.headers.authorization, 'Bearer TEST-token')
-        assert.equal(request?.headers['x-idempotency-key'], 'pedido-1-create')
-        assert.deepEqual(request?.body, {
-            type: 'online',
-            processing_mode: 'automatic',
-            external_reference: 'pedido-1',
-            total_amount: '18.79',
-            payer: { email: 'ana@exemplo.com', first_name: 'Ana' },
-            transactions: {
-                payments: [{ amount: '18.79', payment_method: { id: 'pix', type: 'bank_transfer' }, expiration_time: 'PT30M' }],
-            },
+        it('cartão: token, bandeira e parcelas; a recusa volta no próprio pagamento', async () => {
+            reply = {
+                status: 201,
+                body: { ...CARD_PAYMENT, status: 'rejected', status_detail: 'cc_rejected_insufficient_amount' },
+            }
+            const payment = await gateway.createPayment('token-da-loja', {
+                idempotencyKey: 'pedido-2-create',
+                externalReference: 'pedido-2',
+                description: 'Pedido em X-Burguer',
+                amountCents: 5000,
+                applicationFeeCents: 99,
+                payer: { email: 'ana@exemplo.com', identification: { type: 'CPF', number: '12345678909' } },
+                method: { kind: 'card', token: 'tok123', paymentMethodId: 'master', installments: 1 },
+            })
+            assert.deepEqual(received[0]?.body, {
+                transaction_amount: 50,
+                application_fee: 0.99,
+                description: 'Pedido em X-Burguer',
+                external_reference: 'pedido-2',
+                payer: { email: 'ana@exemplo.com', identification: { type: 'CPF', number: '12345678909' } },
+                payment_method_id: 'master',
+                token: 'tok123',
+                installments: 1,
+            })
+            assert.equal(outcomeOf(payment), 'failed')
+            assert.equal(payment.statusDetail, 'cc_rejected_insufficient_amount')
+            assert.equal(payment.pix, null)
         })
-        assert.deepEqual(order, {
-            id: 'ORD01TESTE',
-            status: 'action_required',
-            statusDetail: 'waiting_transfer',
-            externalReference: 'pedido-1',
-            paymentId: 'PAY01TESTE',
-            pix: { qrCode: '00020126copiaecola', qrCodeBase64: 'iVBORw0KGgo=', ticketUrl: 'https://mp.test/ticket' },
+
+        it('consulta, cancela e estorna nos caminhos certos', async () => {
+            reply = { status: 200, body: CARD_PAYMENT }
+            await gateway.getPayment('t', '12/3')
+            await gateway.cancelPayment('t', '123', 'k-cancel')
+            reply = { status: 201, body: { id: 1009042015, payment_id: 123, status: 'approved' } }
+            assert.equal(await gateway.refundPayment('t', '123', 'k-refund'), 'refunded')
+            assert.deepEqual(
+                received.map((r) => [r.method, r.url, r.headers['x-idempotency-key'] ?? null, r.body]),
+                [
+                    ['GET', '/v1/payments/12%2F3', null, null],
+                    ['PUT', '/v1/payments/123', 'k-cancel', { status: 'cancelled' }],
+                    // sem valor no corpo: estorno total
+                    ['POST', '/v1/payments/123/refunds', 'k-refund', {}],
+                ]
+            )
         })
-        assert.equal(outcomeOf(order), 'pending')
+
+        it('estorno em processamento não é estorno feito; recusado vira erro', async () => {
+            reply = { status: 201, body: { id: 1, status: 'in_process' } }
+            assert.equal(await gateway.refundPayment('t', '123', 'k'), 'processing')
+            reply = { status: 201, body: { id: 1, status: 'rejected' } }
+            await assert.rejects(gateway.refundPayment('t', '123', 'k'), (error: unknown) => {
+                return error instanceof GatewayError && error.code === 'refund_rejected' && !error.isTransient
+            })
+        })
+
+        it('erro da API vira GatewayError com o código da causa', async () => {
+            reply = { status: 400, body: { message: 'x', error: 'bad_request', status: 400, cause: [{ code: 2062, description: 'Invalid card token' }] } }
+            await assert.rejects(gateway.cancelPayment('t', '123', 'k'), (error: unknown) => {
+                assert.ok(error instanceof GatewayError)
+                assert.equal(error.status, 400)
+                assert.equal(error.code, '2062')
+                assert.equal(error.isTransient, false)
+                assert.equal(error.isUnauthorized, false)
+                return true
+            })
+
+            reply = { status: 401, body: { message: 'invalid access token', error: 'unauthorized', status: 401, cause: [] } }
+            await assert.rejects(
+                gateway.getPayment('t', '123'),
+                (error: unknown) => error instanceof GatewayError && error.isUnauthorized && error.code === 'unauthorized'
+            )
+
+            reply = { status: 503, body: { message: 'indisponível' } }
+            await assert.rejects(
+                gateway.getPayment('t', '123'),
+                (error: unknown) => error instanceof GatewayError && error.isTransient
+            )
+        })
+
+        it('sem resposta vira erro transitório (status 0)', async () => {
+            const offline = new MercadoPagoGateway(new MercadoPagoClient('http://127.0.0.1:9'))
+            await assert.rejects(offline.getPayment('t', '123'), (error: unknown) => {
+                assert.ok(error instanceof GatewayError)
+                assert.equal(error.status, 0)
+                assert.equal(error.isTransient, true)
+                return true
+            })
+        })
     })
 
-    it('cartão: token, bandeira e parcelas; recusa que volta como erro HTTP com a order', async () => {
-        reply = { status: 402, body: { ...CARD_ORDER, status: 'failed', status_detail: 'card_insufficient_amount' } }
-        const order = await gateway.createOrder({
-            idempotencyKey: 'pedido-2-create',
-            externalReference: 'pedido-2',
-            amountCents: 5000,
-            payer: { email: 'ana@exemplo.com', identification: { type: 'CPF', number: '12345678909' } },
-            method: { kind: 'card', token: 'tok123', paymentMethodId: 'master', installments: 1 },
-        })
-        const body = received[0]?.body as { payer: unknown; transactions: { payments: unknown[] } }
-        assert.deepEqual(body.payer, { email: 'ana@exemplo.com', identification: { type: 'CPF', number: '12345678909' } })
-        assert.deepEqual(body.transactions.payments[0], {
-            amount: '50.00',
-            payment_method: { id: 'master', type: 'credit_card', token: 'tok123', installments: 1 },
-        })
-        assert.equal(outcomeOf(order), 'failed')
-        assert.equal(order.statusDetail, 'card_insufficient_amount')
-        assert.equal(order.pix, null)
-    })
-
-    it('recusa real do sandbox: 402 com a order em data e o motivo no pagamento', async () => {
-        reply = {
-            status: 402,
-            body: {
-                errors: [{ code: 'failed', message: 'The following transactions failed', details: ['PAY02: rejected_by_issuer'] }],
-                data: {
-                    ...CARD_ORDER,
-                    status: 'failed',
-                    status_detail: 'failed',
-                    transactions: { payments: [{ id: 'PAY02TESTE', status: 'failed', status_detail: 'rejected_by_issuer' }] },
-                },
-            },
+    describe('autorização da conta da loja (OAuth)', () => {
+        const config = { authUrl: 'https://auth.mp.test', clientId: '4934', clientSecret: 'segredo', testMode: false }
+        const tokens = {
+            access_token: 'APP_USR-novo',
+            token_type: 'Bearer',
+            expires_in: 15552000,
+            scope: 'offline_access payments write',
+            user_id: 241983636,
+            refresh_token: 'TG-novo',
+            public_key: 'APP_USR-publica',
+            live_mode: true,
         }
-        const order = await gateway.createOrder({
-            idempotencyKey: 'pedido-3-create',
-            externalReference: 'pedido-3',
-            amountCents: 2590,
-            payer: { email: 'ana@exemplo.com' },
-            method: { kind: 'card', token: 'tok456', paymentMethodId: 'master', installments: 1 },
-        })
-        assert.equal(order.id, 'ORD02TESTE')
-        assert.equal(outcomeOf(order), 'failed')
-        assert.equal(order.statusDetail, 'rejected_by_issuer')
-    })
 
-    it('consulta, cancela e estorna nos caminhos certos', async () => {
-        reply = { status: 200, body: CARD_ORDER }
-        await gateway.getOrder('ORD/1')
-        await gateway.cancelOrder('ORD1', 'k-cancel')
-        await gateway.refundOrder('ORD1', 'k-refund')
-        assert.deepEqual(
-            received.map((r) => [r.method, r.url, r.headers['x-idempotency-key'] ?? null, r.body]),
-            [
-                ['GET', '/v1/orders/ORD%2F1', null, null],
-                ['POST', '/v1/orders/ORD1/cancel', 'k-cancel', null],
-                // sem valor no corpo: estorno total
-                ['POST', '/v1/orders/ORD1/refund', 'k-refund', null],
-            ]
-        )
-    })
-
-    it('erro da API vira GatewayError com o código do Mercado Pago', async () => {
-        reply = { status: 409, body: { errors: [{ code: 'cannot_cancel_order', message: 'não dá' }] } }
-        await assert.rejects(gateway.cancelOrder('ORD1', 'k'), (error: unknown) => {
-            assert.ok(error instanceof GatewayError)
-            assert.equal(error.status, 409)
-            assert.equal(error.code, 'cannot_cancel_order')
-            assert.equal(error.isTransient, false)
-            return true
+        it('manda o dono da loja para a página de autorização', () => {
+            const url = new URL(
+                new MercadoPagoOAuth(client, config).authorizationUrl({ state: 'abc.def', redirectUri: 'https://site.com/volta' })
+            )
+            assert.equal(url.origin + url.pathname, 'https://auth.mp.test/authorization')
+            assert.deepEqual(Object.fromEntries(url.searchParams), {
+                client_id: '4934',
+                response_type: 'code',
+                platform_id: 'mp',
+                state: 'abc.def',
+                redirect_uri: 'https://site.com/volta',
+            })
         })
 
-        reply = { status: 503, body: { message: 'indisponível' } }
-        await assert.rejects(gateway.getOrder('ORD1'), (error: unknown) => error instanceof GatewayError && error.isTransient)
-    })
+        it('troca o código e renova só com os parâmetros documentados, no corpo', async () => {
+            reply = { status: 200, body: tokens }
+            const oauth = new MercadoPagoOAuth(client, config)
+            const expected = {
+                providerUserId: '241983636',
+                accessToken: 'APP_USR-novo',
+                refreshToken: 'TG-novo',
+                expiresInSeconds: 15552000,
+                liveMode: true,
+            }
+            assert.deepEqual(await oauth.exchangeCode({ code: 'TG-1', redirectUri: 'https://site.com/volta' }), expected)
+            assert.deepEqual(await oauth.refresh('TG-antigo'), expected)
+            const client_ = { client_id: '4934', client_secret: 'segredo' }
+            assert.deepEqual(
+                received.map((r) => [r.method, r.url, r.headers.authorization ?? null, r.body]),
+                [
+                    [
+                        'POST',
+                        '/oauth/token',
+                        null,
+                        { ...client_, grant_type: 'authorization_code', code: 'TG-1', redirect_uri: 'https://site.com/volta' },
+                    ],
+                    ['POST', '/oauth/token', null, { ...client_, grant_type: 'refresh_token', refresh_token: 'TG-antigo' }],
+                ]
+            )
+        })
 
-    it('sem resposta vira erro transitório (status 0)', async () => {
-        const offline = new MercadoPagoGateway({ accessToken: 'x', apiUrl: 'http://127.0.0.1:9' })
-        await assert.rejects(offline.getOrder('ORD1'), (error: unknown) => {
-            assert.ok(error instanceof GatewayError)
-            assert.equal(error.status, 0)
-            assert.equal(error.isTransient, true)
-            return true
+        it('no modo de teste, pede credenciais de teste', async () => {
+            reply = { status: 200, body: { ...tokens, live_mode: false } }
+            const oauth = new MercadoPagoOAuth(client, { ...config, testMode: true })
+            const credentials = await oauth.exchangeCode({ code: 'TG-1', redirectUri: 'https://site.com/volta' })
+            assert.equal((received[0]?.body as { test_token?: string }).test_token, 'true')
+            assert.equal(credentials.liveMode, false)
         })
     })
 })
 
 describe('outcomeOf', () => {
-    it('traduz os estados da Orders API', () => {
+    it('traduz os estados da Payments API', () => {
         const cases: [string, string, string][] = [
-            ['processed', 'accredited', 'approved'],
-            ['processed', 'refunded', 'refunded'],
-            ['processed', 'partially_refunded', 'refunded'],
-            ['action_required', 'waiting_transfer', 'pending'],
-            ['processing', 'in_process', 'pending'],
-            ['created', '', 'pending'],
-            ['failed', 'high_risk', 'failed'],
-            ['canceled', 'expired', 'expired'],
-            ['canceled', 'canceled_transaction', 'canceled'],
+            ['approved', 'accredited', 'approved'],
+            // a loja devolveu só um item: o pedido segue pago
+            ['approved', 'partially_refunded', 'approved'],
+            ['in_mediation', 'pending', 'approved'],
             ['refunded', 'refunded', 'refunded'],
+            ['charged_back', 'settled', 'refunded'],
+            ['charged_back', 'reimbursed', 'approved'],
+            ['pending', 'pending_waiting_transfer', 'pending'],
+            ['in_process', 'pending_review_manual', 'pending'],
+            ['authorized', 'pending_capture', 'pending'],
+            ['rejected', 'cc_rejected_high_risk', 'failed'],
+            ['cancelled', 'expired', 'expired'],
+            ['cancelled', 'by_collector', 'canceled'],
         ]
         for (const [status, statusDetail, expected] of cases) {
             assert.equal(outcomeOf({ status, statusDetail }), expected, `${status}/${statusDetail}`)
@@ -230,36 +307,29 @@ describe('isValidWebhookSignature', () => {
     })
 })
 
-const PIX_ORDER = {
-    id: 'ORD01TESTE',
-    type: 'online',
-    status: 'action_required',
-    status_detail: 'waiting_transfer',
+const PIX_PAYMENT = {
+    id: 5466310457,
+    status: 'pending',
+    status_detail: 'pending_waiting_transfer',
     external_reference: 'pedido-1',
-    total_amount: '18.79',
-    transactions: {
-        payments: [
-            {
-                id: 'PAY01TESTE',
-                amount: '18.79',
-                status: 'action_required',
-                status_detail: 'waiting_transfer',
-                payment_method: {
-                    id: 'pix',
-                    type: 'bank_transfer',
-                    ticket_url: 'https://mp.test/ticket',
-                    qr_code: '00020126copiaecola',
-                    qr_code_base64: 'iVBORw0KGgo=',
-                },
-            },
-        ],
+    transaction_amount: 18.79,
+    collector_id: 241983636,
+    live_mode: true,
+    point_of_interaction: {
+        type: 'PIX',
+        transaction_data: {
+            qr_code: '00020126copiaecola',
+            qr_code_base64: 'iVBORw0KGgo=',
+            ticket_url: 'https://mp.test/ticket',
+        },
     },
 }
 
-const CARD_ORDER = {
-    id: 'ORD02TESTE',
-    status: 'processed',
+const CARD_PAYMENT = {
+    id: 123,
+    status: 'approved',
     status_detail: 'accredited',
     external_reference: 'pedido-2',
-    transactions: { payments: [{ id: 'PAY02TESTE', payment_method: { id: 'master', type: 'credit_card' } }] },
+    transaction_amount: 50,
+    point_of_interaction: { type: 'UNSPECIFIED' },
 }

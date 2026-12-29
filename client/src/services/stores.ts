@@ -1,6 +1,7 @@
 import type {
     AdminStore,
     PanelStore,
+    PaymentAccount,
     ShowcaseStore,
     StoreLocation,
     StoreStatus,
@@ -98,6 +99,41 @@ export const saveStoreLocation = async (
         }
     )
     return data.store
+}
+
+// ---- conta do Mercado Pago da loja, para receber online ----
+
+export const getPaymentAccount = async (id: string, signal?: AbortSignal) => {
+    const data = await request<{ account: PaymentAccount }>(
+        storePath(id, 'payment-account'),
+        { signal }
+    )
+    return data.account
+}
+
+// Começa a conexão: devolve a página do Mercado Pago em que a loja autoriza a
+// conta. Ela volta para /conectar-mercado-pago.
+export const startPaymentAccount = async (id: string) => {
+    const data = await request<{ url: string }>(
+        storePath(id, 'payment-account/connect'),
+        { method: 'POST' }
+    )
+    return data.url
+}
+
+// termina a conexão com o que o Mercado Pago mandou de volta
+export const finishPaymentAccount = (input: { code: string; state: string }) =>
+    request<{ storeId: string; account: PaymentAccount }>(
+        '/stores/payment-account/callback',
+        { method: 'POST', body: input }
+    )
+
+export const disconnectPaymentAccount = async (id: string) => {
+    const data = await request<{ account: PaymentAccount }>(
+        storePath(id, 'payment-account'),
+        { method: 'DELETE' }
+    )
+    return data.account
 }
 
 // ---- vitrine (público): só as lojas aprovadas ----

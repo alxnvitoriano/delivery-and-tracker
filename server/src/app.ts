@@ -8,6 +8,7 @@ import { GeoController } from './controllers/GeoController.js'
 import { ImageController } from './controllers/ImageController.js'
 import { OptionGroupController } from './controllers/OptionGroupController.js'
 import { OrderController } from './controllers/OrderController.js'
+import { PaymentAccountController } from './controllers/PaymentAccountController.js'
 import { PaymentController } from './controllers/PaymentController.js'
 import { ProductController } from './controllers/ProductController.js'
 import { PushController } from './controllers/PushController.js'
@@ -44,9 +45,12 @@ import { GeoService } from './services/GeoService.js'
 import { ImageService } from './services/ImageService.js'
 import { BlobImageStorage, type ImageStorage } from './services/ImageStorage.js'
 import type { MailService } from './services/MailService.js'
+import { MercadoPagoClient } from './services/MercadoPagoClient.js'
 import { MercadoPagoGateway } from './services/MercadoPagoGateway.js'
+import { MercadoPagoOAuth } from './services/MercadoPagoOAuth.js'
 import { OptionGroupService } from './services/OptionGroupService.js'
 import { OrderService } from './services/OrderService.js'
+import { PaymentAccountService } from './services/PaymentAccountService.js'
 import { PaymentService } from './services/PaymentService.js'
 import { ProductService } from './services/ProductService.js'
 import { WebPushSender, type PushSender } from './services/PushSender.js'
@@ -58,7 +62,7 @@ import { OrderNotifier } from './services/OrderNotifier.js'
 import { PartnerNotifier } from './services/PartnerNotifier.js'
 import { StoreNotifier } from './services/StoreNotifier.js'
 import { UserService } from './services/UserService.js'
-import type { PaymentGateway } from './types/payment.js'
+import type { PaymentGateway, SellerAuthGateway } from './types/payment.js'
 import { systemClock, type Clock } from './utils/clock.js'
 import { RefreshCookie } from './utils/refreshCookie.js'
 
@@ -69,6 +73,8 @@ export interface AppDependencies {
     clock?: Clock
     // ausente: Mercado Pago de verdade quando há credenciais; os testes passam um dublê
     paymentGateway?: PaymentGateway | null
+    // o mesmo para a autorização das contas das lojas (OAuth)
+    sellerAuth?: SellerAuthGateway | null
     // ausente: os serviços públicos de mapas (ViaCEP, Photon, OSRM); os testes passam um falso
     geoProvider?: GeoProvider
     // ausente: Web Push de verdade quando há chaves VAPID; os testes passam um falso
@@ -90,6 +96,7 @@ export function createApp({
     mailService,
     clock = systemClock,
     paymentGateway,
+    sellerAuth,
     geoProvider,
     pushSender,
     imageStorage,
@@ -197,7 +204,29 @@ export function createApp({
         new StoreService({ stores: repositories.store, notifier: storeNotifier, clock })
     )
     app.use('/api/store', createStoreRouter({ controller: storeController, authenticate }))
-    app.use('/api/stores', createStoresRouter({ controller: storeController, authenticate }))
+    // Mercado Pago: a conta de cada loja e, mais abaixo, as cobranças nela
+    const mercadoPago = config.payments.mercadoPago
+    const mercadoPagoClient = mercadoPago && new MercadoPagoClient(mercadoPago.apiUrl)
+    const paymentAccountService = new PaymentAccountService({
+        accounts: repositories.paymentAccounts,
+        stores: repositories.store,
+        auth:
+            sellerAuth !== undefined
+                ? sellerAuth
+                : mercadoPago && mercadoPagoClient && new MercadoPagoOAuth(mercadoPagoClient, mercadoPago),
+        config: mercadoPago,
+        appUrl: config.appUrl,
+        requireLiveMode: config.nodeEnv === 'production',
+        clock,
+    })
+    app.use(
+        '/api/stores',
+        createStoresRouter({
+            controller: storeController,
+            paymentAccounts: new PaymentAccountController(paymentAccountService),
+            authenticate,
+        })
+    )
     app.use('/api/showcase', createShowcaseRouter({ controller: storeController }))
     app.use(
         '/api/geo',
@@ -241,11 +270,12 @@ export function createApp({
         appUrl: config.appUrl,
         waitForDelivery: config.mail.waitForDelivery,
     })
-    const mercadoPago = config.payments.mercadoPago
     const paymentService = new PaymentService({
         orders: repositories.orders,
         notifier: orderNotifier,
-        gateway: paymentGateway !== undefined ? paymentGateway : mercadoPago ? new MercadoPagoGateway(mercadoPago) : null,
+        gateway:
+            paymentGateway !== undefined ? paymentGateway : mercadoPagoClient && new MercadoPagoGateway(mercadoPagoClient),
+        accounts: paymentAccountService,
         config: config.payments,
         clock,
     })

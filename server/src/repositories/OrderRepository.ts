@@ -58,7 +58,11 @@ export interface NewOrderItem {
 
 // pagamento online: nasce pendente, com o valor do pedido
 export interface NewPaymentData {
+    // conta da loja que recebe
+    accountId: string
     amountCents: number
+    // parte da plataforma, separada na hora do pagamento
+    applicationFeeCents: number
     // Pix: prazo para pagar; cartão: null
     expiresAt: Date | null
 }
@@ -67,8 +71,7 @@ export interface NewPaymentData {
 export interface PaymentUpdate {
     status?: PaymentStatus
     statusDetail?: string
-    providerOrderId?: string
-    providerPaymentId?: string | null
+    providerPaymentId?: string
     pixQrCode?: string | null
     pixQrCodeBase64?: string | null
     pixTicketUrl?: string | null
@@ -118,6 +121,9 @@ export interface RevenueFilter {
 // o que uma loja vendeu, e quanto disso é da plataforma
 export interface StoreFees extends RevenueSum {
     store: { id: string; slug: string; name: string }
+    // a parte de platformFeeCents que veio de pagamento online: o Mercado Pago já a
+    // separou para a plataforma. O resto a loja recebeu na entrega e deve.
+    onlineFeeCents: number
 }
 
 export interface PaymentCheckFilter {
@@ -179,8 +185,8 @@ export interface OrderRepository {
     registerFailedCodeAttempt(id: string, maxAttempts: number, lockedUntil: Date): Promise<boolean>
     // Pagamento online, sem mudar a etapa do pedido
     updatePayment(orderId: string, update: PaymentUpdate): Promise<OrderDetails>
-    // pedido pelo id da order no Mercado Pago
-    findByProviderOrderId(providerOrderId: string): Promise<OrderDetails | null>
+    // pedido pelo id do pagamento no Mercado Pago
+    findByProviderPaymentId(providerPaymentId: string): Promise<OrderDetails | null>
     // Pedidos aguardando pagamento que precisam de uma consulta ao Mercado Pago:
     // Pix vencido ou sem consulta recente. Os mais antigos primeiro.
     listPaymentsToCheck(filter: PaymentCheckFilter): Promise<OrderDetails[]>
@@ -301,20 +307,26 @@ export class PrismaOrderRepository implements OrderRepository {
     }
 
     async feesByStore({ start, end }: DayRange) {
-        const rows = await this.prisma.$queryRaw<(StoreFees['store'] & RawSum)[]>`
+        const rows = await this.prisma.$queryRaw<(StoreFees['store'] & RawSum & { onlineFeeCents: bigint })[]>`
             SELECT s."id", s."slug", s."name",
                    SUM(o."totalCents" - o."platformFeeCents")::bigint AS "totalCents",
                    SUM(o."platformFeeCents")::bigint AS "platformFeeCents",
+                   COALESCE(SUM(p."applicationFeeCents"), 0)::bigint AS "onlineFeeCents",
                    COUNT(*)::bigint AS "orders"
             FROM "Order" o
             JOIN "OrderStatusEvent" e ON e."orderId" = o."id" AND e."status" = 'DELIVERED'
             JOIN "Store" s ON s."id" = o."storeId"
+            LEFT JOIN "Payment" p ON p."orderId" = o."id"
             WHERE o."status" = 'DELIVERED'
               AND e."createdAt" >= ${start}::timestamp AT TIME ZONE ${BUSINESS_TIME_ZONE}::text AT TIME ZONE 'UTC'
               AND e."createdAt" < (${end}::timestamp + INTERVAL '1 day') AT TIME ZONE ${BUSINESS_TIME_ZONE}::text AT TIME ZONE 'UTC'
             GROUP BY s."id"
             ORDER BY "platformFeeCents" DESC, s."name"`
-        return rows.map(({ id, slug, name, ...sum }) => ({ store: { id, slug, name }, ...toRevenueSum(sum) }))
+        return rows.map(({ id, slug, name, onlineFeeCents, ...sum }) => ({
+            store: { id, slug, name },
+            ...toRevenueSum(sum),
+            onlineFeeCents: Number(onlineFeeCents),
+        }))
     }
 
     async updatePartnerLocation(partnerUserId: string, { lat, lng, at }: PartnerLocation) {
@@ -346,8 +358,8 @@ export class PrismaOrderRepository implements OrderRepository {
         return this.prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: ORDER_DETAILS })
     }
 
-    async findByProviderOrderId(providerOrderId: string) {
-        const payment = await this.prisma.payment.findUnique({ where: { providerOrderId }, select: { orderId: true } })
+    async findByProviderPaymentId(providerPaymentId: string) {
+        const payment = await this.prisma.payment.findUnique({ where: { providerPaymentId }, select: { orderId: true } })
         return payment ? this.findById(payment.orderId) : null
     }
 

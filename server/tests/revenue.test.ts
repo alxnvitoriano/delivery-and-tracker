@@ -20,8 +20,17 @@ interface FeesBody {
     month: string
     total: number
     platformFee: number
+    onlineFee: number
     orders: number
-    stores: { id: string; slug: string; name: string; total: number; platformFee: number; orders: number }[]
+    stores: {
+        id: string
+        slug: string
+        name: string
+        total: number
+        platformFee: number
+        onlineFee: number
+        orders: number
+    }[]
 }
 
 describe('períodos do faturamento', () => {
@@ -116,10 +125,10 @@ describe('faturamento no painel', () => {
             searchText: name.toLowerCase(),
         })
 
-    const placeOrder = async (product: Product, quantity = 1): Promise<{ id: string; total: number }> => {
+    const placeOrder = async (product: Product, quantity = 1, paymentMethod = 'CASH'): Promise<{ id: string; total: number }> => {
         const response = await ctx.request('POST', '/api/orders', {
             token: ana.accessToken,
-            body: { items: [{ productId: product.id, quantity }], addressId, paymentMethod: 'CASH' },
+            body: { items: [{ productId: product.id, quantity }], addressId, paymentMethod },
         })
         return expectSuccess<{ order: { id: string; total: number } }>(response, 201).order
     }
@@ -245,7 +254,7 @@ describe('faturamento no painel', () => {
         it('pedido cancelado não entra no resumo', async () => {
             const { id } = await placeOrder(burguer)
             await finish(id, OrderStatus.CANCELLED)
-            assert.deepEqual(await getFees('2026-12'), { month: '2026-12', total: 0, platformFee: 0, orders: 0, stores: [] })
+            assert.deepEqual(await getFees('2026-12'), { month: '2026-12', total: 0, platformFee: 0, onlineFee: 0, orders: 0, stores: [] })
         })
 
         it('soma por loja os entregues no mês, na virada de Brasília', async () => {
@@ -260,12 +269,29 @@ describe('faturamento no painel', () => {
             const lojaA = await ctx.repos.store.findById(PRIMARY_STORE_ID)
             const december = await getFees('2026-12')
             assert.deepEqual(december.stores, [
-                { id: lojaB.id, slug: lojaB.slug, name: lojaB.name, total: b1 + b2, platformFee: 1.98, orders: 2 },
-                { id: PRIMARY_STORE_ID, slug: lojaA?.slug, name: lojaA?.name, total: a, platformFee: 0.99, orders: 1 },
+                { id: lojaB.id, slug: lojaB.slug, name: lojaB.name, total: b1 + b2, platformFee: 1.98, onlineFee: 0, orders: 2 },
+                { id: PRIMARY_STORE_ID, slug: lojaA?.slug, name: lojaA?.name, total: a, platformFee: 0.99, onlineFee: 0, orders: 1 },
             ])
             assert.equal(december.platformFee, 2.97)
             assert.equal(december.orders, 3)
             assert.equal((await getFees('2026-11')).total, november)
+        })
+
+        it('separa a taxa que já veio no pagamento online da que a loja ainda deve', async () => {
+            await ctx.connectSeller(lojaB.id)
+            await deliver(burguer, '2026-12-05T15:00:00Z')
+            for (let count = 0; count < 2; count++) {
+                const { id } = await placeOrder(burguer, 1, 'PIX')
+                ctx.gateway.pay(ctx.gateway.lastPaymentId())
+                ctx.clock.advance(6_000)
+                await ctx.request('GET', `/api/orders/${id}`, { token: ana.accessToken })
+                await finish(id, OrderStatus.DELIVERED)
+                ctx.repos.orders.setDeliveredAt(id, new Date('2026-12-06T15:00:00Z'))
+            }
+
+            const { platformFee, onlineFee, stores } = await getFees('2026-12')
+            assert.deepEqual([platformFee, onlineFee], [2.97, 1.98])
+            assert.deepEqual([stores[0]?.platformFee, stores[0]?.onlineFee], [2.97, 1.98])
         })
 
         it('o resumo por loja é só do admin', async () => {

@@ -43,15 +43,24 @@ export interface OrdersConfig {
     deliveryCodeLockMs: number
 }
 
-// Conta do Mercado Pago. Credenciais de teste (usuário de teste) no
-// desenvolvimento, de produção no ar; nunca no git.
+// Aplicação da plataforma no Mercado Pago (modelo Marketplace). A cobrança usa o
+// token que cada loja autoriza (OAuth), guardado no banco; o da plataforma não
+// entra aqui. Credenciais nunca vão para o git.
 export interface MercadoPagoConfig {
-    accessToken: string
-    // vai para o front, que gera o token do cartão no navegador
+    // da plataforma; vai para o front, que gera o token do cartão no navegador
     publicKey: string
+    // identificam a aplicação quando uma loja autoriza a conta dela
+    clientId: string
+    clientSecret: string
+    // cifra os tokens das lojas no banco; trocar obriga todas a conectar de novo
+    tokenKey: string
     // assinatura dos webhooks; sem ela, os avisos do Mercado Pago são recusados
     webhookSecret: string | null
     apiUrl: string
+    // página em que o dono da conta autoriza
+    authUrl: string
+    // as lojas conectadas ganham credenciais de teste (nunca em produção)
+    testMode: boolean
 }
 
 export interface PaymentsConfig {
@@ -275,23 +284,45 @@ function parseInteger(
 }
 
 const MERCADO_PAGO_API_URL = 'https://api.mercadopago.com'
+const MERCADO_PAGO_AUTH_URL = 'https://auth.mercadopago.com.br'
+const TOKEN_KEY_MIN_LENGTH = 32
 
-// Ligado com as duas credenciais; sem nenhuma, desligado (só pagamento na entrega)
+// Ligado com as quatro credenciais; sem nenhuma, desligado (só pagamento na entrega)
 function parseMercadoPago(env: NodeJS.ProcessEnv, isProduction: boolean, errors: string[]): MercadoPagoConfig | null {
-    const accessToken = env.MERCADO_PAGO_ACCESS_TOKEN?.trim() ?? ''
-    const publicKey = env.MERCADO_PAGO_PUBLIC_KEY?.trim() ?? ''
-    const webhookSecret = env.MERCADO_PAGO_WEBHOOK_SECRET?.trim() || null
-    if (accessToken === '' && publicKey === '') return null
-    if (accessToken === '' || publicKey === '') {
-        errors.push('MERCADO_PAGO_ACCESS_TOKEN e MERCADO_PAGO_PUBLIC_KEY vão juntos: informe os dois ou nenhum')
+    const required = {
+        MERCADO_PAGO_PUBLIC_KEY: env.MERCADO_PAGO_PUBLIC_KEY?.trim() ?? '',
+        MERCADO_PAGO_CLIENT_ID: env.MERCADO_PAGO_CLIENT_ID?.trim() ?? '',
+        MERCADO_PAGO_CLIENT_SECRET: env.MERCADO_PAGO_CLIENT_SECRET?.trim() ?? '',
+        MERCADO_PAGO_TOKEN_KEY: env.MERCADO_PAGO_TOKEN_KEY?.trim() ?? '',
+    }
+    const missing = Object.entries(required).flatMap(([name, value]) => (value === '' ? [name] : []))
+    if (missing.length === Object.keys(required).length) return null
+    if (missing.length > 0) {
+        errors.push(`Mercado Pago incompleto: falta ${missing.join(', ')} (informe as quatro ou nenhuma)`)
         return null
     }
+    const tokenKey = required.MERCADO_PAGO_TOKEN_KEY
+    if (tokenKey.length < TOKEN_KEY_MIN_LENGTH) {
+        errors.push(`MERCADO_PAGO_TOKEN_KEY deve ter pelo menos ${TOKEN_KEY_MIN_LENGTH} caracteres`)
+    }
+    const webhookSecret = env.MERCADO_PAGO_WEBHOOK_SECRET?.trim() || null
     // sem webhook, um Pix pago com a página fechada só seria percebido na varredura
     if (isProduction && !webhookSecret) {
         errors.push('MERCADO_PAGO_WEBHOOK_SECRET é obrigatório em produção com o Mercado Pago ligado')
     }
-    const apiUrl = (env.MERCADO_PAGO_API_URL?.trim() || MERCADO_PAGO_API_URL).replace(/\/+$/, '')
-    return { accessToken, publicKey, webhookSecret, apiUrl }
+    const testMode = env.MERCADO_PAGO_TEST_MODE?.trim() === 'true'
+    // com credenciais de teste, um cartão de teste "pagaria" um pedido de verdade
+    if (isProduction && testMode) errors.push('MERCADO_PAGO_TEST_MODE não vale em produção')
+    return {
+        publicKey: required.MERCADO_PAGO_PUBLIC_KEY,
+        clientId: required.MERCADO_PAGO_CLIENT_ID,
+        clientSecret: required.MERCADO_PAGO_CLIENT_SECRET,
+        tokenKey,
+        webhookSecret,
+        apiUrl: (env.MERCADO_PAGO_API_URL?.trim() || MERCADO_PAGO_API_URL).replace(/\/+$/, ''),
+        authUrl: (env.MERCADO_PAGO_AUTH_URL?.trim() || MERCADO_PAGO_AUTH_URL).replace(/\/+$/, ''),
+        testMode,
+    }
 }
 
 const BREVO_API_URL = 'https://api.brevo.com'

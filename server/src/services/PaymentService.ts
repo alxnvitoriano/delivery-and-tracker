@@ -1,18 +1,20 @@
 import type { PaymentsConfig } from '../config/env.js'
 import { OrderStatus, PaymentMethod, PaymentStatus } from '../enums/OrderStatus.js'
 import { Errors } from '../errors/AppError.js'
+import type { PaymentAccount } from '../generated/prisma/client.js'
 import type { OrderDetails, OrderRepository, PaymentUpdate, StatusChange } from '../repositories/OrderRepository.js'
 import {
     GatewayError,
     outcomeOf,
-    type GatewayOrder,
+    type GatewayPayment,
     type GatewayPaymentMethod,
-    type NewGatewayOrder,
+    type NewGatewayPayment,
     type PaymentGateway,
 } from '../types/payment.js'
 import type { Clock } from '../utils/clock.js'
 import { CHARGE_UNCONFIRMED, rejectionMessage } from '../utils/paymentMessages.js'
 import type { OrderNotifier } from './OrderNotifier.js'
+import type { PaymentAccountService } from './PaymentAccountService.js'
 import { isValidWebhookSignature } from '../utils/webhookSignature.js'
 import { UUID_PATTERN } from '../validators/rules.js'
 import type { CardPaymentInput } from '../validators/order.validator.js'
@@ -21,6 +23,8 @@ export interface PaymentServiceDeps {
     orders: OrderRepository
     // null: Mercado Pago não configurado (só pagamento na entrega)
     gateway: PaymentGateway | null
+    // contas das lojas: cada cobrança usa o token da loja que recebe
+    accounts: PaymentAccountService
     // avisa o cliente quando o pagamento aprovado leva o pedido para a loja
     notifier: OrderNotifier
     config: PaymentsConfig
@@ -35,9 +39,13 @@ export interface WebhookInput {
     // data.id e type da query string
     dataId: string | undefined
     type: string | undefined
+    // user_id do corpo: o vendedor. Não entra na assinatura, então só indica em
+    // que conta consultar o pagamento
+    sellerId: string | undefined
 }
 
 export interface PublicPaymentConfig {
+    // a loja recebe online: a plataforma está ligada e a loja conectou a conta dela
     enabled: boolean
     // chave pública do Mercado Pago, para o formulário do cartão
     publicKey: string | null
@@ -55,6 +63,9 @@ const EXPIRY_GRACE_MS = 60_000
 // pedido que ficou sem cobrança no Mercado Pago (o servidor caiu no meio)
 const ORPHAN_AFTER_MS = 10 * 60_000
 
+// o Mercado Pago aceitou o estorno, mas ainda não terminou
+const REFUND_IN_PROCESS = 'refund_in_process'
+
 const PIX_EXPIRED_NOTE = 'Pix não pago no prazo.'
 
 // a aprovação já foi registrada, com ou sem estorno depois
@@ -64,12 +75,15 @@ const MONEY_RECORDED: readonly PaymentStatus[] = [
     PaymentStatus.REFUND_FAILED,
 ]
 
-// Pagamento online pelo Mercado Pago (Orders API). Regras escolhidas pela loja:
+// Pagamento online pelo Mercado Pago (Payments API), com divisão automática: o
+// dinheiro cai na conta da loja, menos a taxa da plataforma, que cai na conta da
+// plataforma. O Mercado Pago cobra a tarifa dele da parte da loja. Regras:
 // - o pedido online nasce "aguardando pagamento" e só vai para a loja depois de pago;
 // - cartão recusado ou Pix vencido cancelam o pedido;
 // - pedido pago que é cancelado recebe estorno total automático, mesmo que a
-//   aprovação só chegue depois do cancelamento; se o estorno falhar, fica
-//   marcado para a loja tentar de novo.
+//   aprovação só chegue depois do cancelamento. A loja e a plataforma devolvem
+//   cada uma a sua parte; se o estorno falhar (a loja ficou sem saldo, por
+//   exemplo), fica marcado para a loja tentar de novo.
 // O estado vem sempre do Mercado Pago (consulta na API), nunca do corpo do webhook.
 export class PaymentService {
     private readonly log: (message: string, error?: unknown) => void
@@ -91,10 +105,17 @@ export class PaymentService {
         return new Date(now.getTime() + this.deps.config.pixExpirationMinutes * 60_000)
     }
 
-    publicConfig(): PublicPaymentConfig {
+    // a conta que recebe os pagamentos online da loja; null: só na entrega
+    async accountFor(storeId: string): Promise<PaymentAccount | null> {
+        return this.enabled ? this.deps.accounts.receiving(storeId) : null
+    }
+
+    // sem a loja (página aberta antes desta regra), o checkout só mostra a entrega
+    async publicConfig(storeId: string | undefined): Promise<PublicPaymentConfig> {
+        const enabled = storeId !== undefined && (await this.accountFor(storeId)) !== null
         return {
-            enabled: this.enabled,
-            publicKey: this.enabled ? (this.deps.config.mercadoPago?.publicKey ?? null) : null,
+            enabled,
+            publicKey: enabled ? (this.deps.config.mercadoPago?.publicKey ?? null) : null,
             pixExpirationMinutes: this.deps.config.pixExpirationMinutes,
             cardMaxInstallments: this.deps.config.cardMaxInstallments,
         }
@@ -106,12 +127,14 @@ export class PaymentService {
     // o aviso do Mercado Pago chega depois e o valor é estornado (ver apply).
     async start(order: OrderDetails, card: CardPaymentInput | null): Promise<OrderDetails> {
         const method = this.methodFor(order, card)
-        let remote: GatewayOrder
+        let remote: GatewayPayment
         try {
-            remote = await this.createWithRetry({
+            remote = await this.createWithRetry(order, {
                 idempotencyKey: `${order.id}-create`,
                 externalReference: order.id,
+                description: `Pedido em ${order.store.name}`,
                 amountCents: order.totalCents,
+                applicationFeeCents: order.payment?.applicationFeeCents ?? 0,
                 payer: {
                     email: card?.payerEmail ?? order.user.email,
                     firstName: order.user.name.split(' ')[0],
@@ -135,8 +158,9 @@ export class PaymentService {
             // o aviso do Mercado Pago chegou antes: foi pago e já está com a loja
             if (current.payment?.status === PaymentStatus.APPROVED) return current
             if (unconfirmed) throw Errors.paymentUnavailable(rejectionMessage(code))
-            // o Mercado Pago recusou os dados do cartão (ex.: token vencido)
-            if (card && refused && error.status !== 401) {
+            // o Mercado Pago recusou os dados do cartão (ex.: token vencido); já um
+            // problema no acesso à conta da loja não é culpa do cartão
+            if (card && refused && !error.isUnauthorized) {
                 throw Errors.paymentRejected(rejectionMessage(code), order.id)
             }
             throw Errors.paymentUnavailable()
@@ -144,8 +168,7 @@ export class PaymentService {
 
         const now = this.deps.clock()
         let current = await this.deps.orders.updatePayment(order.id, {
-            providerOrderId: remote.id,
-            providerPaymentId: remote.paymentId,
+            providerPaymentId: remote.id,
             statusDetail: remote.statusDetail,
             checkedAt: now,
             ...pixFields(remote),
@@ -162,12 +185,11 @@ export class PaymentService {
     // não quebra a leitura: o pedido volta como estava.
     async sync(order: OrderDetails, { force = false } = {}): Promise<OrderDetails> {
         const payment = order.payment
-        const gateway = this.deps.gateway
-        if (!gateway || !payment || payment.status !== PaymentStatus.PENDING) return order
+        if (!this.enabled || !payment || payment.status !== PaymentStatus.PENDING) return order
         if (order.status !== OrderStatus.AWAITING_PAYMENT) return order
 
         const now = this.deps.clock()
-        if (!payment.providerOrderId) {
+        if (!payment.providerPaymentId) {
             // a cobrança nunca chegou a ser criada: cancela depois de um tempo
             if (now.getTime() - order.createdAt.getTime() < ORPHAN_AFTER_MS) return order
             return this.cancelLocally(order, PaymentStatus.REJECTED, 'creation_interrupted', 'Pagamento não iniciado.')
@@ -175,7 +197,7 @@ export class PaymentService {
         if (!force && payment.checkedAt && now.getTime() - payment.checkedAt.getTime() < SYNC_INTERVAL_MS) return order
 
         try {
-            return await this.apply(order, await gateway.getOrder(payment.providerOrderId))
+            return await this.apply(order, await this.fetchRemote(order))
         } catch (error) {
             this.log(`Mercado Pago: falha ao consultar o pedido ${order.id}`, error)
             return order
@@ -199,8 +221,7 @@ export class PaymentService {
     // Aviso do Mercado Pago. A assinatura é conferida; o estado é consultado na API.
     async handleWebhook(input: WebhookInput): Promise<void> {
         const mercadoPago = this.deps.config.mercadoPago
-        const gateway = this.deps.gateway
-        if (!mercadoPago || !gateway) throw Errors.notFound('Rota não encontrada.')
+        if (!mercadoPago || !this.enabled) throw Errors.notFound('Rota não encontrada.')
         const valid =
             mercadoPago.webhookSecret !== null &&
             isValidWebhookSignature({
@@ -212,24 +233,41 @@ export class PaymentService {
             })
         if (!valid) throw Errors.webhookSignatureInvalid()
 
-        // só interessam avisos de orders (outros tópicos recebem 200 e são ignorados)
-        if ((input.type !== 'order' && input.type !== 'orders') || !input.dataId) return
+        // só interessam avisos de pagamentos (outros tópicos recebem 200 e são ignorados)
+        if (input.type !== 'payment' || !input.dataId) return
 
-        // erro aqui vira 500 e o Mercado Pago reenvia o aviso mais tarde
-        const remote = await gateway.getOrder(input.dataId)
-        let order = await this.deps.orders.findByProviderOrderId(remote.id)
-        if (!order) {
-            // a criação caiu antes de gravar o id da order: acha pelo nosso id
-            const candidate = UUID_PATTERN.test(remote.externalReference)
+        // erro daqui em diante vira 500 e o Mercado Pago reenvia o aviso mais tarde
+        const order = await this.deps.orders.findByProviderPaymentId(input.dataId)
+        if (order) await this.apply(order, await this.fetchRemote(order))
+        else await this.adoptPayment(input.dataId, input.sellerId)
+    }
+
+    // Aviso de um pagamento que não está em nenhum pedido: a criação caiu antes de
+    // gravar o id. Consulta na conta do vendedor e acha o pedido pelo nosso id.
+    private async adoptPayment(paymentId: string, sellerId: string | undefined): Promise<void> {
+        const gateway = this.requireGateway()
+        const accounts = sellerId ? await this.deps.accounts.listByProviderUserId(sellerId) : []
+        for (const account of accounts) {
+            let remote: GatewayPayment
+            try {
+                remote = await this.deps.accounts.withToken(account.id, (token) => gateway.getPayment(token, paymentId))
+            } catch (error) {
+                if (!(error instanceof GatewayError) || error.isTransient) throw error
+                continue
+            }
+            const order = UUID_PATTERN.test(remote.externalReference)
                 ? await this.deps.orders.findById(remote.externalReference)
                 : null
-            if (!candidate?.payment || candidate.payment.providerOrderId) return
-            order = await this.deps.orders.updatePayment(candidate.id, {
-                providerOrderId: remote.id,
-                providerPaymentId: remote.paymentId,
-            })
+            const payment = order?.payment
+            // o vendedor escolhe a referência das cobranças que ele mesmo cria: só
+            // vale a que saiu daqui, na conta e no valor do pedido
+            if (!order || payment?.accountId !== account.id || payment.providerPaymentId) continue
+            if (remote.amountCents !== payment.amountCents) continue
+            const updated = await this.deps.orders.updatePayment(order.id, { providerPaymentId: remote.id })
+            await this.apply(updated, remote)
+            return
         }
-        await this.apply(order, remote)
+        this.log(`Mercado Pago: aviso do pagamento ${paymentId}, que não é de nenhum pedido`)
     }
 
     // Antes de cancelar um pedido aguardando pagamento: cancela a cobrança no
@@ -237,18 +275,13 @@ export class PaymentService {
     // segue com estorno.
     async beforeCancel(order: OrderDetails): Promise<OrderDetails> {
         const payment = order.payment
-        const gateway = this.deps.gateway
-        if (!gateway || !payment?.providerOrderId || payment.status !== PaymentStatus.PENDING) return order
+        if (!this.enabled || !payment?.providerPaymentId || payment.status !== PaymentStatus.PENDING) return order
         try {
-            await gateway.cancelOrder(payment.providerOrderId, `${order.id}-cancel`)
-            return order
+            const remote = await this.cancelRemote(order)
+            return outcomeOf(remote) === 'approved' ? this.apply(order, remote) : order
         } catch (error) {
-            if (error instanceof GatewayError && error.isTransient) {
-                this.log(`Mercado Pago: falha ao cancelar a cobrança do pedido ${order.id}`, error)
-                throw Errors.paymentUnavailable('Não foi possível cancelar agora. Tente de novo em instantes.')
-            }
-            // não dá mais para cancelar: provavelmente foi paga agora
-            return this.apply(order, await gateway.getOrder(payment.providerOrderId))
+            this.log(`Mercado Pago: falha ao cancelar a cobrança do pedido ${order.id}`, error)
+            throw Errors.paymentUnavailable('Não foi possível cancelar agora. Tente de novo em instantes.')
         }
     }
 
@@ -258,7 +291,7 @@ export class PaymentService {
         return this.refund(order)
     }
 
-    // ADMIN: tenta de novo o estorno que falhou
+    // a loja ou o ADMIN tenta de novo o estorno que falhou
     async retryRefund(order: OrderDetails): Promise<OrderDetails> {
         const status = order.payment?.status
         if (order.status !== OrderStatus.CANCELLED || (status !== PaymentStatus.REFUND_FAILED && status !== PaymentStatus.APPROVED)) {
@@ -267,7 +300,9 @@ export class PaymentService {
         const refunded = await this.refund(order)
         if (refunded.payment?.status !== PaymentStatus.REFUNDED) {
             throw Errors.paymentUnavailable(
-                'O Mercado Pago não aceitou o estorno. Tente de novo mais tarde ou faça o estorno no painel do Mercado Pago.'
+                refunded.payment?.statusDetail === REFUND_IN_PROCESS
+                    ? 'O Mercado Pago ainda está processando o estorno. Confira de novo mais tarde.'
+                    : 'O Mercado Pago não aceitou o estorno. Confira se a conta da loja tem saldo e tente de novo, ou estorne pelo aplicativo do Mercado Pago.'
             )
         }
         return refunded
@@ -275,7 +310,9 @@ export class PaymentService {
 
     private methodFor(order: OrderDetails, card: CardPaymentInput | null): GatewayPaymentMethod {
         if (order.paymentMethod === PaymentMethod.PIX) {
-            return { kind: 'pix', expiresInMinutes: this.deps.config.pixExpirationMinutes }
+            // a folga cobre o tempo da chamada: o Mercado Pago recusa prazo abaixo de 30 min
+            const expiresAt = this.pixExpiresAt(new Date(this.deps.clock().getTime() + EXPIRY_GRACE_MS))
+            return { kind: 'pix', expiresAt }
         }
         if (order.paymentMethod === PaymentMethod.CARD_ONLINE && card) {
             return {
@@ -290,14 +327,14 @@ export class PaymentService {
 
     // Uma nova tentativa, com a mesma chave, se o Mercado Pago não respondeu. Se ela
     // também falhar, vale o primeiro erro: a cobrança pode ter sido feita ali.
-    private async createWithRetry(input: NewGatewayOrder): Promise<GatewayOrder> {
-        const gateway = this.requireGateway()
+    private async createWithRetry(order: OrderDetails, input: NewGatewayPayment): Promise<GatewayPayment> {
+        const create = () => this.withSeller(order, (gateway, token) => gateway.createPayment(token, input))
         try {
-            return await gateway.createOrder(input)
+            return await create()
         } catch (error) {
             if (!(error instanceof GatewayError) || !error.isTransient) throw error
             try {
-                return await gateway.createOrder(input)
+                return await create()
             } catch (retryError) {
                 this.log(`Mercado Pago: a nova tentativa do pedido ${input.externalReference} falhou`, retryError)
                 throw error
@@ -305,13 +342,39 @@ export class PaymentService {
         }
     }
 
-    // Leva o estado da order do Mercado Pago para o pedido
-    private async apply(order: OrderDetails, remote: GatewayOrder): Promise<OrderDetails> {
+    // chamada ao Mercado Pago com o token da loja que recebe este pedido
+    private withSeller<T>(
+        { id, payment }: OrderDetails,
+        call: (gateway: PaymentGateway, sellerToken: string) => Promise<T>
+    ): Promise<T> {
+        const gateway = this.requireGateway()
+        if (!payment?.accountId) throw new GatewayError(`Pedido ${id} sem a conta da loja`, 401, 'account_not_found')
+        return this.deps.accounts.withToken(payment.accountId, (token) => call(gateway, token))
+    }
+
+    private fetchRemote(order: OrderDetails): Promise<GatewayPayment> {
+        return this.withSeller(order, (gateway, token) => gateway.getPayment(token, paymentIdOf(order)))
+    }
+
+    // Cancela a cobrança. Se não der mais (provavelmente foi paga agora), devolve
+    // como ela está no Mercado Pago.
+    private async cancelRemote(order: OrderDetails): Promise<GatewayPayment> {
+        try {
+            return await this.withSeller(order, (gateway, token) =>
+                gateway.cancelPayment(token, paymentIdOf(order), `${order.id}-cancel`)
+            )
+        } catch (error) {
+            if (!(error instanceof GatewayError) || error.isTransient || error.isUnauthorized) throw error
+            return this.fetchRemote(order)
+        }
+    }
+
+    // Leva o estado do pagamento no Mercado Pago para o pedido
+    private async apply(order: OrderDetails, remote: GatewayPayment): Promise<OrderDetails> {
         const payment = order.payment
         if (!payment) return order
         const now = this.deps.clock()
         const seen: PaymentUpdate = { statusDetail: remote.statusDetail, checkedAt: now }
-        if (remote.paymentId) seen.providerPaymentId = remote.paymentId
 
         switch (outcomeOf(remote)) {
             case 'approved': {
@@ -339,7 +402,7 @@ export class PaymentService {
                 return this.needsLateRefund(updated) ? this.refund(updated) : updated
             }
             case 'pending': {
-                const expiresAt = payment.expiresAt?.getTime()
+                const expiresAt = payment.status === PaymentStatus.PENDING ? payment.expiresAt?.getTime() : undefined
                 if (expiresAt !== undefined && now.getTime() > expiresAt + EXPIRY_GRACE_MS) return this.expire(order)
                 return this.deps.orders.updatePayment(order.id, seen)
             }
@@ -359,13 +422,21 @@ export class PaymentService {
                     remote.statusDetail || 'canceled',
                     'Pagamento cancelado no Mercado Pago.'
                 )
-            case 'refunded':
+            case 'refunded': {
                 if (payment.status === PaymentStatus.REFUNDED) return this.deps.orders.updatePayment(order.id, seen)
-                return this.deps.orders.updatePayment(order.id, {
-                    ...seen,
-                    status: PaymentStatus.REFUNDED,
-                    refundedAt: payment.refundedAt ?? now,
+                const refunded: PaymentUpdate = { ...seen, status: PaymentStatus.REFUNDED, refundedAt: now }
+                if (order.status !== OrderStatus.AWAITING_PAYMENT) {
+                    return this.deps.orders.updatePayment(order.id, refunded)
+                }
+                // pago e devolvido antes de o pedido chegar à loja
+                return this.changeStatus(order, {
+                    from: [OrderStatus.AWAITING_PAYMENT],
+                    to: OrderStatus.CANCELLED,
+                    actorRole: null,
+                    note: 'Pagamento devolvido no Mercado Pago.',
+                    payment: refunded,
                 })
+            }
         }
     }
 
@@ -380,21 +451,9 @@ export class PaymentService {
     // Pix vencido: cancela a cobrança e o pedido. Se o Mercado Pago não deixar
     // cancelar (pago no último instante), vale o que ele disser.
     private async expire(order: OrderDetails): Promise<OrderDetails> {
-        const providerOrderId = order.payment?.providerOrderId
-        const gateway = this.requireGateway()
-        if (providerOrderId) {
-            try {
-                const remote = await gateway.cancelOrder(providerOrderId, `${order.id}-cancel`)
-                if (outcomeOf(remote) === 'approved') return this.apply(order, remote)
-            } catch (error) {
-                if (error instanceof GatewayError && error.isTransient) {
-                    // tenta de novo na próxima varredura
-                    this.log(`Mercado Pago: falha ao cancelar o Pix vencido do pedido ${order.id}`, error)
-                    return order
-                }
-                const remote = await gateway.getOrder(providerOrderId)
-                if (outcomeOf(remote) === 'approved') return this.apply(order, remote)
-            }
+        if (order.payment?.providerPaymentId) {
+            const remote = await this.cancelRemote(order)
+            if (outcomeOf(remote) === 'approved') return this.apply(order, remote)
         }
         return this.cancelLocally(order, PaymentStatus.EXPIRED, 'expired', PIX_EXPIRED_NOTE)
     }
@@ -422,30 +481,43 @@ export class PaymentService {
     }
 
     private async refund(order: OrderDetails): Promise<OrderDetails> {
-        const providerOrderId = order.payment?.providerOrderId
-        if (!providerOrderId) return order
+        if (!order.payment?.providerPaymentId) return order
         const now = this.deps.clock()
+        const refunded: PaymentUpdate = {
+            status: PaymentStatus.REFUNDED,
+            statusDetail: 'refunded',
+            refundedAt: now,
+            checkedAt: now,
+        }
+        const pending = (statusDetail: string): PaymentUpdate => ({
+            status: PaymentStatus.REFUND_FAILED,
+            statusDetail,
+            checkedAt: now,
+        })
+        let update: PaymentUpdate
         try {
             // chave nova a cada tentativa: o Mercado Pago recusa estornar duas vezes
-            const remote = await this.requireGateway().refundOrder(providerOrderId, `${order.id}-refund-${now.getTime()}`)
-            return this.deps.orders.updatePayment(order.id, {
-                status: PaymentStatus.REFUNDED,
-                statusDetail: remote.statusDetail || 'refunded',
-                refundedAt: now,
-                checkedAt: now,
-            })
+            const key = `${order.id}-refund-${now.getTime()}`
+            const outcome = await this.withSeller(order, (gateway, token) =>
+                gateway.refundPayment(token, paymentIdOf(order), key)
+            )
+            // em processamento: o aviso do Mercado Pago confirma quando terminar
+            update = outcome === 'refunded' ? refunded : pending(REFUND_IN_PROCESS)
         } catch (error) {
-            if (error instanceof GatewayError && error.code === 'order_already_refunded') {
-                return this.deps.orders.updatePayment(order.id, {
-                    status: PaymentStatus.REFUNDED,
-                    statusDetail: 'refunded',
-                    refundedAt: now,
-                    checkedAt: now,
-                })
-            }
             this.log(`Mercado Pago: falha ao estornar o pedido ${order.id}`, error)
-            const code = error instanceof GatewayError ? error.code : 'unexpected_error'
-            return this.deps.orders.updatePayment(order.id, { status: PaymentStatus.REFUND_FAILED, statusDetail: code, checkedAt: now })
+            if (await this.isRefunded(order)) update = refunded
+            else update = pending(error instanceof GatewayError ? error.code : 'unexpected_error')
+        }
+        return this.deps.orders.updatePayment(order.id, update)
+    }
+
+    // o estorno já tinha sido feito: pela loja, no aplicativo do Mercado Pago, ou
+    // por uma tentativa cuja resposta se perdeu
+    private async isRefunded(order: OrderDetails): Promise<boolean> {
+        try {
+            return outcomeOf(await this.fetchRemote(order)) === 'refunded'
+        } catch {
+            return false
         }
     }
 
@@ -465,7 +537,12 @@ export class PaymentService {
     }
 }
 
-const pixFields = ({ pix }: GatewayOrder): PaymentUpdate =>
+const paymentIdOf = ({ id, payment }: OrderDetails): string => {
+    if (!payment?.providerPaymentId) throw new Error(`Pedido ${id} sem cobrança no Mercado Pago`)
+    return payment.providerPaymentId
+}
+
+const pixFields = ({ pix }: GatewayPayment): PaymentUpdate =>
     pix
         ? { pixQrCode: pix.qrCode, pixQrCodeBase64: pix.qrCodeBase64 || null, pixTicketUrl: pix.ticketUrl || null }
         : {}

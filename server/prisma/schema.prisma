@@ -347,21 +347,68 @@ model OrderItemOption {
   @@index([orderItemId])
 }
 
-// Pagamento online de um pedido, no Mercado Pago (Orders API). Uma tentativa por
+enum PaymentAccountStatus {
+  CONNECTED // recebe os pagamentos online da loja
+  RECONNECT // o Mercado Pago recusou o acesso (revogado ou vencido): a loja autoriza de novo
+  DISCONNECTED // a loja desconectou ou trocou de conta; só serve aos estornos dos pedidos antigos
+}
+
+// Conta do Mercado Pago que uma loja autorizou (OAuth) a receber os pagamentos
+// online dela. A cobrança é criada com o token da loja, e o dinheiro cai direto
+// na conta dela, menos a taxa da plataforma (divisão 1:1 do Mercado Pago).
+// Trocar de conta não apaga a anterior: o estorno de um pedido sai da conta que
+// recebeu. A migration também cria um índice único parcial: uma conta CONNECTED
+// por loja.
+model PaymentAccount {
+  id      String @id @default(uuid())
+  storeId String
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  // user_id do vendedor no Mercado Pago (o collector_id dos pagamentos)
+  providerUserId String
+  status         PaymentAccountStatus @default(CONNECTED)
+  // tokens cifrados com MERCADO_PAGO_TOKEN_KEY (src/utils/tokenCipher.ts)
+  accessToken    String
+  refreshToken   String?
+  // o token vale 180 dias; é renovado antes disso
+  expiresAt      DateTime
+  // renovação em andamento: o refresh token vale uma vez só, e duas
+  // requisições não podem gastá-lo ao mesmo tempo
+  renewingAt     DateTime?
+  connectedAt    DateTime
+
+  payments Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([storeId, providerUserId])
+  @@index([providerUserId])
+}
+
+// Pagamento online de um pedido, no Mercado Pago (Payments API). Uma tentativa por
 // pedido: cartão recusado ou Pix vencido cancelam o pedido.
 model Payment {
   id      String @id @default(uuid())
   orderId String @unique
   order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
+  // conta da loja que recebe; o token dela consulta, cancela e estorna
+  accountId String?
+  account   PaymentAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
   status       PaymentStatus @default(PENDING)
-  // motivo do Mercado Pago (ex.: card_insufficient_amount, expired)
+  // motivo do Mercado Pago (ex.: cc_rejected_insufficient_amount, expired)
   statusDetail String        @default("")
   amountCents  Int
+  // parte da plataforma, separada pelo Mercado Pago na hora do pagamento
+  applicationFeeCents Int @default(0)
 
-  // ids no Mercado Pago: a order (ORD...) e o pagamento dentro dela (PAY...)
+  // id do pagamento no Mercado Pago
+  providerPaymentId String? @unique
+  // id da order, de quando a cobrança usava a Orders API. Sem uso: fica no banco
+  // para a versão anterior continuar funcionando durante a publicação.
   providerOrderId   String? @unique
-  providerPaymentId String?
 
   // Pix: copia-e-cola, imagem do QR Code e página do Mercado Pago
   pixQrCode       String?
@@ -378,6 +425,7 @@ model Payment {
   updatedAt DateTime @updatedAt
 
   @@index([status, expiresAt])
+  @@index([accountId])
 }
 
 // Linha do tempo do pedido: uma linha por mudança de etapa.
@@ -404,8 +452,9 @@ enum StoreStatus {
 }
 
 // Loja (lanchonete, restaurante) da vitrine. Cada uma tem cardápio, pedidos e
-// entregadores próprios, e recebe o pagamento na entrega. O endereço é o ponto
-// de partida das rotas até os clientes.
+// entregadores próprios, e recebe o pagamento na entrega ou, se conectou a conta
+// dela do Mercado Pago, online. O endereço é o ponto de partida das rotas até os
+// clientes.
 // A migration também cria CHECKs: slug em minúsculas com hífens, valores em
 // centavos não negativos, UF com 2 letras, CEP com 8 dígitos e endereço
 // completo (com o ponto) ou nenhum.
@@ -445,6 +494,7 @@ model Store {
   deliveryPartners DeliveryPartner[]
   managers         StoreManager[]
   optionGroups     OptionGroup[]
+  paymentAccounts  PaymentAccount[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

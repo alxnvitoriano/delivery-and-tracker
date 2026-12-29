@@ -36,10 +36,15 @@ services:
         sync: false
       - key: DATABASE_URL_UNPOOLED
         sync: false
-      # credenciais de PRODUÇÃO do Mercado Pago e a assinatura dos webhooks, coladas no painel
-      - key: MERCADO_PAGO_ACCESS_TOKEN
-        sync: false
+      # credenciais de PRODUÇÃO da aplicação do Mercado Pago, a chave que cifra o acesso às
+      # contas das lojas e a assinatura dos webhooks, coladas no painel
       - key: MERCADO_PAGO_PUBLIC_KEY
+        sync: false
+      - key: MERCADO_PAGO_CLIENT_ID
+        sync: false
+      - key: MERCADO_PAGO_CLIENT_SECRET
+        sync: false
+      - key: MERCADO_PAGO_TOKEN_KEY
         sync: false
       - key: MERCADO_PAGO_WEBHOOK_SECRET
         sync: false

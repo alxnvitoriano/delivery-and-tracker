@@ -1,4 +1,5 @@
 import { Router, type RequestHandler } from 'express'
+import type { PaymentAccountController } from '../controllers/PaymentAccountController.js'
 import type { StoreController } from '../controllers/StoreController.js'
 import { UserRole } from '../enums/UserRole.js'
 import { authorize } from '../middlewares/authorize.js'
@@ -19,8 +20,12 @@ export const createStoreRouter = ({ controller, authenticate }: StoreRouterDeps)
 
 // Montado em /api/stores: o painel das lojas. Todas as rotas exigem login. O
 // ADMIN lista e cria lojas e decide a situação delas na vitrine; ler e editar
-// uma loja é do ADMIN ou dos lojistas dela (conferido no StoreService).
-export const createStoresRouter = ({ controller, authenticate }: StoreRouterDeps): Router => {
+// uma loja é do ADMIN ou dos lojistas dela (conferido nos services).
+export const createStoresRouter = ({
+    controller,
+    paymentAccounts,
+    authenticate,
+}: StoreRouterDeps & { paymentAccounts: PaymentAccountController }): Router => {
     const router = Router()
     router.use(authenticate)
 
@@ -33,6 +38,12 @@ export const createStoresRouter = ({ controller, authenticate }: StoreRouterDeps
     router.patch('/:id', storeStaff, controller.update)
     router.patch('/:id/status', adminOnly, controller.changeStatus)
     router.put('/:id/location', storeStaff, controller.updateLocation)
+
+    // conta do Mercado Pago em que a loja recebe os pagamentos online
+    router.post('/payment-account/callback', storeStaff, paymentAccounts.callback)
+    router.get('/:id/payment-account', storeStaff, paymentAccounts.get)
+    router.post('/:id/payment-account/connect', storeStaff, paymentAccounts.connect)
+    router.delete('/:id/payment-account', storeStaff, paymentAccounts.disconnect)
 
     return router
 }

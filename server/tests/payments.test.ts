@@ -15,6 +15,7 @@ import {
     type Session,
     type TestContext,
 } from './support/testApp.js'
+import { TEST_SELLER_ID, TEST_SELLER_TOKEN } from './support/fakePaymentGateway.js'
 import { PRIMARY_STORE_ID } from './support/inMemoryRepositories.js'
 
 interface PaymentBody {
@@ -48,6 +49,8 @@ let customer: Login
 let partner: Login
 let addressId: string
 let banana: Product
+// conta do Mercado Pago da loja
+let accountId: string
 
 beforeEach(async () => {
     ctx = await startTestApp()
@@ -60,6 +63,7 @@ afterEach(async () => {
 
 async function setUp(): Promise<void> {
     adminToken = (await ctx.loginAs(UserRole.ADMIN)).accessToken
+    accountId = await ctx.connectSeller()
     customer = await ctx.loginAs(UserRole.CLIENTE, { name: 'Ana Cliente' })
     partner = await ctx.loginAs(UserRole.ENTREGADOR)
     await ctx.repos.users.setAvailability(partner.record.id, true)
@@ -122,13 +126,16 @@ async function passTheDeadline(): Promise<void> {
 
 // aviso do Mercado Pago, assinado como a documentação descreve: data.id em
 // minúsculas e ts em milissegundos
-function webhook(dataId: string, { type = 'order', secret = TEST_WEBHOOK_SECRET, ageMs = 0 } = {}) {
+function webhook(
+    dataId: string,
+    { type = 'payment', secret = TEST_WEBHOOK_SECRET, ageMs = 0, sellerId = Number(TEST_SELLER_ID) } = {}
+) {
     const ts = ctx.clock.now().getTime() - ageMs
     const requestId = 'req-123'
     const manifest = `id:${dataId.toLowerCase()};request-id:${requestId};ts:${ts};`
     const v1 = createHmac('sha256', secret).update(manifest).digest('hex')
     return ctx.request('POST', `/api/payments/webhook?data.id=${dataId}&type=${type}`, {
-        body: { type, action: 'order.processed', data: { id: dataId } },
+        body: { type, action: 'payment.updated', user_id: sellerId, data: { id: dataId } },
         headers: { 'x-signature': `ts=${ts},v1=${v1}`, 'x-request-id': requestId },
     })
 }
@@ -136,9 +143,13 @@ function webhook(dataId: string, { type = 'order', secret = TEST_WEBHOOK_SECRET,
 // ---- testes ----
 
 describe('GET /api/payments/config', () => {
-    it('mostra a chave pública quando o Mercado Pago está ligado', async () => {
-        const res = await ctx.request('GET', '/api/payments/config')
-        assert.deepEqual(expectSuccess<{ payments: unknown }>(res, 200).payments, {
+    const configOf = async (storeId?: string) => {
+        const res = await ctx.request('GET', `/api/payments/config${storeId ? `?storeId=${storeId}` : ''}`)
+        return expectSuccess<{ payments: { enabled: boolean; publicKey: string | null } }>(res, 200).payments
+    }
+
+    it('loja com a conta conectada: mostra a chave pública da plataforma', async () => {
+        assert.deepEqual(await configOf(PRIMARY_STORE_ID), {
             enabled: true,
             publicKey: 'TEST-public-key',
             pixExpirationMinutes: 30,
@@ -146,20 +157,82 @@ describe('GET /api/payments/config', () => {
         })
     })
 
-    it('sem credenciais, o pagamento online fica desligado e o pedido online é recusado', async () => {
+    it('loja sem conta conectada só recebe na entrega', async () => {
+        const other = ctx.repos.store.add({ slug: 'sem-conta', name: 'Sem Conta' })
+        assert.deepEqual(
+            [await configOf(other.id), await configOf(), await configOf('nao-existe')].map((config) => config.enabled),
+            [false, false, false]
+        )
+
+        await ctx.repos.paymentAccounts.disconnect(PRIMARY_STORE_ID)
+        const config = await configOf(PRIMARY_STORE_ID)
+        assert.equal(config.enabled, false)
+        assert.equal(config.publicKey, null)
+        const res = await orderRequest()
+        assert.match(expectError(res, 400, ErrorCode.VALIDATION_ERROR).details?.paymentMethod ?? '', /indisponível/)
+        assert.equal(ctx.gateway.calls.length, 0)
+    })
+
+    it('sem credenciais da plataforma, o pagamento online fica desligado e o pedido online é recusado', async () => {
         await ctx.close()
         ctx = await startTestApp({ payments: { mercadoPago: null } })
         await setUp()
 
-        const config = expectSuccess<{ payments: { enabled: boolean; publicKey: string | null } }>(
-            await ctx.request('GET', '/api/payments/config'),
-            200
-        ).payments
+        const config = await configOf(PRIMARY_STORE_ID)
         assert.equal(config.enabled, false)
         assert.equal(config.publicKey, null)
 
         const res = await orderRequest()
         assert.match(expectError(res, 400, ErrorCode.VALIDATION_ERROR).details?.paymentMethod ?? '', /indisponível/)
+    })
+})
+
+describe('divisão do pagamento', () => {
+    it('a cobrança entra na conta da loja, e só a taxa de R$ 0,99 vai para a plataforma', async () => {
+        const order = await placePix()
+        const sent = ctx.gateway.created[0]
+        assert.equal(sent?.applicationFeeCents, 99)
+        assert.equal(sent?.amountCents, Math.round(order.total * 100))
+        assert.equal(ctx.gateway.sellerOf(ctx.gateway.lastPaymentId()), TEST_SELLER_ID)
+
+        const payment = (await ctx.repos.orders.findById(order.id))?.payment
+        assert.equal(payment?.accountId, accountId)
+        assert.equal(payment?.applicationFeeCents, 99)
+    })
+
+    it('cada loja recebe na própria conta, inclusive no aviso do Mercado Pago', async () => {
+        const other = ctx.repos.store.add({ slug: 'acai', name: 'Açaí' })
+        await ctx.connectSeller(other.id, { sellerId: '700200', accessToken: 'APP_USR-token-do-acai' })
+        const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, rating: _rating, reviewCount: _count, ...data } = banana
+        const acai = await ctx.repos.products.create({ ...data, storeId: other.id, name: 'Açaí 500 ml' })
+
+        const order = orderOf(await orderRequest({ items: [{ productId: acai.id, quantity: 1 }] }), 201)
+        const remoteId = ctx.gateway.lastPaymentId()
+        assert.equal(ctx.gateway.sellerOf(remoteId), '700200')
+        ctx.gateway.pay(remoteId)
+        expectSuccess(await webhook(remoteId, { sellerId: 700200 }), 200)
+        assert.equal((await getOrder(order.id)).payment?.status, 'APPROVED')
+    })
+
+    it('a loja trocou de conta: o estorno sai da conta que recebeu', async () => {
+        const order = await placeCard()
+        const remoteId = ctx.gateway.lastPaymentId()
+        await ctx.connectSeller(PRIMARY_STORE_ID, { sellerId: '700300', accessToken: 'APP_USR-conta-nova' })
+
+        const cancelled = orderOf(await post(`/api/orders/${order.id}/cancel`, adminToken, { reason: 'Sem entregador' }))
+        assert.equal(cancelled.payment?.status, 'REFUNDED')
+        assert.equal(ctx.gateway.sellerOf(remoteId), TEST_SELLER_ID)
+    })
+
+    it('acesso revogado no Mercado Pago: nada é cobrado e a loja deixa de oferecer pagamento online', async () => {
+        ctx.gateway.sellers.clear()
+        const res = await orderRequest({ paymentMethod: 'CARD_ONLINE', card: CARD })
+        // a culpa não é do cartão
+        assert.match(expectError(res, 503, ErrorCode.PAYMENT_UNAVAILABLE).message, /Nenhum valor foi cobrado/)
+
+        const config = await ctx.request('GET', `/api/payments/config?storeId=${PRIMARY_STORE_ID}`)
+        assert.equal(expectSuccess<{ payments: { enabled: boolean } }>(config, 200).payments.enabled, false)
+        assert.equal((await ctx.repos.paymentAccounts.findById(accountId))?.status, 'RECONNECT')
     })
 })
 
@@ -169,13 +242,14 @@ describe('Pix', () => {
         assert.equal(order.status, 'AWAITING_PAYMENT')
         assert.equal(order.paidAt, null)
         assert.equal(order.payment?.status, 'PENDING')
-        assert.equal(order.payment?.pix?.qrCode, '00020126PIXORD000001')
+        assert.equal(order.payment?.pix?.qrCode, '00020126PIX1000001')
         assert.equal(order.payment?.expiresAt, new Date(ctx.clock.now().getTime() + 30 * MINUTE_MS).toISOString())
 
         const sent = ctx.gateway.created[0]
         assert.equal(sent?.externalReference, order.id)
         assert.equal(sent?.amountCents, Math.round(order.total * 100))
-        assert.deepEqual(sent?.method, { kind: 'pix', expiresInMinutes: 30 })
+        // um minuto a mais que o prazo do cliente: o Mercado Pago recusa menos de 30
+        assert.deepEqual(sent?.method, { kind: 'pix', expiresAt: new Date(ctx.clock.now().getTime() + 31 * MINUTE_MS) })
         assert.equal(sent?.payer.email, customer.record.email)
         assert.equal(sent?.idempotencyKey, `${order.id}-create`)
 
@@ -188,7 +262,7 @@ describe('Pix', () => {
 
     it('pago, vai para a loja: o cliente vê ao abrir o pedido, sem esperar o webhook', async () => {
         const order = await placePix()
-        ctx.gateway.pay(ctx.gateway.lastOrderId())
+        ctx.gateway.pay(ctx.gateway.lastPaymentId())
 
         // consulta no máximo a cada 5 s
         const calls = ctx.gateway.calls.length
@@ -213,13 +287,13 @@ describe('Pix', () => {
         assert.equal(expired.status, 'CANCELLED')
         assert.equal(expired.payment?.status, 'EXPIRED')
         assert.deepEqual(lastEvent(expired), { status: 'CANCELLED', actorRole: null, note: 'Pix não pago no prazo.' })
-        assert.ok(ctx.gateway.calls.includes(`cancel:${ctx.gateway.lastOrderId()}`))
-        assert.equal(ctx.gateway.get(ctx.gateway.lastOrderId()).status, 'canceled')
+        assert.ok(ctx.gateway.calls.includes(`cancel:${ctx.gateway.lastPaymentId()}`))
+        assert.equal(ctx.gateway.read(ctx.gateway.lastPaymentId()).status, 'cancelled')
     })
 
     it('pago no último segundo: vale o pagamento, não o prazo', async () => {
         const order = await placePix()
-        ctx.gateway.pay(ctx.gateway.lastOrderId())
+        ctx.gateway.pay(ctx.gateway.lastPaymentId())
         await passTheDeadline()
 
         const paid = await getOrder(order.id)
@@ -232,20 +306,20 @@ describe('Pix', () => {
         const cancelled = orderOf(await post(`/api/orders/${order.id}/cancel`, customer.accessToken, {}))
         assert.equal(cancelled.status, 'CANCELLED')
         assert.equal(cancelled.payment?.status, 'CANCELLED')
-        const id = ctx.gateway.lastOrderId()
+        const id = ctx.gateway.lastPaymentId()
         assert.ok(ctx.gateway.calls.includes(`cancel:${id}`))
         assert.ok(!ctx.gateway.calls.includes(`refund:${id}`))
     })
 
     it('cancelado no instante em que foi pago: vira pago e é estornado', async () => {
         const order = await placePix()
-        ctx.gateway.pay(ctx.gateway.lastOrderId())
+        ctx.gateway.pay(ctx.gateway.lastPaymentId())
 
         const cancelled = orderOf(await post(`/api/orders/${order.id}/cancel`, customer.accessToken, {}))
         assert.equal(cancelled.status, 'CANCELLED')
         assert.equal(cancelled.payment?.status, 'REFUNDED')
         assert.equal(cancelled.payment?.refundedAt, ctx.clock.now().toISOString())
-        assert.equal(ctx.gateway.get(ctx.gateway.lastOrderId()).statusDetail, 'refunded')
+        assert.equal(ctx.gateway.read(ctx.gateway.lastPaymentId()).statusDetail, 'refunded')
     })
 
     it('o Mercado Pago fora do ar no cancelamento: nada muda e o cliente tenta de novo', async () => {
@@ -276,7 +350,7 @@ describe('cartão de crédito online', () => {
     })
 
     it('recusado: 402 com o motivo e pedido cancelado', async () => {
-        ctx.gateway.willCreate({ status: 'failed', statusDetail: 'card_insufficient_amount' })
+        ctx.gateway.willCreate({ status: 'rejected', statusDetail: 'cc_rejected_insufficient_amount' })
         const res = await orderRequest({ paymentMethod: 'CARD_ONLINE', card: CARD })
         const error = expectError(res, 402, ErrorCode.PAYMENT_REJECTED)
         assert.equal(error.message, 'Saldo ou limite insuficiente. Tente outro cartão.')
@@ -290,13 +364,13 @@ describe('cartão de crédito online', () => {
     })
 
     it('em análise: espera o Mercado Pago, fora da lista da loja', async () => {
-        ctx.gateway.willCreate({ status: 'processing', statusDetail: 'in_process' })
+        ctx.gateway.willCreate({ status: 'in_process', statusDetail: 'pending_contingency' })
         const order = await placeCard()
         assert.equal(order.status, 'AWAITING_PAYMENT')
         assert.equal(order.payment?.expiresAt, null)
         assert.deepEqual(await adminList(), [])
 
-        ctx.gateway.pay(ctx.gateway.lastOrderId())
+        ctx.gateway.pay(ctx.gateway.lastPaymentId())
         ctx.clock.advance(6_000)
         assert.equal((await getOrder(order.id)).status, 'PENDING')
     })
@@ -354,7 +428,7 @@ describe('estorno', () => {
         const cancelled = orderOf(await post(`/api/orders/${order.id}/cancel`, adminToken, { reason: 'Sem entregador' }))
         assert.equal(cancelled.status, 'CANCELLED')
         assert.equal(cancelled.payment?.status, 'REFUNDED')
-        assert.ok(ctx.gateway.calls.includes(`refund:${ctx.gateway.lastOrderId()}`))
+        assert.ok(ctx.gateway.calls.includes(`refund:${ctx.gateway.lastPaymentId()}`))
     })
 
     it('estorno que falha fica marcado, e a loja tenta de novo', async () => {
@@ -370,6 +444,76 @@ describe('estorno', () => {
 
         // nada mais a estornar
         expectError(await post(`/api/orders/${order.id}/refund`, adminToken), 400, ErrorCode.INVALID_OPERATION)
+    })
+
+    it('a loja sem saldo tenta de novo depois; outra loja não mexe', async () => {
+        const order = await placeCard()
+        ctx.gateway.willFail('refund', new GatewayError('sem saldo', 400, 'insufficient_funds'))
+        orderOf(await post(`/api/orders/${order.id}/cancel`, adminToken, { reason: 'Sem entregador' }))
+
+        const other = ctx.repos.store.add({ slug: 'outra', name: 'Outra' })
+        const stranger = await ctx.loginAs(UserRole.LOJISTA, { storeId: other.id })
+        expectError(await post(`/api/orders/${order.id}/refund`, stranger.accessToken), 404, ErrorCode.NOT_FOUND)
+
+        const lojista = await ctx.loginAs(UserRole.LOJISTA, { storeId: PRIMARY_STORE_ID })
+        ctx.gateway.willFail('refund', new GatewayError('sem saldo', 400, 'insufficient_funds'))
+        const refused = await post(`/api/orders/${order.id}/refund`, lojista.accessToken)
+        assert.match(expectError(refused, 503, ErrorCode.PAYMENT_UNAVAILABLE).message, /saldo/)
+        const refunded = orderOf(await post(`/api/orders/${order.id}/refund`, lojista.accessToken))
+        assert.equal(refunded.payment?.status, 'REFUNDED')
+    })
+
+    it('estorno que o Mercado Pago ainda processa: fica pendente até o aviso', async () => {
+        const order = await placeCard()
+        ctx.gateway.refundProcessing = true
+        const cancelled = orderOf(await post(`/api/orders/${order.id}/cancel`, customer.accessToken, {}))
+        assert.equal(cancelled.payment?.status, 'REFUND_FAILED')
+
+        const remoteId = ctx.gateway.lastPaymentId()
+        ctx.gateway.set(remoteId, 'refunded', 'refunded')
+        expectSuccess(await webhook(remoteId), 200)
+        assert.equal((await getOrder(order.id)).payment?.status, 'REFUNDED')
+    })
+
+    it('a loja já tinha estornado pelo Mercado Pago: cancelar não estorna de novo nem dá erro', async () => {
+        const order = await placeCard()
+        ctx.gateway.set(ctx.gateway.lastPaymentId(), 'refunded', 'refunded')
+        const cancelled = orderOf(await post(`/api/orders/${order.id}/cancel`, adminToken, { reason: 'Sem entregador' }))
+        assert.equal(cancelled.payment?.status, 'REFUNDED')
+    })
+
+    it('estorno parcial feito pela loja no Mercado Pago não cancela nem estorna o pedido', async () => {
+        const order = await placeCard()
+        const remoteId = ctx.gateway.lastPaymentId()
+        ctx.gateway.set(remoteId, 'approved', 'partially_refunded')
+        expectSuccess(await webhook(remoteId), 200)
+        const current = await getOrder(order.id)
+        assert.equal(current.status, 'PENDING')
+        assert.equal(current.payment?.status, 'APPROVED')
+    })
+
+    it('disputa aberta num Pix antigo não mexe no pedido pago', async () => {
+        const order = await placePix()
+        const remoteId = ctx.gateway.lastPaymentId()
+        ctx.gateway.pay(remoteId)
+        expectSuccess(await webhook(remoteId), 200)
+        await passTheDeadline()
+        ctx.gateway.set(remoteId, 'in_mediation', 'pending')
+        expectSuccess(await webhook(remoteId), 200)
+        const current = await getOrder(order.id)
+        assert.equal(current.status, 'PENDING')
+        assert.equal(current.payment?.status, 'APPROVED')
+        assert.ok(!ctx.gateway.calls.includes(`cancel:${remoteId}`))
+    })
+
+    it('pago e devolvido antes de chegar à loja: o pedido é cancelado', async () => {
+        const order = await placePix()
+        const remoteId = ctx.gateway.lastPaymentId()
+        ctx.gateway.set(remoteId, 'refunded', 'refunded')
+        expectSuccess(await webhook(remoteId), 200)
+        const current = await getOrder(order.id)
+        assert.equal(current.status, 'CANCELLED')
+        assert.equal(current.payment?.status, 'REFUNDED')
     })
 
     it('pedido pago online e entregue mantém a data do pagamento', async () => {
@@ -391,15 +535,15 @@ describe('estorno', () => {
 describe('cobrança aprovada depois de o pedido ser cancelado', () => {
     // o Mercado Pago cobra, mas a resposta não chega ao servidor
     function loseCreateResponses(beforeFailing: (remoteId: string) => Promise<void> = async () => {}): void {
-        const create = ctx.gateway.createOrder.bind(ctx.gateway)
-        ctx.gateway.createOrder = async (input) => {
-            await beforeFailing((await create(input)).id)
+        const create = ctx.gateway.createPayment.bind(ctx.gateway)
+        ctx.gateway.createPayment = async (sellerToken, input) => {
+            await beforeFailing((await create(sellerToken, input)).id)
             throw new GatewayError('sem resposta', 0, 'network_error')
         }
     }
 
     const placeCardInReview = async (): Promise<OrderBody> => {
-        ctx.gateway.willCreate({ status: 'processing', statusDetail: 'in_process' })
+        ctx.gateway.willCreate({ status: 'in_process', statusDetail: 'pending_contingency' })
         return placeCard()
     }
 
@@ -418,13 +562,13 @@ describe('cobrança aprovada depois de o pedido ser cancelado', () => {
         assert.doesNotMatch(error.message, /nenhum valor|nada foi cobrado/i)
         assert.match(error.message, /volta automaticamente/)
 
-        const remoteId = ctx.gateway.lastOrderId()
+        const remoteId = ctx.gateway.lastPaymentId()
         expectSuccess(await webhook(remoteId), 200)
         const res = await ctx.request('GET', '/api/orders/mine', { token: customer.accessToken })
         const [order] = expectSuccess<{ items: OrderBody[] }>(res, 200).items
         assert.equal(order?.status, 'CANCELLED')
         assert.equal(order?.payment?.status, 'REFUNDED')
-        assert.equal(ctx.gateway.get(remoteId).statusDetail, 'refunded')
+        assert.equal(ctx.gateway.read(remoteId).statusDetail, 'refunded')
 
         // aviso repetido
         expectSuccess(await webhook(remoteId), 200)
@@ -439,13 +583,13 @@ describe('cobrança aprovada depois de o pedido ser cancelado', () => {
         const order = await placeCard()
         assert.equal(order.status, 'PENDING')
         assert.equal(order.payment?.status, 'APPROVED')
-        assert.equal(refundsOf(ctx.gateway.lastOrderId()), 0)
+        assert.equal(refundsOf(ctx.gateway.lastPaymentId()), 0)
         assert.deepEqual(await adminList(), [order.id])
     })
 
     it('sem resposta e depois erro na nova tentativa: não diz que o cartão foi recusado', async () => {
         const failures = [new GatewayError('sem resposta', 0, 'network_error'), new GatewayError('em uso', 409, 'conflict')]
-        ctx.gateway.createOrder = async () => {
+        ctx.gateway.createPayment = async () => {
             throw failures.shift()
         }
         const res = await orderRequest({ paymentMethod: 'CARD_ONLINE', card: CARD })
@@ -458,7 +602,7 @@ describe('cobrança aprovada depois de o pedido ser cancelado', () => {
         const cancelled = orderOf(await cancelByCustomer(order.id))
         assert.equal(cancelled.payment?.status, 'CANCELLED')
 
-        const remoteId = ctx.gateway.lastOrderId()
+        const remoteId = ctx.gateway.lastPaymentId()
         ctx.gateway.pay(remoteId)
         expectSuccess(await webhook(remoteId), 200)
         const refunded = await getOrder(order.id)
@@ -469,7 +613,7 @@ describe('cobrança aprovada depois de o pedido ser cancelado', () => {
 
     it('aprovado bem no meio do cancelamento: o pedido fica pago e, no novo pedido de cancelamento, estorna', async () => {
         const order = await placeCardInReview()
-        const remoteId = ctx.gateway.lastOrderId()
+        const remoteId = ctx.gateway.lastPaymentId()
         // o cancelamento leu "em análise" e, antes de ele gravar, chega o aviso de aprovado
         const changeStatus = ctx.repos.orders.changeStatus.bind(ctx.repos.orders)
         ctx.repos.orders.changeStatus = async (change) => {
@@ -488,12 +632,12 @@ describe('cobrança aprovada depois de o pedido ser cancelado', () => {
 
     it('cancelado enquanto o aviso de aprovado era processado: estorna', async () => {
         const order = await placeCardInReview()
-        const remoteId = ctx.gateway.lastOrderId()
+        const remoteId = ctx.gateway.lastPaymentId()
         const changeStatus = ctx.repos.orders.changeStatus.bind(ctx.repos.orders)
         ctx.repos.orders.changeStatus = async (change) => {
             ctx.repos.orders.changeStatus = changeStatus
             // a consulta do cancelamento ainda vê o cartão em análise
-            ctx.gateway.set(remoteId, 'processing', 'in_process')
+            ctx.gateway.set(remoteId, 'in_process', 'pending_contingency')
             orderOf(await cancelByCustomer(order.id))
             ctx.gateway.pay(remoteId)
             return changeStatus(change)
@@ -511,7 +655,7 @@ describe('cobrança aprovada depois de o pedido ser cancelado', () => {
         orderOf(await cancelByCustomer(order.id))
         assert.deepEqual(await adminList(), [])
 
-        const remoteId = ctx.gateway.lastOrderId()
+        const remoteId = ctx.gateway.lastPaymentId()
         ctx.gateway.pay(remoteId)
         ctx.gateway.willFail('refund', new GatewayError('fora do ar', 500, 'http_500'))
         expectSuccess(await webhook(remoteId), 200)
@@ -526,7 +670,7 @@ describe('cobrança aprovada depois de o pedido ser cancelado', () => {
 describe('POST /api/payments/webhook', () => {
     it('aviso assinado: consulta o Mercado Pago e libera o pedido pago', async () => {
         const order = await placePix()
-        const remoteId = ctx.gateway.lastOrderId()
+        const remoteId = ctx.gateway.lastPaymentId()
         ctx.gateway.pay(remoteId)
 
         expectSuccess(await webhook(remoteId), 200)
@@ -537,13 +681,13 @@ describe('POST /api/payments/webhook', () => {
 
     it('recusa assinatura errada, aviso antigo ou sem assinatura, sem tocar no pedido', async () => {
         const order = await placePix()
-        const remoteId = ctx.gateway.lastOrderId()
+        const remoteId = ctx.gateway.lastPaymentId()
         ctx.gateway.pay(remoteId)
 
         expectError(await webhook(remoteId, { secret: 'outro-segredo' }), 401, ErrorCode.WEBHOOK_SIGNATURE_INVALID)
         expectError(await webhook(remoteId, { ageMs: 8 * DAY_MS }), 401, ErrorCode.WEBHOOK_SIGNATURE_INVALID)
-        const unsigned = await ctx.request('POST', `/api/payments/webhook?data.id=${remoteId}&type=order`, {
-            body: { type: 'order', data: { id: remoteId } },
+        const unsigned = await ctx.request('POST', `/api/payments/webhook?data.id=${remoteId}&type=payment`, {
+            body: { type: 'payment', data: { id: remoteId } },
         })
         expectError(unsigned, 401, ErrorCode.WEBHOOK_SIGNATURE_INVALID)
         assert.equal((await ctx.repos.orders.findById(order.id))?.status, 'AWAITING_PAYMENT')
@@ -551,7 +695,7 @@ describe('POST /api/payments/webhook', () => {
 
     it('aceita o aviso reenviado horas depois, com a assinatura original', async () => {
         const order = await placePix()
-        const remoteId = ctx.gateway.lastOrderId()
+        const remoteId = ctx.gateway.lastPaymentId()
         ctx.gateway.pay(remoteId)
 
         expectSuccess(await webhook(remoteId, { ageMs: 6 * 60 * MINUTE_MS }), 200)
@@ -561,14 +705,43 @@ describe('POST /api/payments/webhook', () => {
     it('outros tópicos recebem 200 e são ignorados', async () => {
         await placePix()
         const calls = ctx.gateway.calls.length
-        expectSuccess(await webhook('123456', { type: 'payment' }), 200)
+        expectSuccess(await webhook('123456', { type: 'order' }), 200)
         assert.equal(ctx.gateway.calls.length, calls)
+    })
+
+    it('pagamento desconhecido (o simulador do Mercado Pago) recebe 200 e não muda nada', async () => {
+        const order = await placePix()
+        expectSuccess(await webhook('123456'), 200)
+        expectSuccess(await webhook('123456', { sellerId: 44444 }), 200)
+        assert.equal((await getOrder(order.id)).status, 'AWAITING_PAYMENT')
+    })
+
+    it('cobrança que o próprio vendedor criou com a referência do pedido não paga o pedido', async () => {
+        ctx.gateway.willCreate(new GatewayError('payer inválido', 400, 'invalid_payer'))
+        expectError(await orderRequest(), 503, ErrorCode.PAYMENT_UNAVAILABLE)
+        const res = await ctx.request('GET', '/api/orders/mine', { token: customer.accessToken })
+        const [order] = expectSuccess<{ items: OrderBody[] }>(res, 200).items
+        const sent = ctx.gateway.created[0]!
+
+        // R$ 0,01 na conta certa, e o valor certo em outra conta
+        const cheap = await ctx.gateway.createPayment(TEST_SELLER_TOKEN, { ...sent, idempotencyKey: 'a', amountCents: 1 })
+        ctx.gateway.sellers.set('APP_USR-outro', '999')
+        const elsewhere = await ctx.gateway.createPayment('APP_USR-outro', { ...sent, idempotencyKey: 'b' })
+        for (const { id } of [cheap, elsewhere]) {
+            ctx.gateway.pay(id)
+            expectSuccess(await webhook(id), 200)
+            expectSuccess(await webhook(id, { sellerId: 999 }), 200)
+        }
+        const payment = (await ctx.repos.orders.findById(order!.id))?.payment
+        assert.equal(payment?.providerPaymentId, null)
+        assert.equal(payment?.status, 'REJECTED')
+        assert.ok(!ctx.gateway.calls.some((call) => call.startsWith('refund')))
     })
 
     it('Mercado Pago fora do ar: 500, para ele reenviar depois', async () => {
         await placePix()
         ctx.gateway.willFail('get', new GatewayError('fora do ar', 503, 'http_503'))
-        const res = await webhook(ctx.gateway.lastOrderId())
+        const res = await webhook(ctx.gateway.lastPaymentId())
         assert.equal(res.status, 500)
     })
 })

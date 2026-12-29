@@ -230,13 +230,23 @@ export interface OrderPayment {
     } | null
 }
 
-// GET /payments/config: o que o checkout pode oferecer
+// GET /payments/config: o que o checkout pode oferecer nos pedidos de uma loja
 export interface PaymentConfig {
     enabled: boolean
     // chave pública do Mercado Pago, para o formulário de cartão
     publicKey: string | null
     pixExpirationMinutes: number
     cardMaxInstallments: number
+}
+
+// Conta do Mercado Pago em que a loja recebe os pagamentos online
+export interface PaymentAccount {
+    // a plataforma já tem o Mercado Pago ligado
+    available: boolean
+    // null: nenhuma conta conectada; RECONNECT: o Mercado Pago pede nova autorização
+    status: 'CONNECTED' | 'RECONNECT' | null
+    accountNumber: string | null
+    connectedAt: string | null
 }
 
 export interface PaymentDetails {
@@ -407,6 +417,8 @@ export interface FeeReport {
     // somas de todas as lojas; total é a parte delas, sem a taxa
     total: number
     platformFee: number
+    // a parte que já caiu na conta da plataforma, nos pagamentos online
+    onlineFee: number
     orders: number
     stores: {
         id: string
@@ -414,6 +426,7 @@ export interface FeeReport {
         name: string
         total: number
         platformFee: number
+        onlineFee: number
         orders: number
     }[]
 }

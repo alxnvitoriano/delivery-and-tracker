@@ -52,6 +52,9 @@ const AdminReviews = lazyPage(() => import("./pages/admin/AdminReviews"));
 const AdminStore = lazyPage(() => import("./pages/admin/AdminStore"));
 const AdminStores = lazyPage(() => import("./pages/admin/AdminStores"));
 const AdminFees = lazyPage(() => import("./pages/admin/AdminFees"));
+const ConnectMercadoPago = lazyPage(
+  () => import("./pages/admin/ConnectMercadoPago"),
+);
 const AdminDeliveryPartners = lazyPage(
   () => import("./pages/admin/AdminDeliveryPartners"),
 );
@@ -138,6 +141,14 @@ const App = () => {
               <Route path="/painel" element={<AdminLayout />}>
                 {storePanelRoutes}
               </Route>
+            </Route>
+            {/* volta do Mercado Pago depois de a loja autorizar a conta dela; o endereço
+                está cadastrado na aplicação do Mercado Pago (DEPLOY.md, 2.1) */}
+            <Route element={<ProtectedRoute roles={["ADMIN", "LOJISTA"]} />}>
+              <Route
+                path="/conectar-mercado-pago"
+                element={<ConnectMercadoPago />}
+              />
             </Route>
             {/* Delivery Partner Pages - own layout, no Navbar and Footer */}
             <Route path="/delivery/login" element={<DeliveryLogin />} />
