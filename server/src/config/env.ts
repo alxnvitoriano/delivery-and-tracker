@@ -29,6 +29,12 @@ export interface RateLimitConfig {
     geoSearchPerMinute: number
     // fotos enviadas por usuário, por hora
     imageUploadsPerHour: number
+    // pedidos por cliente, em cada windowMs (contam também os que não deram certo)
+    ordersMax: number
+    // cartões recusados, por hora: por cliente e por IP. O do IP é mais folgado porque
+    // no celular vários clientes da mesma operadora saem pelo mesmo IP
+    cardRefusalsPerUser: number
+    cardRefusalsPerIp: number
 }
 
 export interface CookieConfig {
@@ -70,6 +76,9 @@ export interface PaymentsConfig {
     pixExpirationMinutes: number
     // parcelas do cartão online (1 = só à vista)
     cardMaxInstallments: number
+    // senha da tarefa agendada que confere os pagamentos pendentes (no Vercel);
+    // null: a rota da tarefa não existe
+    checkSecret: string | null
 }
 
 // Conta do Brevo (e-mail transacional). O remetente precisa estar verificado
@@ -215,6 +224,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             locationPerMinute: 12,
             geoSearchPerMinute: 40,
             imageUploadsPerHour: 100,
+            ordersMax: 10,
+            cardRefusalsPerUser: 5,
+            cardRefusalsPerIp: 20,
         },
         orders: {
             deliveryCodeMaxAttempts: 5,
@@ -225,6 +237,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
             // o Mercado Pago aceita de 30 minutos a 30 dias
             pixExpirationMinutes: parseInteger(env.PIX_EXPIRATION_MINUTES, 30, 'PIX_EXPIRATION_MINUTES', { min: 30, max: 1440 }, errors),
             cardMaxInstallments: parseInteger(env.CARD_MAX_INSTALLMENTS, 1, 'CARD_MAX_INSTALLMENTS', { min: 1, max: 12 }, errors),
+            checkSecret: parseCheckSecret(env, errors),
         },
         mail: { brevo: parseBrevo(env, errors), waitForDelivery: Boolean(env.VERCEL) },
         push: { vapid: parseVapid(env, appUrl, errors) },
@@ -323,6 +336,18 @@ function parseMercadoPago(env: NodeJS.ProcessEnv, isProduction: boolean, errors:
         authUrl: (env.MERCADO_PAGO_AUTH_URL?.trim() || MERCADO_PAGO_AUTH_URL).replace(/\/+$/, ''),
         testMode,
     }
+}
+
+// O nome é o que o Vercel usa: com ela, as tarefas agendadas levam a senha no
+// cabeçalho Authorization
+const CHECK_SECRET_MIN_LENGTH = 32
+
+function parseCheckSecret(env: NodeJS.ProcessEnv, errors: string[]): string | null {
+    const secret = env.CRON_SECRET?.trim() || null
+    if (secret !== null && secret.length < CHECK_SECRET_MIN_LENGTH) {
+        errors.push(`CRON_SECRET deve ter pelo menos ${CHECK_SECRET_MIN_LENGTH} caracteres`)
+    }
+    return secret
 }
 
 const BREVO_API_URL = 'https://api.brevo.com'

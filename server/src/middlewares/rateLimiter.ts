@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto'
 import { rateLimit, type IncrementResponse, type Options, type RateLimitRequestHandler, type Store } from 'express-rate-limit'
 import type { RateLimitConfig } from '../config/env.js'
 import { Errors } from '../errors/AppError.js'
 import type { RateLimitRepository } from '../repositories/RateLimitRepository.js'
 import { systemClock, type Clock } from '../utils/clock.js'
+import { counterKey } from '../utils/counterKey.js'
 import { getAuthUser } from './authenticate.js'
 
 const MINUTE_MS = 60 * 1000
@@ -70,7 +70,7 @@ class SharedRateLimitStore implements Store {
     }
 
     private keyFor(key: string) {
-        return `${this.prefix}:${createHash('sha256').update(key).digest('hex')}`
+        return counterKey(this.prefix, key)
     }
 }
 
@@ -89,7 +89,18 @@ export const createGeoRateLimiter = (perMinute: number, stores: RateLimitStores)
 export const createImageRateLimiter = (perHour: number, stores: RateLimitStores): RateLimitRequestHandler =>
     perUser(perHour, HOUR_MS, stores('image'))
 
-const perUser = (limit: number, windowMs: number, store: Store): RateLimitRequestHandler =>
+// Pedidos: por cliente (a rota exige login). Ninguém faz tantos pedidos em poucos
+// minutos; o limite segura um robô de encher a loja de pedidos ou de abrir cobranças
+// sem parar. Os cartões recusados têm um limite próprio (CardAttemptLimiter).
+export const createOrderRateLimiter = (config: RateLimitConfig, stores: RateLimitStores): RateLimitRequestHandler =>
+    perUser(
+        config.ordersMax,
+        config.windowMs,
+        stores('order'),
+        'Muitos pedidos em pouco tempo. Espere alguns minutos e tente de novo.'
+    )
+
+const perUser = (limit: number, windowMs: number, store: Store, message?: string): RateLimitRequestHandler =>
     rateLimit({
         windowMs,
         limit,
@@ -97,7 +108,7 @@ const perUser = (limit: number, windowMs: number, store: Store): RateLimitReques
         keyGenerator: (req) => getAuthUser(req).id,
         standardHeaders: 'draft-8',
         legacyHeaders: false,
-        handler: (_req, _res, next) => next(Errors.rateLimited()),
+        handler: (_req, _res, next) => next(Errors.rateLimited(message)),
     })
 
 export interface AuthRateLimiters {

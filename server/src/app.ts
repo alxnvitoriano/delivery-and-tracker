@@ -23,6 +23,7 @@ import {
     createGeoRateLimiter,
     createImageRateLimiter,
     createLocationRateLimiter,
+    createOrderRateLimiter,
     createSharedRateLimitStores,
 } from './middlewares/rateLimiter.js'
 import type { Repositories } from './repositories/index.js'
@@ -40,6 +41,7 @@ import { createShowcaseRouter, createStoreRouter, createStoresRouter } from './r
 import { createUserRouter } from './routes/user.routes.js'
 import { AddressService } from './services/AddressService.js'
 import { AuthService } from './services/AuthService.js'
+import { CardAttemptLimiter } from './services/CardAttemptLimiter.js'
 import { HttpGeoProvider, type GeoProvider } from './services/GeoProvider.js'
 import { GeoService } from './services/GeoService.js'
 import { ImageService } from './services/ImageService.js'
@@ -81,11 +83,12 @@ export interface AppDependencies {
     pushSender?: PushSender | null
     // ausente: o Vercel Blob quando configurado; os testes passam um falso
     imageStorage?: ImageStorage | null
-    // varredura dos pagamentos pendentes (só no servidor de verdade, não nos testes)
+    // conferência dos pagamentos pendentes por timer (só num servidor sempre ligado: no
+    // Vercel é a tarefa agendada, e os testes chamam a rota dela)
     backgroundJobs?: boolean
 }
 
-// varredura de Pix vencido e pagamentos pendentes
+// conferência de Pix vencido e pagamentos pendentes
 const PAYMENT_SWEEP_INTERVAL_MS = 60_000
 
 // Monta a aplicação sem abrir porta: server.ts usa os repositórios do Prisma,
@@ -281,10 +284,15 @@ export function createApp({
     })
     if (backgroundJobs && paymentService.enabled) {
         setInterval(() => {
-            paymentService.checkPending().catch((error: unknown) => console.error('Varredura de pagamentos falhou', error))
+            paymentService
+                .checkPending()
+                .catch((error: unknown) => console.error('Conferência dos pagamentos pendentes falhou', error))
         }, PAYMENT_SWEEP_INTERVAL_MS).unref()
     }
-    app.use('/api/payments', createPaymentRouter({ controller: new PaymentController(paymentService) }))
+    app.use(
+        '/api/payments',
+        createPaymentRouter({ controller: new PaymentController(paymentService, config.payments.checkSecret) })
+    )
 
     const orderService = new OrderService({
         orders: repositories.orders,
@@ -301,8 +309,16 @@ export function createApp({
     app.use(
         '/api/orders',
         createOrderRouter({
-            controller: new OrderController(orderService),
+            controller: new OrderController(
+                orderService,
+                new CardAttemptLimiter({
+                    counters: repositories.rateLimits,
+                    maxPerUser: config.rateLimit.cardRefusalsPerUser,
+                    maxPerIp: config.rateLimit.cardRefusalsPerIp,
+                })
+            ),
             authenticate,
+            orderLimiter: createOrderRateLimiter(config.rateLimit, rateLimitStores),
             locationLimiter: createLocationRateLimiter(config.rateLimit.locationPerMinute, rateLimitStores),
         })
     )

@@ -131,9 +131,13 @@ const Checkout = () => {
     }
 
     const handleOrderError = (error: unknown) => {
-        // cartão recusado: o pedido foi cancelado; o motivo aparece junto do
-        // formulário, para tentar outro cartão
-        if (error instanceof ApiError && error.code === 'PAYMENT_REJECTED') {
+        // cartão recusado (o pedido foi cancelado) ou bloqueado por muitas recusas: o
+        // motivo aparece junto do formulário, para trocar o cartão ou a forma de pagar
+        if (
+            error instanceof ApiError &&
+            (error.code === 'PAYMENT_REJECTED' ||
+                error.code === 'CARD_ATTEMPTS_EXCEEDED')
+        ) {
             setCardError(error.message)
             return
         }

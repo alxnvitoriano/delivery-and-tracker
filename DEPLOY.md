@@ -72,7 +72,9 @@ conta conectada só oferece pagamento na entrega.
    - URL: `https://<site>/api/payments/webhook`
    - evento: **Pagamentos**
    - salve e copie a **assinatura secreta** para `MERCADO_PAGO_WEBHOOK_SECRET`.
-6. Redeploy. O log de início mostra `Pagamento online (Mercado Pago): ligado`.
+6. No Vercel, preencha também a `CRON_SECRET` (Production): é a senha da tarefa que confere
+   os pagamentos pendentes. Gere com o mesmo comando do passo 4; não reaproveite a chave.
+7. Redeploy. O log de início mostra `Pagamento online (Mercado Pago): ligado`.
 
 **Em cada loja:** o lojista entra em **Minha loja → Receber online → Conectar Mercado Pago**,
 entra com a conta **da loja** (diferente da conta da plataforma, com a identidade já
@@ -90,8 +92,8 @@ pagamento e confira as duas contas:
 
 Como funciona: o pedido online nasce *aguardando pagamento* e só aparece para a loja
 depois de pago. Um Pix não pago em 30 minutos (`PIX_EXPIRATION_MINUTES`) e um cartão
-recusado cancelam o pedido. O servidor confere os pagamentos pendentes a cada minuto, além
-do webhook (no Vercel, só o webhook e a página do pedido).
+recusado cancelam o pedido. Além do webhook e da página do pedido, o servidor confere
+sozinho os pagamentos pendentes: a cada minuto no Render, a cada 15 minutos no Vercel.
 
 - **Tarifa do Mercado Pago:** sai da parte da loja. A plataforma recebe a taxa inteira.
 - **Estorno:** cancelar um pedido pago devolve o valor inteiro ao cliente, tirando de cada
@@ -103,6 +105,10 @@ do webhook (no Vercel, só o webhook e a página do pedido).
   o pagamento online. Uma loja parada por mais tempo, ou que revogue o acesso no Mercado
   Pago, volta para o pagamento na entrega até conectar de novo.
 - **Troca de conta:** os estornos de pedidos antigos continuam saindo da conta que recebeu.
+- **Limite de tentativas:** cada cliente faz até 10 pedidos em 15 minutos. Depois de 5 cartões
+  recusados em 1 hora (ou 20 vindos do mesmo IP), só o cartão fica bloqueado, até a hora
+  acabar; o Pix e o pagamento na entrega continuam. Segura quem usa a loja para testar
+  cartões roubados. Os números ficam em `rateLimit`, no `server/src/config/env.ts`.
 
 **Testes locais:** use as credenciais de *teste* da aplicação no `server/.env`, com
 `MERCADO_PAGO_TEST_MODE=true`, e conecte uma **conta vendedora de teste** (painel → Contas de
@@ -236,6 +242,11 @@ cria o catálogo de exemplo e é só para desenvolvimento: não rode contra a `p
 
 ## Limitações conhecidas
 
+- **Plano gratuito da Neon:** são 100 CU-horas por mês; quando acabam, o banco fica suspenso
+  até o mês seguinte e o site para. O painel de pedidos aberto consulta o banco a cada 30
+  segundos e o mantém ligado: 12 horas por dia já dão ~90 CU-horas. Antes de abrir para os
+  clientes, passe para o plano **Launch** (cobrado pelo uso; ligado o mês todo com 0,25 CU
+  dá ~US$ 20) e acompanhe o consumo no painel da Neon.
 - **Mercado Pago com o serviço hibernando:** a conferência a cada minuto só roda com o
   serviço acordado. O webhook e a abertura da página do pedido acordam o serviço e
   atualizam o pagamento, mas um Pix vencido de um pedido que ninguém abriu só é
@@ -269,7 +280,8 @@ caminho completo (`/api/orders`), igual ao do Render.
    - `JWT_ACCESS_SECRET`: um texto aleatório com 32 caracteres ou mais;
    - `DATABASE_URL` e `DATABASE_URL_UNPOOLED` da branch `production` da Neon (o build
      não precisa delas: o `prisma generate` não conecta ao banco);
-   - as do Mercado Pago (2.1), do Brevo (2.2) e das notificações (2.3), se for usar.
+   - as do Mercado Pago (2.1, com a `CRON_SECRET`), do Brevo (2.2) e das notificações (2.3),
+     se for usar.
 
    A das fotos (2.4) o Vercel cria sozinho ao conectar o armazenamento ao projeto.
 
@@ -285,8 +297,17 @@ Diferenças em relação ao Render, porque cada requisição roda numa função 
 - **Log de início:** as linhas "ligado/desligado" das seções 2.1 a 2.4 não aparecem nos
   registros do Vercel. Confira pelo próprio site (por exemplo, o botão **Escolher foto** no
   cadastro de produto).
-- **Varredura de pagamentos desligada:** um Pix vencido de um pedido que ninguém abriu
-  só é cancelado quando o pedido é aberto ou o webhook chega.
+- **Conferência dos pagamentos pendentes:** em vez do timer, uma
+  [tarefa agendada](https://vercel.com/docs/schedules) (`schedules`, no `vercel.json`) chama
+  `/api/payments/check` a cada 15 minutos, só no site publicado. O Vercel manda a
+  `CRON_SECRET` no cabeçalho `Authorization`; sem ela no painel, a rota responde 404, nada é
+  conferido e o registro mostra `Falta o CRON_SECRET`. Sem o Mercado Pago ligado, a tarefa
+  responde sem tocar no banco.
+- **Por que 15 minutos:** cada conferência acorda o banco, que a Neon só desliga depois de 5
+  minutos parado. De 5 em 5 minutos ele nunca desligaria: 0,25 CU o mês inteiro são ~180
+  CU-horas, e o plano gratuito da Neon dá 100 por mês e **suspende o banco** quando acabam. De
+  15 em 15, o gasto da tarefa fica em até ~65. No plano pago (Launch), dá para baixar o
+  intervalo no `vercel.json`.
 - **E-mails:** o servidor espera o envio do aviso de pedido antes de responder (uma ação
   pode demorar um pouco mais), porque a função pode ser congelada logo depois da resposta.
 - **Limites de tentativas** (login, cadastro, recuperação de senha...): a contagem fica

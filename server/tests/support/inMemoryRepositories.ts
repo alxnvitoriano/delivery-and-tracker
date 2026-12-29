@@ -830,7 +830,14 @@ export class InMemoryOrderRepository implements OrderRepository {
                     payment.checkedAt < checkedBefore
                 )
             })
-            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
+            .sort((a, b) => {
+                const checkedAt = ({ id }: Order) => this.payments.get(id)?.checkedAt?.getTime() ?? 0
+                return (
+                    checkedAt(a) - checkedAt(b) ||
+                    a.createdAt.getTime() - b.createdAt.getTime() ||
+                    (a.id < b.id ? -1 : 1)
+                )
+            })
             .slice(0, limit)
             .map((order) => this.details(order))
     }

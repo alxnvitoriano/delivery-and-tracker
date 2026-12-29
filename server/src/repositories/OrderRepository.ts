@@ -373,7 +373,8 @@ export class PrismaOrderRepository implements OrderRepository {
                 },
             },
             include: ORDER_DETAILS,
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            // primeiro os que esperam a consulta há mais tempo, para todos terem a vez
+            orderBy: [{ payment: { checkedAt: { sort: 'asc', nulls: 'first' } } }, { createdAt: 'asc' }, { id: 'asc' }],
             take: limit,
         })
     }

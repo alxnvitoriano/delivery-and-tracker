@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express'
+import { ipKeyGenerator } from 'express-rate-limit'
 import { getAuthUser } from '../middlewares/authenticate.js'
+import type { CardAttemptLimiter } from '../services/CardAttemptLimiter.js'
 import type { OrderService } from '../services/OrderService.js'
 import type { AuthUser } from '../types/auth.js'
 import type { OrderPage } from '../types/order.js'
@@ -26,7 +28,10 @@ const toPublicPage = (page: OrderPage, viewer: AuthUser) => ({
 })
 
 export class OrderController {
-    constructor(private readonly orderService: OrderService) {}
+    constructor(
+        private readonly orderService: OrderService,
+        private readonly cardAttempts: CardAttemptLimiter
+    ) {}
 
     // POST /api/orders/quote (CLIENTE): preços atuais do carrinho, sem gravar
     quote = async (req: Request, res: Response): Promise<void> => {
@@ -37,7 +42,12 @@ export class OrderController {
     // POST /api/orders (CLIENTE)
     create = async (req: Request, res: Response): Promise<void> => {
         const viewer = getAuthUser(req)
-        const order = await this.orderService.create(viewer, validateCreateOrder(req.body))
+        const input = validateCreateOrder(req.body)
+        const place = () => this.orderService.create(viewer, input)
+        const order = input.card
+            ? // o ipKeyGenerator junta os endereços IPv6 da mesma rede
+              await this.cardAttempts.run({ userId: viewer.id, ip: ipKeyGenerator(req.ip ?? '') }, place)
+            : await place()
         sendSuccess(res, 201, { order: toPublicOrder(order, viewer) })
     }
 

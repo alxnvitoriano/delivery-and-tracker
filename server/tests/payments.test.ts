@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
-import { afterEach, beforeEach, describe, it } from 'node:test'
+import { readFile } from 'node:fs/promises'
+import { afterEach, beforeEach, describe, it, mock } from 'node:test'
 import { UserRole } from '../src/enums/UserRole.js'
 import { ErrorCode } from '../src/errors/AppError.js'
 import type { Product } from '../src/generated/prisma/client.js'
 import { GatewayError } from '../src/types/payment.js'
 import {
     MINUTE_MS,
+    TEST_CHECK_SECRET,
     TEST_WEBHOOK_SECRET,
     expectError,
     expectSuccess,
@@ -107,7 +109,6 @@ const getOrder = async (id: string, token = customer.accessToken): Promise<Order
 
 const post = (path: string, token: string, body?: unknown) => ctx.request('POST', path, { token, body })
 
-
 const adminList = async (): Promise<string[]> => {
     const res = await ctx.request('GET', '/api/orders', { token: adminToken })
     return expectSuccess<{ items: OrderBody[] }>(res, 200).items.map((order) => order.id)
@@ -118,11 +119,14 @@ const lastEvent = (order: OrderBody) => {
     return event && { status: event.status, actorRole: event.actorRole, note: event.note }
 }
 
-// avança o relógio além do Pix; o token de acesso (15 min) vence junto, então entra de novo
-async function passTheDeadline(): Promise<void> {
-    ctx.clock.advance(32 * MINUTE_MS)
+// avança o relógio; o token de acesso (15 min) vence junto, então entra de novo
+async function passMinutes(minutes: number): Promise<void> {
+    ctx.clock.advance(minutes * MINUTE_MS)
     customer = { ...customer, ...(await ctx.login(customer.record.email)) }
 }
+
+// além do prazo do Pix
+const passTheDeadline = () => passMinutes(32)
 
 // aviso do Mercado Pago, assinado como a documentação descreve: data.id em
 // minúsculas e ts em milissegundos
@@ -743,5 +747,192 @@ describe('POST /api/payments/webhook', () => {
         ctx.gateway.willFail('get', new GatewayError('fora do ar', 503, 'http_503'))
         const res = await webhook(ctx.gateway.lastPaymentId())
         assert.equal(res.status, 500)
+    })
+})
+
+// a tarefa agendada do Vercel
+const runCheck = (secret: string | null = TEST_CHECK_SECRET) =>
+    ctx.request('GET', '/api/payments/check', {
+        headers: secret === null ? {} : { authorization: `Bearer ${secret}` },
+    })
+
+const checkedBy = async (res: Promise<ApiResponse>): Promise<number> =>
+    expectSuccess<{ checked: number }>(await res, 200).checked
+
+const restart = async (options: Parameters<typeof startTestApp>[0]): Promise<void> => {
+    await ctx.close()
+    ctx = await startTestApp(options)
+    await setUp()
+}
+
+const statusOf = async (id: string) => (await ctx.repos.orders.findById(id))?.status
+
+describe('GET /api/payments/check (tarefa agendada)', () => {
+    it('Pix pago sem aviso e com a página fechada: o pedido chega à loja', async () => {
+        const order = await placePix()
+        ctx.gateway.pay(ctx.gateway.lastPaymentId())
+        ctx.clock.advance(6 * MINUTE_MS)
+
+        assert.equal(await checkedBy(runCheck()), 1)
+        assert.deepEqual(await adminList(), [order.id])
+        assert.equal((await getOrder(order.id)).payment?.status, 'APPROVED')
+
+        // rodar de novo não muda nem avisa nada
+        assert.equal(await checkedBy(runCheck()), 0)
+    })
+
+    it('Pix vencido que ninguém abriu: cancela a cobrança e o pedido', async () => {
+        const order = await placePix()
+        await passTheDeadline()
+
+        assert.equal(await checkedBy(runCheck()), 1)
+        assert.equal(await statusOf(order.id), 'CANCELLED')
+        assert.equal(ctx.gateway.read(ctx.gateway.lastPaymentId()).status, 'cancelled')
+    })
+
+    it('não consulta de novo o que acabou de ser consultado', async () => {
+        await placePix()
+        assert.equal(await checkedBy(runCheck()), 0)
+        ctx.clock.advance(6 * MINUTE_MS)
+        assert.equal(await checkedBy(runCheck()), 1)
+        assert.equal(await checkedBy(runCheck()), 0)
+    })
+
+    it('um pedido com falha vai para o fim da fila e não segura os outros', async () => {
+        const failing = await placePix()
+        const failingPayment = ctx.gateway.lastPaymentId()
+        ctx.clock.advance(1000)
+        const paid = await placePix()
+        ctx.gateway.pay(ctx.gateway.lastPaymentId())
+        await passMinutes(28)
+        // ainda no prazo e recém-criado: fica fora da primeira conferência
+        const newer = await placePix()
+        const newerPayment = ctx.gateway.lastPaymentId()
+        ctx.clock.advance(4 * MINUTE_MS)
+
+        const silenced = mock.method(console, 'error', () => {})
+        try {
+            ctx.gateway.willFail('get', new GatewayError('fora do ar', 503, 'http_503'))
+            assert.equal(await checkedBy(runCheck()), 2)
+        } finally {
+            silenced.mock.restore()
+        }
+        assert.equal(await statusOf(failing.id), 'AWAITING_PAYMENT')
+        assert.equal(await statusOf(paid.id), 'PENDING')
+
+        // na próxima, o pedido mais novo passa na frente do que falhou
+        await passTheDeadline()
+        const before = ctx.gateway.calls.length
+        await runCheck()
+        const reads = ctx.gateway.calls.slice(before).filter((call) => call.startsWith('get:'))
+        assert.deepEqual(reads, [`get:${newerPayment}`, `get:${failingPayment}`])
+        assert.equal(await statusOf(newer.id), 'CANCELLED')
+        assert.equal(await statusOf(failing.id), 'CANCELLED')
+    })
+
+    it('com o Mercado Pago lento, para no tempo limite e deixa o resto para a próxima', async () => {
+        for (let i = 0; i < 3; i++) await placePix()
+        ctx.clock.advance(6 * MINUTE_MS)
+        const read = ctx.gateway.getPayment.bind(ctx.gateway)
+        const slow = mock.method(ctx.gateway, 'getPayment', async (token: string, id: string) => {
+            ctx.clock.advance(40_000)
+            return read(token, id)
+        })
+        assert.equal(await checkedBy(runCheck()), 2)
+        slow.mock.restore()
+        assert.equal(await checkedBy(runCheck()), 1)
+    })
+
+    it('sem a senha certa, 401, sem consultar nada', async () => {
+        const order = await placePix()
+        ctx.gateway.pay(ctx.gateway.lastPaymentId())
+        ctx.clock.advance(6 * MINUTE_MS)
+        for (const secret of [null, '', 'errada', `${TEST_CHECK_SECRET}x`]) {
+            expectError(await runCheck(secret), 401, ErrorCode.UNAUTHENTICATED)
+        }
+        assert.equal(await statusOf(order.id), 'AWAITING_PAYMENT')
+    })
+
+    it('sem a senha configurada, a rota não existe nem para "Bearer null"', async () => {
+        await restart({ payments: { checkSecret: null } })
+        const logged = mock.method(console, 'error', () => {})
+        try {
+            for (const secret of [null, 'null', '']) expectError(await runCheck(secret), 404, ErrorCode.NOT_FOUND)
+            assert.match(String(logged.mock.calls[0]?.arguments[0]), /Falta o CRON_SECRET/)
+        } finally {
+            logged.mock.restore()
+        }
+    })
+
+    it('com o pagamento online desligado, responde sem acordar o banco', async () => {
+        await ctx.close()
+        ctx = await startTestApp({ payments: { mercadoPago: null } })
+        const listed = mock.method(ctx.repos.orders, 'listPaymentsToCheck')
+        assert.equal(await checkedBy(runCheck()), 0)
+        assert.equal(listed.mock.callCount(), 0)
+    })
+
+    it('o vercel.json chama esta rota, com o método certo', async () => {
+        const file = await readFile(new URL('../../vercel.json', import.meta.url), 'utf8')
+        const { schedules } = JSON.parse(file) as { schedules: Record<string, { path: string; requestMethod: string }> }
+        const { path, requestMethod } = schedules['payment-check'] ?? { path: '', requestMethod: '' }
+        const res = await ctx.request(requestMethod, path, { headers: { authorization: `Bearer ${TEST_CHECK_SECRET}` } })
+        assert.equal(await checkedBy(Promise.resolve(res)), 0)
+    })
+})
+
+describe('limite de tentativas', () => {
+    const refusedCard = () => {
+        ctx.gateway.willCreate({ status: 'rejected', statusDetail: 'cc_rejected_other_reason' })
+        return orderRequest({ paymentMethod: 'CARD_ONLINE', card: CARD })
+    }
+
+    it('cartões recusados demais: bloqueia só o cartão, sem abrir pedido nem cobrança', async () => {
+        await restart({ rateLimit: { cardRefusalsPerUser: 2 } })
+        for (let i = 0; i < 2; i++) expectError(await refusedCard(), 402, ErrorCode.PAYMENT_REJECTED)
+
+        const charges = ctx.gateway.created.length
+        const error = expectError(
+            await orderRequest({ paymentMethod: 'CARD_ONLINE', card: CARD }),
+            429,
+            ErrorCode.CARD_ATTEMPTS_EXCEEDED
+        )
+        assert.match(error.message, /Pague com Pix ou na entrega/)
+        assert.equal(ctx.gateway.created.length, charges)
+
+        await placePix()
+        orderOf(await orderRequest({ paymentMethod: 'CASH' }), 201)
+    })
+
+    it('cartão aprovado não conta', async () => {
+        await restart({ rateLimit: { cardRefusalsPerUser: 2 } })
+        expectError(await refusedCard(), 402, ErrorCode.PAYMENT_REJECTED)
+        for (let i = 0; i < 3; i++) await placeCard()
+        expectError(await refusedCard(), 402, ErrorCode.PAYMENT_REJECTED)
+        expectError(await refusedCard(), 429, ErrorCode.CARD_ATTEMPTS_EXCEEDED)
+    })
+
+    it('contas diferentes no mesmo IP somam as recusas', async () => {
+        await restart({ rateLimit: { cardRefusalsPerIp: 2 } })
+        for (let i = 0; i < 2; i++) expectError(await refusedCard(), 402, ErrorCode.PAYMENT_REJECTED)
+
+        const other = await ctx.loginAs(UserRole.CLIENTE)
+        const res = await ctx.request('POST', '/api/addresses', {
+            token: other.accessToken,
+            body: { label: 'Casa', address: 'Rua B, 1', city: 'Mucuri', state: 'BA', zip: '45930-000', lat: -18.0878, lng: -39.5525 },
+        })
+        customer = other
+        addressId = expectSuccess<{ address: { id: string } }>(res, 201).address.id
+        expectError(await orderRequest({ paymentMethod: 'CARD_ONLINE', card: CARD }), 429, ErrorCode.CARD_ATTEMPTS_EXCEEDED)
+        await placePix()
+    })
+
+    it('pedidos demais em pouco tempo: 429 em qualquer forma de pagamento', async () => {
+        await restart({ rateLimit: { ordersMax: 2 } })
+        await placePix()
+        orderOf(await orderRequest({ paymentMethod: 'CASH' }), 201)
+        const error = expectError(await orderRequest(), 429, ErrorCode.RATE_LIMITED)
+        assert.equal(error.message, 'Muitos pedidos em pouco tempo. Espere alguns minutos e tente de novo.')
+        assert.equal(ctx.gateway.created.length, 1)
     })
 })

@@ -23,6 +23,7 @@ export const ErrorCode = {
     DELIVERY_CODE_LOCKED: 'DELIVERY_CODE_LOCKED',
     PAYMENT_REJECTED: 'PAYMENT_REJECTED',
     PAYMENT_UNAVAILABLE: 'PAYMENT_UNAVAILABLE',
+    CARD_ATTEMPTS_EXCEEDED: 'CARD_ATTEMPTS_EXCEEDED',
     GEO_UNAVAILABLE: 'GEO_UNAVAILABLE',
     PUSH_UNAVAILABLE: 'PUSH_UNAVAILABLE',
     IMAGE_STORAGE_UNAVAILABLE: 'IMAGE_STORAGE_UNAVAILABLE',
@@ -116,8 +117,17 @@ export const Errors = {
     webhookSignatureInvalid: () =>
         new AppError(401, ErrorCode.WEBHOOK_SIGNATURE_INVALID, 'Assinatura do webhook inválida.'),
     payloadTooLarge: () => new AppError(413, ErrorCode.PAYLOAD_TOO_LARGE, 'Requisição muito grande.'),
-    rateLimited: () =>
-        new AppError(429, ErrorCode.RATE_LIMITED, 'Muitas requisições. Tente novamente mais tarde.'),
+    rateLimited: (message = 'Muitas requisições. Tente novamente mais tarde.') =>
+        new AppError(429, ErrorCode.RATE_LIMITED, message),
+    // cartões recusados demais: só o cartão fica bloqueado, por um tempo
+    cardAttemptsExceeded: () =>
+        new AppError(
+            429,
+            ErrorCode.CARD_ATTEMPTS_EXCEEDED,
+            'Muitos pagamentos com cartão foram recusados. Por segurança, o cartão fica bloqueado por até 1 hora. Pague com Pix ou na entrega.'
+        ),
+    // tarefa agendada chamada sem a senha certa
+    checkSecretInvalid: () => new AppError(401, ErrorCode.UNAUTHENTICATED, 'Não autorizado.'),
     // exclusão da conta: um pedido ainda em andamento precisa do contato do cliente
     accountHasActiveOrders: () =>
         new AppError(

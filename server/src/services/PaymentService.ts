@@ -55,9 +55,13 @@ export interface PublicPaymentConfig {
 
 // ao abrir o pedido, no máximo uma consulta ao Mercado Pago a cada 5 s
 const SYNC_INTERVAL_MS = 5_000
-// varredura: consulta de novo um pagamento pendente a cada 5 min (o webhook costuma chegar antes)
+// conferência periódica: consulta de novo um pagamento pendente depois de 5 min (o
+// webhook costuma chegar antes)
 const RECHECK_INTERVAL_MS = 5 * 60_000
 const SWEEP_BATCH = 50
+// passado este tempo, os que faltam ficam para a próxima: com o Mercado Pago lento, a
+// função do Vercel seria interrompida no meio
+const SWEEP_BUDGET_MS = 60_000
 // Pix vencido: espera 1 min a mais, para um pagamento do último segundo chegar
 const EXPIRY_GRACE_MS = 60_000
 // pedido que ficou sem cobrança no Mercado Pago (o servidor caiu no meio)
@@ -200,12 +204,24 @@ export class PaymentService {
             return await this.apply(order, await this.fetchRemote(order))
         } catch (error) {
             this.log(`Mercado Pago: falha ao consultar o pedido ${order.id}`, error)
+            return this.markChecked(order)
+        }
+    }
+
+    // A consulta falhou: o horário vai para o banco assim mesmo. Sem isso, os pedidos
+    // de uma loja que revogou o acesso seriam sempre os primeiros da próxima
+    // conferência e, sendo muitos, os das outras lojas nunca teriam vez.
+    private async markChecked(order: OrderDetails): Promise<OrderDetails> {
+        try {
+            return await this.deps.orders.updatePayment(order.id, { checkedAt: this.deps.clock() })
+        } catch (error) {
+            this.log(`Falha ao gravar a consulta do pedido ${order.id}`, error)
             return order
         }
     }
 
-    // Varredura periódica: Pix vencidos e pagamentos pendentes sem consulta recente.
-    // Devolve quantos pedidos foram consultados.
+    // Conferência periódica: Pix vencidos e pagamentos pendentes sem consulta recente,
+    // para o que o webhook não avisou. Devolve quantos pedidos foram conferidos.
     async checkPending(): Promise<number> {
         if (!this.enabled) return 0
         const now = this.deps.clock()
@@ -214,8 +230,18 @@ export class PaymentService {
             checkedBefore: new Date(now.getTime() - RECHECK_INTERVAL_MS),
             limit: SWEEP_BATCH,
         })
-        for (const order of orders) await this.sync(order, { force: true })
-        return orders.length
+        let checked = 0
+        for (const order of orders) {
+            if (this.deps.clock().getTime() - now.getTime() >= SWEEP_BUDGET_MS) break
+            try {
+                await this.sync(order, { force: true })
+            } catch (error) {
+                // um pedido com problema não impede a conferência dos outros
+                this.log(`Falha ao conferir o pedido ${order.id}`, error)
+            }
+            checked++
+        }
+        return checked
     }
 
     // Aviso do Mercado Pago. A assinatura é conferida; o estado é consultado na API.

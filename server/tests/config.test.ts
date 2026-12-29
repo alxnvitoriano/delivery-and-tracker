@@ -77,9 +77,17 @@ describe('configuração de produção', () => {
             },
             pixExpirationMinutes: 30,
             cardMaxInstallments: 1,
+            checkSecret: null,
         })
         // o Mercado Pago aceita Pix de 30 minutos a 30 dias
         assert.throws(() => loadConfig({ ...env, PIX_EXPIRATION_MINUTES: '10' }), /PIX_EXPIRATION_MINUTES/)
+    })
+
+    it('a senha da tarefa agendada (CRON_SECRET) é opcional, mas não pode ser curta', () => {
+        const env = production({ CORS_ORIGINS: 'https://a.com' })
+        assert.equal(loadConfig({ ...env, CRON_SECRET: ' ' }).payments.checkSecret, null)
+        assert.equal(loadConfig({ ...env, CRON_SECRET: 's'.repeat(32) }).payments.checkSecret, 's'.repeat(32))
+        assert.throws(() => loadConfig({ ...env, CRON_SECRET: 'curta' }), /CRON_SECRET deve ter pelo menos 32/)
     })
 
     it('no Vercel, usa o domínio de produção do projeto e espera o envio dos e-mails', () => {

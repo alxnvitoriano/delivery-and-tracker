@@ -39,6 +39,7 @@ export const MINUTE_MS = 60_000
 export const DAY_MS = 24 * 60 * MINUTE_MS
 // segredo dos webhooks do Mercado Pago falso
 export const TEST_WEBHOOK_SECRET = 'segredo-do-webhook-de-teste'
+export const TEST_CHECK_SECRET = 'senha-da-tarefa-agendada-de-teste'
 // cifra os tokens das lojas nos testes
 const TEST_TOKEN_KEY = 'chave-de-teste-com-mais-de-32-caracteres'
 
@@ -250,6 +251,9 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
         locationPerMinute: 1000,
         geoSearchPerMinute: 1000,
         imageUploadsPerHour: 1000,
+        ordersMax: 1000,
+        cardRefusalsPerUser: 1000,
+        cardRefusalsPerIp: 1000,
         ...overrides.rateLimit,
     },
     orders: {
@@ -270,6 +274,7 @@ export const createTestConfig = (overrides: TestOverrides = {}): AppConfig => ({
         },
         pixExpirationMinutes: 30,
         cardMaxInstallments: 1,
+        checkSecret: TEST_CHECK_SECRET,
         ...overrides.payments,
     },
     // os testes usam o FakeMailService, não o Brevo
