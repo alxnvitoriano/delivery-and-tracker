@@ -1,12 +1,14 @@
+import { MemoryRouter } from 'react-router-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminStore, User } from '../types'
-import { getStore, listStores } from '../services/stores'
+import { createStore, getStore, listStores } from '../services/stores'
 import { AuthContext, type AuthContextType } from './useAuth'
 import { PanelStoreProvider } from './PanelStoreContext'
 import { usePanelStore } from './usePanelStore'
 
 vi.mock('../services/stores', () => ({
+    createStore: vi.fn(),
     getStore: vi.fn(),
     listStores: vi.fn(),
 }))
@@ -79,11 +81,13 @@ const renderPanel = (current: User) => {
         updateUser: vi.fn(),
     }
     return render(
-        <AuthContext.Provider value={auth}>
-            <PanelStoreProvider>
-                <Probe />
-            </PanelStoreProvider>
-        </AuthContext.Provider>
+        <MemoryRouter>
+            <AuthContext.Provider value={auth}>
+                <PanelStoreProvider>
+                    <Probe />
+                </PanelStoreProvider>
+            </AuthContext.Provider>
+        </MemoryRouter>
     )
 }
 
@@ -148,5 +152,23 @@ describe('loja do painel', () => {
                 screen.getByText('Nenhuma loja cadastrada ainda.')
             ).toBeTruthy()
         )
+    })
+
+    it('sem lojas cadastradas, o ADMIN cadastra a primeira e o painel abre', async () => {
+        vi.mocked(listStores).mockResolvedValueOnce([])
+        vi.mocked(createStore).mockResolvedValue(MAIN)
+        renderPanel(user({ role: 'ADMIN' }))
+
+        fireEvent.click(await screen.findByText('Cadastrar a primeira loja'))
+        fireEvent.change(screen.getByLabelText('Nome da loja'), {
+            target: { value: 'MucuriFood' },
+        })
+        fireEvent.change(screen.getByLabelText('Categoria'), {
+            target: { value: 'lanchonetes' },
+        })
+        fireEvent.click(screen.getByRole('button', { name: 'Cadastrar loja' }))
+
+        expect(await screen.findByText('loja s1')).toBeTruthy()
+        expect(createStore).toHaveBeenCalledTimes(1)
     })
 })
