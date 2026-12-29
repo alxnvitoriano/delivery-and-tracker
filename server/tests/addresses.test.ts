@@ -40,11 +40,11 @@ interface AddressSaveBody extends AddressListBody {
 const casa = {
     label: 'Casa',
     address: 'Rua das Flores, 120, Centro',
-    city: 'Teófilo Otoni',
-    state: 'mg',
-    zip: '39800-000',
-    lat: -17.8575,
-    lng: -41.5053,
+    city: 'Mucuri',
+    state: 'ba',
+    zip: '45930-000',
+    lat: -18.0878,
+    lng: -39.5525,
 }
 
 const createAddress = async (body: Record<string, unknown> = {}, accessToken = token): Promise<AddressSaveBody> => {
@@ -58,11 +58,11 @@ describe('POST /api/addresses', () => {
     it('salva o endereço normalizado e torna padrão o primeiro', async () => {
         const { address, addresses } = await createAddress()
 
-        assert.equal(address.state, 'MG')
-        assert.equal(address.zip, '39800000')
+        assert.equal(address.state, 'BA')
+        assert.equal(address.zip, '45930000')
         assert.equal(address.isDefault, true)
-        assert.equal(address.lat, -17.8575)
-        assert.equal(address.lng, -41.5053)
+        assert.equal(address.lat, -18.0878)
+        assert.equal(address.lng, -39.5525)
         assert.equal('userId' in address, false)
         assert.deepEqual(
             addresses.map((item) => item.id),
@@ -105,6 +105,22 @@ describe('POST /api/addresses', () => {
 
         const nulo = await ctx.request('POST', '/api/addresses', { token, body: { ...casa, lat: null, lng: null } })
         assert.equal(expectError(nulo, 400, ErrorCode.VALIDATION_ERROR).details?.lat, 'Campo obrigatório.')
+    })
+
+    it('só aceita endereço na cidade de Mucuri, pelo texto e pelo ponto no mapa', async () => {
+        const refuse = async (body: Record<string, unknown>) => {
+            const res = await ctx.request('POST', '/api/addresses', { token, body: { ...casa, ...body } })
+            return expectError(res, 400, ErrorCode.VALIDATION_ERROR).details
+        }
+        const message = 'Por enquanto, entregamos só na cidade de Mucuri/BA.'
+        assert.deepEqual(await refuse({ city: 'Teixeira de Freitas' }), { city: message })
+        assert.deepEqual(await refuse({ state: 'ES' }), { city: message })
+        // o texto diz Mucuri, mas o ponto está a mais de 30 km (região de Itabatã)
+        assert.match((await refuse({ lat: -18.0, lng: -39.86 }))?.lat ?? '', /fora da área de entrega/)
+
+        // maiúsculas e acento a mais não atrapalham
+        const { address } = await createAddress({ city: 'MUCURÍ' })
+        assert.equal(address.city, 'MUCURÍ')
     })
 
     it('recusa dados inválidos, com a mensagem de cada campo', async () => {
@@ -161,29 +177,40 @@ describe('PATCH /api/addresses/:id', () => {
         const { address } = await createAddress()
         const res = await ctx.request('PATCH', `/api/addresses/${address.id}`, {
             token,
-            body: { city: 'Belo Horizonte', zip: '30130010' },
+            body: { address: 'Rua do Porto, 8, Centro', zip: '45930-001' },
         })
         const updated = expectSuccess<AddressSaveBody>(res, 200).address
-        assert.equal(updated.city, 'Belo Horizonte')
-        assert.equal(updated.zip, '30130010')
+        assert.equal(updated.address, 'Rua do Porto, 8, Centro')
+        assert.equal(updated.zip, '45930001')
         assert.equal(updated.label, 'Casa')
         assert.equal(updated.isDefault, true)
+    })
+
+    it('não deixa levar o endereço para fora da área de entrega', async () => {
+        const { address } = await createAddress()
+        for (const [body, field] of [
+            [{ city: 'Nova Viçosa' }, 'city'],
+            [{ lat: -17.89, lng: -39.37 }, 'lat'],
+        ] as const) {
+            const res = await ctx.request('PATCH', `/api/addresses/${address.id}`, { token, body })
+            assert.deepEqual(Object.keys(expectError(res, 400, ErrorCode.VALIDATION_ERROR).details ?? {}), [field])
+        }
     })
 
     it('o ponto muda para outro ponto, mas não pode ser apagado', async () => {
         const { address } = await createAddress()
         const moved = await ctx.request('PATCH', `/api/addresses/${address.id}`, {
             token,
-            body: { lat: -17.86, lng: -41.51 },
+            body: { lat: -18.09, lng: -39.55 },
         })
-        assert.equal(expectSuccess<AddressSaveBody>(moved, 200).address.lat, -17.86)
+        assert.equal(expectSuccess<AddressSaveBody>(moved, 200).address.lat, -18.09)
 
         const cleared = await ctx.request('PATCH', `/api/addresses/${address.id}`, { token, body: { lat: null, lng: null } })
         assert.equal(
             expectError(cleared, 400, ErrorCode.VALIDATION_ERROR).details?.lat,
             'Confirme o ponto do endereço no mapa.'
         )
-        const half = await ctx.request('PATCH', `/api/addresses/${address.id}`, { token, body: { lat: -17.86 } })
+        const half = await ctx.request('PATCH', `/api/addresses/${address.id}`, { token, body: { lat: -18.09 } })
         assert.equal(
             expectError(half, 400, ErrorCode.VALIDATION_ERROR).details?.lat,
             'Informe latitude e longitude juntas.'

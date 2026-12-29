@@ -4,6 +4,7 @@ import { UserRole } from '../src/enums/UserRole.js'
 import { ErrorCode } from '../src/errors/AppError.js'
 import type { Product } from '../src/generated/prisma/client.js'
 import { expectError, expectSuccess, startTestApp, type Session, type TestContext } from './support/testApp.js'
+import { DELIVERY_AREA } from '../src/utils/deliveryArea.js'
 import { PRIMARY_STORE_ID } from './support/inMemoryRepositories.js'
 
 type Login = Session & { record: { id: string } }
@@ -178,18 +179,18 @@ describe('GET /api/geo/search', () => {
         lng: -39.5602,
     }
 
-    it('busca perto da loja quando ela tem endereço', async () => {
+    it('busca perto da loja; sem o endereço dela, perto do centro de Mucuri', async () => {
         ctx.geo.suggestions = [SUGESTAO]
         const search = (q: string) =>
             ctx.request('GET', `/api/geo/search?q=${encodeURIComponent(q)}`, { token: customer.accessToken })
 
         const before = expectSuccess<{ suggestions: unknown[] }>(await search('Rua Severino'), 200)
         assert.deepEqual(before.suggestions, [SUGESTAO])
-        assert.equal(ctx.geo.searchCalls[0]?.near, null)
+        assert.deepEqual(ctx.geo.searchCalls[0]?.near, { ...DELIVERY_AREA.center })
 
-        await saveStore()
+        await saveStore({ ...LOJA, lat: -18.0912, lng: -39.5571 })
         await search('  rua   Severino  ')
-        assert.deepEqual(ctx.geo.searchCalls[1], { query: 'rua Severino', near: { lat: LOJA.lat, lng: LOJA.lng } })
+        assert.deepEqual(ctx.geo.searchCalls[1], { query: 'rua Severino', near: { lat: -18.0912, lng: -39.5571 } })
 
         // a mesma busca (sem diferenciar maiúsculas) sai do cache
         await search('RUA SEVERINO')
@@ -292,5 +293,19 @@ describe('pedido com endereço sem ponto no mapa', () => {
             paymentMethod: 'CASH',
         })
         assert.match(expectError(res, 400, ErrorCode.VALIDATION_ERROR).details?.addressId ?? '', /ponto deste endereço/)
+    })
+    it('endereço salvo antes do limite da área de entrega também é recusado', async () => {
+        const longe = await ctx.repos.addresses.create(
+            customer.record.id,
+            { label: 'Longe', address: 'Rua Velha, 10', city: 'Teófilo Otoni', state: 'MG', zip: '39800000', lat: -17.8575, lng: -41.5053 },
+            { isDefault: false, limit: 10 }
+        )
+        assert.ok(longe)
+        const res = await post('/api/orders', customer.accessToken, {
+            items: [{ productId: banana.id, quantity: 1 }],
+            addressId: longe.id,
+            paymentMethod: 'CASH',
+        })
+        assert.match(expectError(res, 400, ErrorCode.VALIDATION_ERROR).details?.addressId ?? '', /só na cidade de Mucuri/)
     })
 })

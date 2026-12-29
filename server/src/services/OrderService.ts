@@ -26,6 +26,7 @@ import type { UserRepository } from '../repositories/UserRepository.js'
 import type { AuthUser } from '../types/auth.js'
 import type { OrderPage, OrderRoute, PricedCart, PricedLine } from '../types/order.js'
 import type { Clock } from '../utils/clock.js'
+import { OUTSIDE_DELIVERY_AREA_MESSAGE, deliveryAreaProblem } from '../utils/deliveryArea.js'
 import { deliveryCodeMatches, generateDeliveryCode } from '../utils/deliveryCode.js'
 import { PLATFORM_FEE_CENTS, deliveryFeeFor, formatReais } from '../utils/pricing.js'
 import { cartLineKey, chosenOptions, optionsProblem } from '../utils/productOptions.js'
@@ -136,6 +137,8 @@ export class OrderService {
         if (address.lat === null || address.lng === null) {
             throw Errors.validation({ addressId: 'Confirme o ponto deste endereço no mapa antes de fazer o pedido.' })
         }
+        // endereços salvos antes do limite da área de entrega
+        if (deliveryAreaProblem(address)) throw Errors.validation({ addressId: OUTSIDE_DELIVERY_AREA_MESSAGE })
 
         const cart = await this.quote(input.items)
         if (input.expectedTotalCents !== undefined && input.expectedTotalCents !== cart.totalCents) {

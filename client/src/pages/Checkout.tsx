@@ -15,6 +15,7 @@ import {
 } from '../services/orders'
 import { getPaymentConfig } from '../services/payments'
 import { PLATFORM_FEE, deliveryFeeFor, parsePrice } from '../utils/pricing'
+import { isDeliverable } from '../utils/deliveryArea'
 import { cartItemKey } from '../utils/productOptions'
 import { useCartStore } from '../hooks/useCartStore'
 import CheckoutStepper from '../components/Checkout/CheckoutStepper'
@@ -66,10 +67,12 @@ const Checkout = () => {
         listAddresses
     )
     const addresses = addressList.data
+    // os de fora da área de entrega aparecem na lista, mas não podem ser escolhidos
+    const deliverable = addresses?.filter(isDeliverable)
     const selectedAddress =
-        addresses?.find((addr) => addr.id === chosenAddressId) ??
-        addresses?.find((addr) => addr.isDefault) ??
-        addresses?.[0] ??
+        deliverable?.find((addr) => addr.id === chosenAddressId) ??
+        deliverable?.find((addr) => addr.isDefault) ??
+        deliverable?.[0] ??
         null
 
     // A cotação depende só de quais produtos, com quais adicionais, e quantas
@@ -148,7 +151,7 @@ const Checkout = () => {
         }
         if (error.code !== 'VALIDATION_ERROR') return
         if (error.details?.addressId) {
-            // o endereço foi apagado em outra aba
+            // apagado em outra aba, ou fora da área de entrega
             addressList.reload()
             setChosenAddressId(null)
             goToStep('address')

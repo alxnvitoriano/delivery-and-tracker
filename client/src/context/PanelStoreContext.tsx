@@ -1,4 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import NewStoreModal from '../components/Admin/NewStoreModal'
 import Loading from '../components/Loading'
 import { useRemoteData } from '../hooks/useRemoteData'
 import { errorMessage } from '../services/api'
@@ -68,24 +70,51 @@ export function PanelStoreProvider({ children }: { children: ReactNode }) {
         if (isPlatformAdmin && storeList.error)
             return <PanelMessage>{errorMessage(storeList.error, 'Não foi possível carregar as lojas.')}</PanelMessage>
         if (isPlatformAdmin && storeList.loading) return <Loading />
-        return (
-            <PanelMessage>
-                {isPlatformAdmin
-                    ? 'Nenhuma loja cadastrada ainda.'
-                    : 'Sua conta não está ligada a nenhuma loja. Fale com a plataforma.'}
-            </PanelMessage>
-        )
+        if (isPlatformAdmin) return <NoStores onCreated={storeList.reload} />
+        return <PanelMessage>Sua conta não está ligada a nenhuma loja. Fale com a plataforma.</PanelMessage>
     }
 
     return <PanelStoreContext.Provider value={value}>{children}</PanelStoreContext.Provider>
 }
 
+// Plataforma ainda sem lojas: o painel é todo de uma loja, então a primeira é
+// cadastrada aqui (ou entra pela inscrição, em /cadastrar-loja)
+function NoStores({ onCreated }: { onCreated: () => void }) {
+    const [creating, setCreating] = useState(false)
+    return (
+        <>
+            <PanelMessage>
+                Nenhuma loja cadastrada ainda.
+                <button
+                    type="button"
+                    onClick={() => setCreating(true)}
+                    className="bg-app-green hover:bg-app-green-light mx-auto mt-4 block rounded-xl px-4 py-2 font-medium text-white transition-colors"
+                >
+                    Cadastrar a primeira loja
+                </button>
+                <Link
+                    to="/"
+                    className="mt-3 inline-block underline"
+                >
+                    Voltar à vitrine
+                </Link>
+            </PanelMessage>
+            {creating && (
+                <NewStoreModal
+                    onClose={() => setCreating(false)}
+                    onCreated={onCreated}
+                />
+            )}
+        </>
+    )
+}
+
 function PanelMessage({ children }: { children: ReactNode }) {
     return (
         <div className="bg-app-cream flex min-h-screen items-center justify-center p-6">
-            <p className="border-app-border text-app-text-light rounded-2xl border bg-white p-6 text-center text-sm">
+            <div className="border-app-border text-app-text-light rounded-2xl border bg-white p-6 text-center text-sm">
                 {children}
-            </p>
+            </div>
         </div>
     )
 }
